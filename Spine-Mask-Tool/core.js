@@ -587,7 +587,7 @@ export function availableRegions(json) {
   return result;
 }
 // Only auto-select when the imported skeleton exposes one unambiguous region.
- // Multiple candidates must remain an explicit artist choice.
+// Multiple candidates must remain an explicit artist choice.
 export function getUnambiguousRegionIndex(choices) {
   return Array.isArray(choices) && choices.length === 1 ? 0 : -1;
 }
