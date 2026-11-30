@@ -103,7 +103,7 @@ try {
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
-  await page.locator('#highlight-edges').uncheck();
+  await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
 
   // One unambiguous attachment is preselected, and the real Make Mask action
   // must produce a valid ZIP preserving the Spine animation and texture.
