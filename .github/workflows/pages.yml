@@ -60,7 +60,15 @@ jobs:
             exit 1
           fi
           echo 'PUBLIC_MASK_EXECUTOR_NO_PRIVATE_DEPENDENCIES_PASS'
+      - name: Validate exact public Pages source allowlist
+        shell: bash
+        run: |
+          set -euo pipefail
+          git ls-files --error-unmatch .nojekyll README.md app.js index.html .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 18
+          echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
+    needs: mask-engine
     if: github.repository == 'SpineAnimator/SpineAnimator.github.io' && github.event_name != 'pull_request'
     environment:
       name: github-pages
