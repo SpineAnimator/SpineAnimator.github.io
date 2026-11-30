@@ -108,6 +108,38 @@ try {
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
+
+  // The quick workflow must not remove the advanced Agents interface or its
+  // stable automation contract. Exercise both mode transitions in Chromium.
+  const agentApiReady=await page.evaluate(()=>{
+    const api=window.SpineMaskAgentControl;
+    return !!api && [
+      'getHighlightEdges','setHighlightEdges','loadFiles','getSelectableObjects',
+      'setSelectedObjects','runFullWorkflow','generate','verifyLinuxCI',
+      'getLinuxStatus','getStatus'
+    ].every(name=>typeof api[name]==='function');
+  });
+  assert.equal(agentApiReady,true,'SpineMaskAgentControl public API must remain available');
+  const modeToggle=page.locator('#agent-toggle');
+  assert.equal(await modeToggle.textContent(),'Agents');
+  assert.equal(await modeToggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await page.locator('#agent-controls').isVisible(),false);
+  await modeToggle.click();
+  assert.equal(await modeToggle.textContent(),'Simple');
+  assert.equal(await modeToggle.getAttribute('aria-expanded'),'true');
+  assert.equal(await page.locator('#agent-controls').isVisible(),true,
+    'Agents mode must expose the full advanced controls');
+  for(const selector of ['#bridge-refresh','#bridge-choose','#bridge-install','#native-preview','#linux-verify']){
+    assert.equal(await page.locator(selector).isVisible(),true,
+      'Agents mode must preserve '+selector);
+  }
+  assert.equal(await page.locator('#quick-from-spine').isVisible(),false,
+    'quick controls must not overlap the advanced Agents interface');
+  await modeToggle.click();
+  assert.equal(await modeToggle.textContent(),'Agents');
+  assert.equal(await page.locator('#agent-controls').isVisible(),false);
+  assert.equal(await page.locator('#quick-from-spine').isVisible(),true);
+
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
 
   // One unambiguous attachment is preselected, and the real Make Mask action
