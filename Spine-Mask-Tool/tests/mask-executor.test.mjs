@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -221,4 +221,25 @@ test('falls back to the full alpha silhouette when light-edge geometry fragments
   assert.equal(result.stats.highlightReason, 'geometry_fallback');
   assert.equal(result.stats.shapes, 1);
   assert.ok(result.points.length >= 3 && result.points.length <= 240);
+});
+
+
+test('auto-selects a region only when the imported Spine project has exactly one unambiguous attachment', () => {
+  assert.equal(getUnambiguousRegionIndex([]), -1);
+  assert.equal(getUnambiguousRegionIndex([{ slot: 'body', attachment: 'body', path: 'body' }]), 0);
+  assert.equal(getUnambiguousRegionIndex([
+    { slot: 'body', attachment: 'body', path: 'body' },
+    { slot: 'eyes', attachment: 'eyes', path: 'eyes' }
+  ]), -1);
+});
+
+
+test('wires safe single-region auto-selection into the actual Make Mask selection tree', () => {
+  const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.match(app, /getUnambiguousRegionIndex\s*\}\s*from\s*["']\.\/core\.js/);
+  assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
+  assert.match(app, /const automaticIndex\s*=\s*getUnambiguousRegionIndex\(state\.treeChoices\)/);
+  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
+  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
+  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
 });
