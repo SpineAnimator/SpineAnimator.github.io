@@ -1,0 +1,31 @@
+name: Spine Mask Tool Chromium E2E
+on:
+  pull_request:
+    paths:
+      - 'Spine-Mask-Tool/**'
+      - '.github/workflows/mask-tool-browser-e2e.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: spine-mask-tool-browser-e2e
+  cancel-in-progress: true
+jobs:
+  chromium-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated Playwright runner
+        run: npm install --prefix "$RUNNER_TEMP/mask-tool-e2e" --no-audit --no-fund playwright
+      - name: Install Chromium
+        run: "$RUNNER_TEMP/mask-tool-e2e/node_modules/.bin/playwright install --with-deps chromium"
+      - name: Exercise real Make Mask UI and project ZIP in Chromium
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
+        run: node Spine-Mask-Tool/tests/ui.e2e.mjs
