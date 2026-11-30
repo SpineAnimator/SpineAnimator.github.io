@@ -129,8 +129,10 @@ try {
     'ambiguous multi-attachment project must start with no selection');
   assert.equal(await page.locator('#do-all').textContent(),'Make Mask');
   await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),3,
-    'explicit attachment selection must synchronize its slot and bone');
+  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),2,
+    'explicit attachment and its slot must be checked');
+  assert.equal(await page.locator('#selection-tree input[type="checkbox"]').nth(0).evaluate(el=>el.indeterminate),true,
+    'parent bone must show a partial selection when only one of its two attachments is selected');
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
