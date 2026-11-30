@@ -123,7 +123,7 @@ try {
   // Two possible attachments must never be guessed. Explicitly selecting one
   // attachment must then allow the same Make Mask -> ZIP workflow.
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.locator('#highlight-edges').uncheck();
+  await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
   await importFixture(page,['body','eyes']);
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),0,
     'ambiguous multi-attachment project must start with no selection');
