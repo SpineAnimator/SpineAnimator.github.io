@@ -12,7 +12,8 @@ const mime = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
 const server = createServer(async (req,res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
-    const file = resolve(root, '.' + pathname);
+    let file = resolve(root, '.' + pathname);
+    if (pathname.endsWith('/')) file = resolve(file, 'index.html');
     if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
     const data = await readFile(file);
     res.writeHead(200, { 'content-type': mime[extname(file)] || 'application/octet-stream' });
@@ -100,7 +101,8 @@ try {
   const page=await browser.newPage({acceptDownloads:true});
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
-  await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'networkidle'});
+  await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
+  await page.locator('#do-all').waitFor({state:'visible'});
   await page.locator('#highlight-edges').uncheck();
 
   // One unambiguous attachment is preselected, and the real Make Mask action
@@ -115,7 +117,7 @@ try {
 
   // Two possible attachments must never be guessed. Explicitly selecting one
   // attachment must then allow the same Make Mask -> ZIP workflow.
-  await page.reload({waitUntil:'networkidle'});
+  await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#highlight-edges').uncheck();
   await importFixture(page,['body','eyes']);
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),0,
