@@ -76,14 +76,7 @@ async function importFixture(page,names) {
   await page.waitForFunction(n => document.querySelectorAll('#selection-tree input[type="checkbox"]').length === 1 + 2*n,
     names.length);
 }
-async function makeZip(page,outDir) {
-  const downloadPromise = page.waitForEvent('download',{timeout:30000}).catch(async error => {
-    const status = await page.locator('#status').textContent();
-    const button = await page.locator('#do-all').textContent();
-    const agent = await page.evaluate(() => window.SpineMaskAgentControl.getStatus());
-    throw new Error('Make Mask produced no download: '+String(status)+'; button='+String(button)+'; agent='+JSON.stringify(agent)+'; '+error.message);
-  });
-  const [download] = await Promise.all([downloadPromise,page.locator('#do-all').click()]);
+async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
   await download.saveAs(path);
   const entries=execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim().split(/\r?\n/);
@@ -99,6 +92,16 @@ async function makeZip(page,outDir) {
   assert.equal(skin.attachments[clipSlot.name].clip.type,'clipping');
   assert.ok(exported.animations?.idle,'original animation must survive export');
   return {path,entries,exported};
+}
+async function makeZip(page,outDir) {
+  const downloadPromise = page.waitForEvent('download',{timeout:30000}).catch(async error => {
+    const status = await page.locator('#status').textContent();
+    const button = await page.locator('#do-all').textContent();
+    const agent = await page.evaluate(() => window.SpineMaskAgentControl.getStatus());
+    throw new Error('Make Mask produced no download: '+String(status)+'; button='+String(button)+'; agent='+JSON.stringify(agent)+'; '+error.message);
+  });
+  const [download] = await Promise.all([downloadPromise,page.locator('#do-all').click()]);
+  return verifyZip(download,outDir);
 }
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -167,10 +170,35 @@ try {
     'parent bone must show a partial selection when only one of its two attachments is selected');
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
+
+  // The one-button path starts with no imported project, prefers the local
+  // Bridge, then opens the project picker and automatically exports after
+  // selection when Native Messaging is unavailable in the browser runner.
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#do-all').waitFor({state:'visible'});
+  await page.locator('#do-all').click();
+  const chooseFiles=page.locator('#quick-choose-project');
+  await chooseFiles.waitFor({state:'visible',timeout:15000});
+  assert.equal(await chooseFiles.textContent(),'Choose project files',
+    'unavailable Bridge must expose an explicit user-gesture file-picker fallback');
+  const chooserPromise=page.waitForEvent('filechooser',{timeout:10000});
+  const fallbackDownloadPromise=page.waitForEvent('download',{timeout:45000});
+  await chooseFiles.click();
+  const chooser=await chooserPromise;
+  assert.equal(chooser.isMultiple(),true,'one-button fallback must accept a full Spine project bundle');
+  await chooser.setFiles([
+    {name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(['body'])))},
+    {name:'body.png',mimeType:'image/png',buffer:png()}
+  ]);
+  const fallbackDownload=await fallbackDownloadPromise;
+  const fallback=await verifyZip(fallbackDownload,outDir);
+  assert.equal(fallback.exported.skeleton.spine,'4.3.26');
+  assert.equal(fallback.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
   console.log('SPINE_MASK_TOOL_CHROMIUM_E2E_PASS',JSON.stringify({
     single:{selected:1,zipEntries:single.entries.length},
     multiple:{selected:1,zipEntries:multi.entries.length},
+    oneButtonFallback:{selected:1,zipEntries:fallback.entries.length},
     browserErrors:errors.length
   }));
 } finally {

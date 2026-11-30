@@ -560,8 +560,11 @@ async function doEverything() {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!state.source && !state.json && !state.binary) {
-      quickPickerArmed = true;
-      $("project-files").click();
+      // A file picker must be opened by a fresh user gesture. The Bridge
+      // handshake is asynchronous, so expose an explicit fallback button.
+      const choose=$("quick-choose-project");
+      choose.hidden=false;
+      choose.textContent=bridgeInstalled?"Choose Spine project":"Choose project files";
       return;
     }
   }
@@ -666,7 +669,12 @@ $("quick-from-spine").addEventListener("click", () => {
 });
 $("quick-choose-project").addEventListener("click", () => {
   simpleBridgeRequested = true;
-  void connectEditor(false, true);
+  if(bridgeInstalled){
+    void connectEditor(false, true);
+  }else{
+    quickPickerArmed = true;
+    $("project-files").click();
+  }
 });
 $("highlight-edges").addEventListener("change", () => {
   if(state.source&&(!state.json||selectedRegion()))generate();
@@ -1001,12 +1009,16 @@ window.addEventListener("message",event=>{
 function bridgeStatus(message,error=false){
   const element=$("bridge-status");
   if(element){element.textContent=message;element.dataset.error=error?"yes":"no";}
-  // Simple must show Bridge progress and failure without switching to Agents.
+  // Simple must show Bridge progress and an explicit, user-gesture fallback.
   if(simpleBridgeRequested){
     const quick=$("quick-bridge-status");
     quick.textContent=message;quick.hidden=false;
     quick.dataset.error=error?"yes":"no";
-    $("quick-choose-project").hidden=!message.includes("no unambiguous open Spine project");
+    const choose=$("quick-choose-project");
+    const noOpenProject=message.includes("no unambiguous open Spine project");
+    const bridgeUnavailable=message.startsWith("Bridge unavailable:");
+    choose.hidden=!(noOpenProject||bridgeUnavailable);
+    choose.textContent=bridgeInstalled?"Choose Spine project":"Choose project files";
     reflectBridgeInstall();
   }
 }
