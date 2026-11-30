@@ -37,7 +37,9 @@ function png(width=48,height=48) {
     raw[row] = 0;
     for (let x=0; x<width; x++) {
       const p = row + 1 + x * 4;
-      raw[p] = 240; raw[p+1] = 180; raw[p+2] = 90; raw[p+3] = 255;
+      if (x >= 8 && x < width-8 && y >= 8 && y < height-8) {
+        raw[p] = 240; raw[p+1] = 180; raw[p+2] = 90; raw[p+3] = 255;
+      }
     }
   }
   function chunk(type,data) {
