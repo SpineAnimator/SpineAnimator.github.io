@@ -75,10 +75,13 @@ async function importFixture(page,names) {
     names.length);
 }
 async function makeZip(page,outDir) {
-  const [download] = await Promise.all([
-    page.waitForEvent('download',{timeout:30000}),
-    page.locator('#do-all').click()
-  ]);
+  const downloadPromise = page.waitForEvent('download',{timeout:30000}).catch(async error => {
+    const status = await page.locator('#status').textContent();
+    const button = await page.locator('#do-all').textContent();
+    const agent = await page.evaluate(() => window.SpineMaskAgentControl.getStatus());
+    throw new Error('Make Mask produced no download: '+String(status)+'; button='+String(button)+'; agent='+JSON.stringify(agent)+'; '+error.message);
+  });
+  const [download] = await Promise.all([downloadPromise,page.locator('#do-all').click()]);
   const path=resolve(outDir,download.suggestedFilename());
   await download.saveAs(path);
   const entries=execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim().split(/\r?\n/);
