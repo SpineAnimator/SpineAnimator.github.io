@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve, extname, sep } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { deflateSync } from 'node:zlib';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+const root = resolve(process.cwd());
+const mime = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.png':'image/png' };
+const server = createServer(async (req,res) => {
+  try {
+    const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+    const file = resolve(root, '.' + pathname);
+    if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+    const data = await readFile(file);
+    res.writeHead(200, { 'content-type': mime[extname(file)] || 'application/octet-stream' });
+    res.end(data);
+  } catch { res.writeHead(404).end('Not found'); }
+});
+await new Promise(resolve => server.listen(4173, '127.0.0.1', resolve));
+
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit=0; bit<8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function png(width=48,height=48) {
+  const raw = Buffer.alloc(height * (1 + width * 4));
+  for (let y=0; y<height; y++) {
+    const row = y * (1 + width * 4);
+    raw[row] = 0;
+    for (let x=0; x<width; x++) {
+      const p = row + 1 + x * 4;
+      raw[p] = 240; raw[p+1] = 180; raw[p+2] = 90; raw[p+3] = 255;
+    }
+  }
+  function chunk(type,data) {
+    const name = Buffer.from(type), out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length,0); name.copy(out,4); data.copy(out,8);
+    out.writeUInt32BE(crc32(Buffer.concat([name,data])),8+data.length);
+    return out;
+  }
+  const ihdr=Buffer.alloc(13);
+  ihdr.writeUInt32BE(width,0); ihdr.writeUInt32BE(height,4);
+  ihdr[8]=8; ihdr[9]=6;
+  return Buffer.concat([
+    Buffer.from([137,80,78,71,13,10,26,10]),
+    chunk('IHDR',ihdr), chunk('IDAT',deflateSync(raw)), chunk('IEND',Buffer.alloc(0))
+  ]);
+}
+function skeleton(names) {
+  return {
+    skeleton:{spine:'4.3.26',images:'./images/'},
+    bones:[{name:'root'}],
+    slots:names.map(name=>({name,bone:'root',attachment:name})),
+    skins:[{name:'default',attachments:Object.fromEntries(names.map(name=>[name,{
+      [name]:{type:'region',path:name,width:48,height:48,x:0,y:0}
+    }]))}],
+    animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
+  };
+}
+async function importFixture(page,names) {
+  const files=[
+    {name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(names)))},
+    ...names.map(name=>({name:name+'.png',mimeType:'image/png',buffer:png()}))
+  ];
+  await page.locator('#project-files').setInputFiles(files);
+  await page.waitForFunction(n => document.querySelectorAll('#selection-tree input[type="checkbox"]').length === 1 + 2*n,
+    names.length);
+}
+async function makeZip(page,outDir) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download',{timeout:30000}),
+    page.locator('#do-all').click()
+  ]);
+  const path=resolve(outDir,download.suggestedFilename());
+  await download.saveAs(path);
+  const entries=execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim().split(/\r?\n/);
+  const jsonName=entries.find(name=>name.endsWith('-mask.json'));
+  assert.ok(jsonName,'export ZIP must contain the masked Spine JSON');
+  assert.ok(entries.includes('images/body.png') || entries.includes('images/eyes.png'),
+    'export ZIP must preserve the source region texture');
+  const exported=JSON.parse(execFileSync('unzip',['-p',path,jsonName],{encoding:'utf8'}));
+  const clipSlot=exported.slots.find(slot=>slot.attachment==='clip');
+  assert.ok(clipSlot,'exported skeleton must contain a clipping slot');
+  const skin=exported.skins.find(item=>item.name==='default');
+  assert.ok(skin?.attachments?.[clipSlot.name]?.clip,'exported skin must contain the clipping attachment');
+  assert.equal(skin.attachments[clipSlot.name].clip.type,'clipping');
+  assert.ok(exported.animations?.idle,'original animation must survive export');
+  return {path,entries,exported};
+}
+
+const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+try {
+  const page=await browser.newPage({acceptDownloads:true});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(String(error)));
+  await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'networkidle'});
+  await page.locator('#highlight-edges').uncheck();
+
+  // One unambiguous attachment is preselected, and the real Make Mask action
+  // must produce a valid ZIP preserving the Spine animation and texture.
+  await importFixture(page,['body']);
+  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),3,
+    'single attachment, its slot, and its bone must be checked');
+  assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
+  const outDir=await mkdtemp(resolve(tmpdir(),'spine-mask-e2e-'));
+  const single=await makeZip(page,outDir);
+  assert.equal(single.exported.skeleton.spine,'4.3.26');
+
+  // Two possible attachments must never be guessed. Explicitly selecting one
+  // attachment must then allow the same Make Mask -> ZIP workflow.
+  await page.reload({waitUntil:'networkidle'});
+  await page.locator('#highlight-edges').uncheck();
+  await importFixture(page,['body','eyes']);
+  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),0,
+    'ambiguous multi-attachment project must start with no selection');
+  assert.equal(await page.locator('#do-all').textContent(),'Make Mask');
+  await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
+  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),3,
+    'explicit attachment selection must synchronize its slot and bone');
+  const multi=await makeZip(page,outDir);
+  assert.equal(multi.exported.skeleton.spine,'4.3.26');
+  assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
+  console.log('SPINE_MASK_TOOL_CHROMIUM_E2E_PASS',JSON.stringify({
+    single:{selected:1,zipEntries:single.entries.length},
+    multiple:{selected:1,zipEntries:multi.entries.length},
+    browserErrors:errors.length
+  }));
+} finally {
+  await browser.close();
+  await new Promise(resolve=>server.close(resolve));
+}
