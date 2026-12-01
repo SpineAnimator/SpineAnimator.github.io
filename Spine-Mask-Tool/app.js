@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=single-region-autoselect-20261130";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices } from "./core.js?v=nonadjacent-multiselect-20261119";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
@@ -111,8 +111,6 @@ function renderSelectionTree(){
   for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
  };
  const boneNames=new Set((state.json.bones||[]).map(b=>b.name));for(const b of state.json.bones||[])if(!b.parent||!boneNames.has(b.parent))drawBone(b,root,0);
- const automaticIndex=getUnambiguousRegionIndex(state.treeChoices);
- if(automaticIndex>=0)state.selectedChoiceIndexes.add(state.treeChoices[automaticIndex].choiceIndex);
  syncTreeChecks();updateMakeButton();
 }
 function multiplyMatrix(a,b){return[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
@@ -560,11 +558,8 @@ async function doEverything() {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!state.source && !state.json && !state.binary) {
-      // A file picker must be opened by a fresh user gesture. The Bridge
-      // handshake is asynchronous, so expose an explicit fallback button.
-      const choose=$("quick-choose-project");
-      choose.hidden=false;
-      choose.textContent=bridgeInstalled?"Choose Spine project":"Choose project files";
+      quickPickerArmed = true;
+      $("project-files").click();
       return;
     }
   }
@@ -669,12 +664,7 @@ $("quick-from-spine").addEventListener("click", () => {
 });
 $("quick-choose-project").addEventListener("click", () => {
   simpleBridgeRequested = true;
-  if(bridgeInstalled){
-    void connectEditor(false, true);
-  }else{
-    quickPickerArmed = true;
-    $("project-files").click();
-  }
+  void connectEditor(false, true);
 });
 $("highlight-edges").addEventListener("change", () => {
   if(state.source&&(!state.json||selectedRegion()))generate();
@@ -1009,16 +999,12 @@ window.addEventListener("message",event=>{
 function bridgeStatus(message,error=false){
   const element=$("bridge-status");
   if(element){element.textContent=message;element.dataset.error=error?"yes":"no";}
-  // Simple must show Bridge progress and an explicit, user-gesture fallback.
+  // Simple must show Bridge progress and failure without switching to Agents.
   if(simpleBridgeRequested){
     const quick=$("quick-bridge-status");
     quick.textContent=message;quick.hidden=false;
     quick.dataset.error=error?"yes":"no";
-    const choose=$("quick-choose-project");
-    const noOpenProject=message.includes("no unambiguous open Spine project");
-    const bridgeUnavailable=message.startsWith("Bridge unavailable:");
-    choose.hidden=!(noOpenProject||bridgeUnavailable);
-    choose.textContent=bridgeInstalled?"Choose Spine project":"Choose project files";
+    $("quick-choose-project").hidden=!message.includes("no unambiguous open Spine project");
     reflectBridgeInstall();
   }
 }

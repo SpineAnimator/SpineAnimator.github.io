@@ -586,11 +586,6 @@ export function availableRegions(json) {
       });
   return result;
 }
-// Only auto-select when the imported skeleton exposes one unambiguous region.
-// Multiple candidates must remain an explicit artist choice.
-export function getUnambiguousRegionIndex(choices) {
-  return Array.isArray(choices) && choices.length === 1 ? 0 : -1;
-}
 export function maskVertices(points, sourceW, sourceH, region = {}) {
   const width = Number(region.width) || sourceW, height = Number(region.height) || sourceH;
   const x = Number(region.x) || 0, y = Number(region.y) || 0;
