@@ -47,7 +47,7 @@ jobs:
           set -euo pipefail
           cd source
           required=(
-            .nojekyll README.md index.html app.js
+            .nojekyll README.md index.html app.js robots.txt sitemap.xml
             Spine-Mask-Tool/index.html
             Spine-Mask-Tool/app.js
             Spine-Mask-Tool/core.js
@@ -62,6 +62,11 @@ jobs:
             git ls-files --error-unmatch "$file" >/dev/null
           done
           test -f .nojekyll
+          grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' robots.txt
+          for route in 'https://spineanimator.github.io/' 'https://spineanimator.github.io/Spine-Mask-Tool/' 'https://spineanimator.github.io/spine-scripts/'; do
+            grep -Fq "<loc>${route}</loc>" sitemap.xml
+          done
+          test "$(grep -c '<loc>' sitemap.xml)" -eq 3
           grep -Fq 'linux-api.js' Spine-Mask-Tool/app.js
           grep -Fq 'Spine-Mask-Bridge-Windows.exe' Spine-Mask-Tool/app.js
           grep -Fq 'Spine-Mask-Bridge-macOS.zip' Spine-Mask-Tool/app.js
@@ -109,6 +114,8 @@ jobs:
           cp source/README.md target/README.md
           cp source/index.html target/index.html
           cp source/app.js target/app.js
+          cp source/robots.txt target/robots.txt
+          cp source/sitemap.xml target/sitemap.xml
           cp source/Spine-Mask-Tool/index.html target/Spine-Mask-Tool/index.html
           cp source/Spine-Mask-Tool/app.js target/Spine-Mask-Tool/app.js
           cp source/Spine-Mask-Tool/core.js target/Spine-Mask-Tool/core.js
@@ -117,7 +124,7 @@ jobs:
           cd target
           git config user.name 'Spine frontend sync'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- .nojekyll README.md index.html app.js \
+          git add -- .nojekyll README.md index.html app.js robots.txt sitemap.xml \
             Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js \
             Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js
           if git diff --cached --quiet; then
