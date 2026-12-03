@@ -6,6 +6,7 @@ const filesInput = $("files"), targetInput = $("target"), canvas = $("preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [] };
 let quickPickerArmed = false;
+let quickFileFallbackAvailable = false;
 let quickBusy = false;
 let simpleBridgeRequested = false;
 let bridgeInstalled = false;
@@ -536,14 +537,18 @@ filesInput.addEventListener("change", e => {
   const selected=Array.from(e.target.files||[]);
   void importProjectFiles(selected,selected.some(file=>/\.(zip|spine|skel|json)$/i.test(file.name)));
 });
-$("open-project").addEventListener("click",()=> $("project-files").click());
+$("open-project").addEventListener("click",()=> { quickPickerArmed = false; $("project-files").click(); });
 $("open-folder").addEventListener("click",()=> $("project-folder").click());
 $("open-editor").addEventListener("click",()=> void connectEditor(false));
 $("project-files").addEventListener("change", async e => {
   const runQuick = quickPickerArmed;
   quickPickerArmed = false;
   if (!e.target.files?.length) return;
-  await importProjectFiles(e.target.files, true);
+  const result = await importProjectFiles(e.target.files, true);
+  if (result.status === "loaded") {
+    quickFileFallbackAvailable = false;
+    $("quick-choose-project").hidden = true;
+  }
   if (runQuick) await doEverything();
 });
 $("project-folder").addEventListener("change",e=>{void importProjectFiles(e.target.files,true);});
@@ -556,6 +561,7 @@ $("generate").addEventListener("click", generate);
 async function doEverything() {
   if (quickBusy) return;
   if (!state.source && !state.json && !state.binary) {
+    quickPickerArmed = false;
     // Prefer the already-open local Spine Editor project. The file picker is
     // only a fallback when Native Messaging is unavailable or no project is open.
     simpleBridgeRequested = true;
@@ -568,8 +574,14 @@ async function doEverything() {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!state.source && !state.json && !state.binary) {
-      quickPickerArmed = true;
-      $("project-files").click();
+      // Preserve the browser's user-activation requirement: show an explicit
+      // button instead of opening a hidden file input after an awaited bridge call.
+      quickFileFallbackAvailable = true;
+      const choose = $("quick-choose-project");
+      choose.hidden = false;
+      choose.textContent = "Choose project files";
+      choose.setAttribute("aria-label", "Choose project files");
+      status("Bridge unavailable or no open project. Choose project files to continue.");
       return;
     }
   }
@@ -673,6 +685,11 @@ $("quick-from-spine").addEventListener("click", () => {
   void connectEditor(false);
 });
 $("quick-choose-project").addEventListener("click", () => {
+  if (quickFileFallbackAvailable || !bridgeInstalled) {
+    quickPickerArmed = true;
+    $("project-files").click();
+    return;
+  }
   simpleBridgeRequested = true;
   void connectEditor(false, true);
 });
@@ -1010,11 +1027,18 @@ function bridgeStatus(message,error=false){
   const element=$("bridge-status");
   if(element){element.textContent=message;element.dataset.error=error?"yes":"no";}
   // Simple must show Bridge progress and failure without switching to Agents.
+  const canChooseFiles = /no unambiguous open Spine project|bridge unavailable|native messaging bridge not connected|native messaging host unavailable|bridge.*disconnected|bridge.*timeout/i.test(message);
+  quickFileFallbackAvailable = canChooseFiles;
   if(simpleBridgeRequested){
     const quick=$("quick-bridge-status");
     quick.textContent=message;quick.hidden=false;
     quick.dataset.error=error?"yes":"no";
-    $("quick-choose-project").hidden=!message.includes("no unambiguous open Spine project");
+    const choose=$("quick-choose-project");
+    choose.hidden=!canChooseFiles;
+    if(canChooseFiles){
+      choose.textContent="Choose project files";
+      choose.setAttribute("aria-label","Choose project files");
+    }
     reflectBridgeInstall();
   }
 }
