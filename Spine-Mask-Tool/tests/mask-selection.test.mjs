@@ -30,3 +30,9 @@ test("the Make Mask UI wires the safe default and explains empty selection", () 
   assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
   assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
 });
+
+test("quick Spine bridge health checks fail fast so browser file fallback is reachable", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /requestBridge\("ping",\{\},auto\?1200:2500\)/);
+  assert.match(app, /quickPickerArmed\s*=\s*true;\s*\$\("project-files"\)\.click\(\)/);
+});
