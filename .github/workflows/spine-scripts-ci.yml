@@ -6,12 +6,16 @@ on:
       - 'spine-scripts/**'
       - 'robots.txt'
       - 'sitemap.xml'
+      - 'index.html'
+      - 'Spine-Mask-Tool/index.html'
       - '.github/workflows/spine-scripts-ci.yml'
   pull_request:
     paths:
       - 'spine-scripts/**'
       - 'robots.txt'
       - 'sitemap.xml'
+      - 'index.html'
+      - 'Spine-Mask-Tool/index.html'
       - '.github/workflows/spine-scripts-ci.yml'
   workflow_dispatch:
 permissions:
@@ -30,7 +34,7 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --check spine-scripts/app.js
-      - name: Validate canonical metadata, robots and sitemap
+      - name: Validate Spine Scripts canonical, social and sitemap metadata
         run: node --test spine-scripts/tests/seo-publication.test.mjs
       - name: Verify parser provenance and source-preservation contract
         run: node spine-scripts/contract-smoke.mjs
@@ -40,3 +44,39 @@ jobs:
             echo 'Unexpected literal backslash-n in HTML' >&2
             exit 1
           fi
+
+      - name: Validate committed SEO assets
+        run: |
+          set -euo pipefail
+          test -s robots.txt
+          test -s sitemap.xml
+          grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' robots.txt
+          grep -Fq '<loc>https://spineanimator.github.io/</loc>' sitemap.xml
+          grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' sitemap.xml
+          grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' sitemap.xml
+          test "$(grep -c '<loc>' sitemap.xml)" -eq 3
+  seo-live:
+    # Live verification is restricted to the trusted Pages main branch.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify live robots, sitemap and canonical pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SITE='https://spineanimator.github.io'
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/robots.txt" -o "$RUNNER_TEMP/robots.txt"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/sitemap.xml" -o "$RUNNER_TEMP/sitemap.xml"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/" -o "$RUNNER_TEMP/index.html"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/Spine-Mask-Tool/" -o "$RUNNER_TEMP/mask.html"
+          grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' "$RUNNER_TEMP/robots.txt"
+          grep -Fq '<loc>https://spineanimator.github.io/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          test "$(grep -c '<loc>' "$RUNNER_TEMP/sitemap.xml")" -eq 3
+          grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/">' "$RUNNER_TEMP/index.html"
+          grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/index.html"
+          grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/Spine-Mask-Tool/">' "$RUNNER_TEMP/mask.html"
+          grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/mask.html"
+          echo 'LIVE_SEO_PUBLICATION_PASS'
