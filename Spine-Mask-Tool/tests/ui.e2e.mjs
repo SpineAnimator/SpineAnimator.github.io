@@ -175,11 +175,11 @@ try {
   // Bridge, then opens the project picker and automatically exports after
   // selection when Native Messaging is unavailable in the browser runner.
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.locator('#do-all').waitFor({state:'visible'});
-  await page.locator('#do-all').click();
+  await page.locator('#quick-from-spine').waitFor({state:'visible'});
+  await page.locator('#quick-from-spine').click();
   const chooseFiles=page.locator('#quick-choose-project');
   await chooseFiles.waitFor({state:'visible',timeout:15000});
-  assert.equal(await chooseFiles.textContent(),'Choose project files',
+  assert.equal(await chooseFiles.textContent(),'Choose Spine project',
     'unavailable Bridge must expose an explicit user-gesture file-picker fallback');
   const chooserPromise=page.waitForEvent('filechooser',{timeout:10000});
   const fallbackDownloadPromise=page.waitForEvent('download',{timeout:45000});
