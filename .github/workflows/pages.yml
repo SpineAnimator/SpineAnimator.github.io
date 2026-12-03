@@ -50,7 +50,7 @@ jobs:
         run: node --test Spine-Mask-Tool/tests/mask-executor.test.mjs
       - name: Run single-region selection contract tests
         run: node --test Spine-Mask-Tool/tests/mask-selection.test.mjs
-      # UI E2E imports through the dedicated quick bridge control; Make Mask is disabled until a project is loaded.
+      # UI E2E clicks quick-from-spine; an unavailable native bridge opens project-files directly.
       - name: Install isolated Playwright runner
         run: npm install --prefix "$RUNNER_TEMP/mask-tool-e2e" --no-audit --no-fund playwright
       - name: Install Chromium for real UI E2E
