@@ -1135,7 +1135,7 @@ async function connectEditor(auto=false,choose=false){
   connectEditor.busy=true;
   bridgeStatus("Connecting to locally installed Spine Editor…");
   try{
-    const ping=await requestBridge("ping",{},auto?3200:6000);
+    const ping=await requestBridge("ping",{},auto?1200:2500);
     if(ping?.protocol!=="spinemask/1"||ping?.connected!==true){
       bridgeNeedsUpdate=true;
       throw Error("Outdated Chrome native bridge. Update Bridge to continue.");
