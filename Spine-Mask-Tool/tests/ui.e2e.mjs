@@ -176,10 +176,15 @@ try {
   // selection when Native Messaging is unavailable in the browser runner.
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#quick-from-spine').waitFor({state:'visible'});
-  const chooserPromise=page.waitForEvent('filechooser',{timeout:15000});
   await page.locator('#quick-from-spine').click();
-  const chooser=await chooserPromise;
+  const chooseFiles=page.locator('#quick-choose-project');
+  await chooseFiles.waitFor({state:'visible',timeout:15000});
+  assert.equal(await chooseFiles.textContent(),'Choose project files',
+    'unavailable Native Messaging bridge must expose a user-gesture file-picker fallback');
+  const chooserPromise=page.waitForEvent('filechooser',{timeout:15000});
   const fallbackDownloadPromise=page.waitForEvent('download',{timeout:45000});
+  await chooseFiles.click();
+  const chooser=await chooserPromise;
   assert.equal(chooser.isMultiple(),true,'one-button fallback must accept a full Spine project bundle');
   await chooser.setFiles([
     {name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(['body'])))},
