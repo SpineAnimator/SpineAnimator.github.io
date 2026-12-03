@@ -12,6 +12,10 @@ on:
   pull_request:
     paths:
       - 'spine-scripts/**'
+      - 'robots.txt'
+      - 'sitemap.xml'
+      - 'index.html'
+      - 'Spine-Mask-Tool/index.html'
       - '.github/workflows/spine-scripts-ci.yml'
   workflow_dispatch:
 permissions:
@@ -38,10 +42,20 @@ jobs:
             echo 'Unexpected literal backslash-n in HTML' >&2
             exit 1
           fi
+      - name: Validate committed SEO assets
+        run: |
+          set -euo pipefail
+          test -s robots.txt
+          test -s sitemap.xml
+          grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' robots.txt
+          grep -Fq '<loc>https://spineanimator.github.io/</loc>' sitemap.xml
+          grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' sitemap.xml
+          grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' sitemap.xml
+          test "$(grep -c '<loc>' sitemap.xml)" -eq 3
 
   seo-live:
-    # A pull request cannot publish Pages content; only check live URLs after a trusted push or manual dispatch.
-    if: github.event_name != 'pull_request'
+    # Live verification is restricted to the trusted Pages main branch.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
