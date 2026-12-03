@@ -4,10 +4,14 @@ on:
     branches: ['**']
     paths:
       - 'spine-scripts/**'
+      - 'robots.txt'
+      - 'sitemap.xml'
       - '.github/workflows/spine-scripts-ci.yml'
   pull_request:
     paths:
       - 'spine-scripts/**'
+      - 'robots.txt'
+      - 'sitemap.xml'
       - '.github/workflows/spine-scripts-ci.yml'
   workflow_dispatch:
 permissions:
