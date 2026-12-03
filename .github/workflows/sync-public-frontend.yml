@@ -47,11 +47,13 @@ jobs:
           set -euo pipefail
           cd source
           required=(
-            .nojekyll README.md index.html app.js
+            .nojekyll README.md index.html app.js robots.txt sitemap.xml
             Spine-Mask-Tool/index.html
             Spine-Mask-Tool/app.js
             Spine-Mask-Tool/core.js
             Spine-Mask-Tool/linux-api.js
+            Spine-Mask-Tool/tests/mask-executor.test.mjs
+            Spine-Mask-Tool/tests/mask-selection.test.mjs
           )
           for file in "${required[@]}"; do
             if [[ "$file" == ".nojekyll" ]]; then
@@ -62,6 +64,11 @@ jobs:
             git ls-files --error-unmatch "$file" >/dev/null
           done
           test -f .nojekyll
+          grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' robots.txt
+          for route in 'https://spineanimator.github.io/' 'https://spineanimator.github.io/Spine-Mask-Tool/' 'https://spineanimator.github.io/spine-scripts/'; do
+            grep -Fq "<loc>${route}</loc>" sitemap.xml
+          done
+          test "$(grep -c '<loc>' sitemap.xml)" -eq 3
           grep -Fq 'linux-api.js' Spine-Mask-Tool/app.js
           grep -Fq 'Spine-Mask-Bridge-Windows.exe' Spine-Mask-Tool/app.js
           grep -Fq 'Spine-Mask-Bridge-macOS.zip' Spine-Mask-Tool/app.js
@@ -69,7 +76,7 @@ jobs:
           grep -Fq 'quick-install-bridge", "bridge-install' Spine-Mask-Tool/app.js
           grep -Fq 'No terminal commands' Spine-Mask-Tool/index.html
           grep -Fq '>Install Bridge</a>' Spine-Mask-Tool/index.html
-          grep -Fq 'app.js?v=mask-os-installers-20261126' Spine-Mask-Tool/index.html
+          grep -Fq 'app.js?v=mask-quick-bridge-fallback-20261203' Spine-Mask-Tool/index.html
           grep -Fq '<html lang="en">' Spine-Mask-Tool/index.html
           if grep -nE 'github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' "${required[@]}"; then
             echo "::error::Possible credential material detected in public frontend"
@@ -97,6 +104,8 @@ jobs:
           node --input-type=module --check < Spine-Mask-Tool/core.js
           node --input-type=module --check < Spine-Mask-Tool/app.js
           node --input-type=module --check < Spine-Mask-Tool/linux-api.js
+          node --test Spine-Mask-Tool/tests/mask-executor.test.mjs
+          node --test Spine-Mask-Tool/tests/mask-selection.test.mjs
           echo "PUBLIC_FRONTEND_SOURCE_VALIDATED"
 
       - name: Copy only the approved browser frontend allowlist
@@ -109,17 +118,23 @@ jobs:
           cp source/README.md target/README.md
           cp source/index.html target/index.html
           cp source/app.js target/app.js
+          cp source/robots.txt target/robots.txt
+          cp source/sitemap.xml target/sitemap.xml
           cp source/Spine-Mask-Tool/index.html target/Spine-Mask-Tool/index.html
           cp source/Spine-Mask-Tool/app.js target/Spine-Mask-Tool/app.js
           cp source/Spine-Mask-Tool/core.js target/Spine-Mask-Tool/core.js
           cp source/Spine-Mask-Tool/linux-api.js target/Spine-Mask-Tool/linux-api.js
+          mkdir -p target/Spine-Mask-Tool/tests
+          cp source/Spine-Mask-Tool/tests/mask-executor.test.mjs target/Spine-Mask-Tool/tests/mask-executor.test.mjs
+          cp source/Spine-Mask-Tool/tests/mask-selection.test.mjs target/Spine-Mask-Tool/tests/mask-selection.test.mjs
 
           cd target
           git config user.name 'Spine frontend sync'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- .nojekyll README.md index.html app.js \
+          git add -- .nojekyll README.md index.html app.js robots.txt sitemap.xml \
             Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js \
-            Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js
+            Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js \
+            Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs
           if git diff --cached --quiet; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
             echo 'PUBLIC_FRONTEND_ALREADY_CURRENT'
