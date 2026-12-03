@@ -586,6 +586,19 @@ export function availableRegions(json) {
       });
   return result;
 }
+
+// Return an index only when the selection has exactly one well-formed region.
+// Accept both raw region objects and the { choiceIndex, choice } tree entries
+// used by the UI; multiple regions always require an explicit user choice.
+export function getUnambiguousRegionIndex(regions) {
+  if (!Array.isArray(regions) || regions.length !== 1) return -1;
+  const region = regions[0]?.choice || regions[0];
+  if (!region ||
+      typeof region.slot !== "string" || !region.slot.trim() ||
+      typeof region.attachment !== "string" || !region.attachment.trim() ||
+      typeof region.path !== "string" || !region.path.trim()) return -1;
+  return 0;
+}
 export function maskVertices(points, sourceW, sourceH, region = {}) {
   const width = Number(region.width) || sourceW, height = Number(region.height) || sourceH;
   const x = Number(region.x) || 0, y = Number(region.y) || 0;
