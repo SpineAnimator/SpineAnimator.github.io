@@ -284,7 +284,15 @@
       const instructions=state.kind==='png'
         ?'The source is one flattened PNG partitioned into disjoint AI-generated pixel masks. There is no original layer order or hidden anatomy to infer. Preserve the supplied region order and exact source composite at frame zero; treat mask regions as visual cutouts, not anatomical labels. Keep every supplied source mask exactly once. Create genuinely animated Spine scene clips with different numeric poses at distinct timestamps. Do not emit static fallback motion, empty clips, duplicate keys, or invented source layers.'
         :'Preserve sourceName exactly, including duplicate names, and preserve sourceIndex, sourceRecordId, visibility, opacity and original bounds. The id field is a unique technical identifier only; never rename, merge or invent source layers. Preserve visible draw order and the exact frame-zero composite. Hidden layers remain in source metadata and are not animated by this export. Create genuinely animated Spine scene clips with different numeric poses at distinct timestamps. Do not emit static fallback motion, empty clips, duplicate keys, or invented source layers.';
-      const body=JSON.stringify({image:composite,canvas:{width:state.psd.width,height:state.psd.height},layers,sourceLayers,sourceFileName,compositeAudit,description,instructions});
+      const sourceEnvelope=await window.SASourceHandoff.createSourceEnvelope({
+        fileBytes:new Uint8Array(await state.file.arrayBuffer()),
+        fileName:sourceFileName,
+        canvas:{width:state.psd.width,height:state.psd.height},
+        composite,
+        layers,sourceLayers,compositeAudit,
+        unsupported:state.psd.unsupported||[]
+      });
+      const body=JSON.stringify({...sourceEnvelope,description,instructions});
       if(body.length>19*1024*1024)throw Error('AI request exceeds the planner 19 MiB limit. Reduce source size or layer count.');
       status('agentStatus','Queued with the AI animation planner…');
       const plan=await requestPlan(body);
@@ -293,7 +301,7 @@
         ['x','y','z','rotation','scaleX','scaleY','depth'].includes(track.property)&&Array.isArray(track.keys)&&track.keys.length>=2&&
         new Set(track.keys.map(key=>key.value)).size>1&&new Set(track.keys.map(key=>key.time)).size>1));
       if(!hasNonStaticTransform)throw Error('AI planner returned no non-static numeric transform keyframes. ZIP export is blocked; no successful animation is claimed.');
-      const exportBody=JSON.stringify({canvas:{width:state.psd.width,height:state.psd.height},scene:plan.scene,layers,sourceLayers,sourceFileName,compositeAudit});
+      const exportBody=JSON.stringify({schema:'symbiotyc.sa.export.v1',source:sourceEnvelope.source,canvas:{width:state.psd.width,height:state.psd.height},scene:plan.scene,layers,sourceLayers,sourceFileName,compositeAudit});
       if(exportBody.length>19*1024*1024)throw Error('Spine export request exceeds the 19 MiB limit.');
       status('agentStatus','AI plan ready. Sending scene, source layers and exact-name map to the Spine ZIP generator…');
       const result=await fetch(API.exporter+'/api/build',{method:'POST',headers:{'content-type':'application/json'},body:exportBody});
