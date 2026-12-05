@@ -1,0 +1,29 @@
+name: Spine Scripts SA handoff tests
+
+on:
+  pull_request:
+    paths:
+      - 'spine-scripts/**'
+      - '.github/workflows/spine-scripts-sa-handoff.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'spine-scripts/**'
+      - '.github/workflows/spine-scripts-sa-handoff.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Spine Scripts tests
+        run: node --test spine-scripts/tests/*.test.mjs
+      - name: Check browser scripts parse
+        run: node --check spine-scripts/app.js && node --check spine-scripts/sa-handoff.js
