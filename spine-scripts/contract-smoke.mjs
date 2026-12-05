@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const here=path.dirname(fileURLToPath(import.meta.url));
 const html=fs.readFileSync(path.join(here,'index.html'),'utf8');
 const app=fs.readFileSync(path.join(here,'app.js'),'utf8');
+const handoff=fs.readFileSync(path.join(here,'sa-handoff.js'),'utf8');
 const inputTag=id=>{
   const match=html.match(new RegExp('<input id="'+id+'"[^>]*>'));
   assert.ok(match,'missing input '+id);
@@ -25,8 +26,9 @@ assert.ok(!/checked/.test(inputTag('trimWhitespace')),'source geometry must not 
 assert.match(inputTag('padding'),/value="0"/,'default export padding must be zero');
 assert.ok(html.includes('Layered PSD reconstruction unavailable'),'browser pipeline must not offer a fake PSD export');
 
-for(const field of ['sourceName','sourceIndex','sourceRecordId','sourceLayers','sourceFileName','compositeAudit','SASourceHandoff','symbiotyc.sa.source.v1'])
+for(const field of ['sourceName','sourceIndex','sourceRecordId','sourceLayers','sourceFileName','compositeAudit','SASourceHandoff'])
   assert.ok(app.includes(field),'missing source provenance field '+field);
+assert.ok(handoff.includes('symbiotyc.sa.source.v1'),'versioned SA source schema is missing');
 assert.ok(app.includes('sourceName exactly'),'AI instructions must preserve original names verbatim');
 assert.ok(app.includes('never rename, merge or invent source layers'),'AI instructions must prohibit source layer renaming/merging');
 assert.ok(app.includes('source-layer-map'),'UI must disclose source-layer metadata output');
