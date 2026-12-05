@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSourceEnvelope } from '../sa-handoff.js';
+import handoff from '../sa-handoff.js';
+const { createSourceEnvelope } = handoff;
 
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
 
