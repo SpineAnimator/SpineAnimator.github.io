@@ -29,9 +29,9 @@
     }
   }
 
-  function validateBounds(bounds, label) {
+  function validateBounds(bounds, label, allowEmpty = false) {
     if (!bounds || !['x','y','width','height'].every(key => Number.isFinite(bounds[key])) ||
-        bounds.width <= 0 || bounds.height <= 0 ||
+        (allowEmpty ? (bounds.width < 0 || bounds.height < 0) : (bounds.width <= 0 || bounds.height <= 0)) ||
         Math.abs(bounds.x) > 1000000 || Math.abs(bounds.y) > 1000000 ||
         bounds.width > 1000000 || bounds.height > 1000000) {
       fail(label + ' bounds are invalid');
@@ -112,7 +112,7 @@
         opacity:Number.isFinite(layer.opacity) ? layer.opacity : null,
         depth:Number.isFinite(layer.depth) ? layer.depth : 0,
         groupPath:Array.isArray(layer.groupPath) ? layer.groupPath.map(String) : [],
-        bounds:layer.bounds ? validateBounds(layer.bounds,'source layer '+index) : null,
+        bounds:layer.bounds ? validateBounds(layer.bounds,'source layer '+index,true) : null,
         selected:!!layer.selected,
         excludedReason:layer.excludedReason || null
       };
@@ -129,10 +129,13 @@
         bytes:bytes.byteLength,
         canvas:{width:canvas.width,height:canvas.height}
       },
-      composite,
+      fileName:input.fileName,
+      image:composite,
+      canvas:{width:canvas.width,height:canvas.height},
+      sourceFileName:input.fileName,
+      compositeAudit:audit,
       layers,
       sourceLayers,
-      compositeAudit:audit,
       createdAt:new Date().toISOString()
     };
   }
