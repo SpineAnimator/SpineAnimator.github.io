@@ -17,11 +17,11 @@ All routes require `Authorization: Bearer <service-token>` over HTTPS. The token
 
 Job creation requires `Idempotency-Key` (1–128 printable ASCII characters). The service atomically claims the key and stores a canonical request hash. Reusing the key with the same request replays the original job response; reusing it with a different request returns HTTP 409. An in-flight duplicate returns the existing job ID and current state.
 
-## Routes
+Base path: `/v1/photoshop-to-spine`. The SA Agent adapter is configured with this exact HTTPS base URL and appends the fixed route paths below.\n\nEvery `POST /jobs` request requires an `Idempotency-Key`. For browser-envelope requests, use `source.sha256`; the service must bind the key to a canonical request hash and reject key reuse with a different payload using HTTP 409.\n\n## Routes
 
-### POST /v1/jobs
+### POST /jobs
 
-Accepts either multipart PSD/PSB or the JSON source envelope. The request must include the Spine target `4.3`. Enforce a configurable request-size limit, filename allowlist, attachment count limit, PNG data URL/decoded byte limits, canvas pixel limit, and strict JSON schema validation.
+Accepts either multipart PSD/PSB or the JSON `symbiotyc.sa.source.v1` envelope from `spine-scripts/sa-handoff.js`. The request must include the Spine target `4.3`. The JSON mode carries the original file digest and parsed layer/PNG data; it does not claim independent server-side PSD parsing. Enforce a configurable request-size limit, filename allowlist, attachment count limit, PNG data URL/decoded byte limits, canvas pixel limit, and strict JSON schema validation.
 
 Accepted response: HTTP 202.
 
@@ -34,13 +34,13 @@ Accepted response: HTTP 202.
 }
 ```
 
-### GET /v1/jobs/{jobId}
+### GET /jobs/{jobId}
 
 Returns the state for the same job ID. Valid states are `queued`, `validating`, `processing`, `packaging`, `succeeded`, `failed`, `cancelled`, and `expired`.
 
 A succeeded response includes `sourceSha256`, `spineTarget`, exporter identity/version, structural validation summary, and result size/hash. It must not include a caller-controlled result URL.
 
-### GET /v1/jobs/{jobId}/result
+### GET /jobs/{jobId}/result
 
 Returns the completed ZIP as `application/zip`. The ZIP must contain a Spine 4.3 JSON skeleton, atlas and all referenced textures, plus a source-layer map and provenance manifest. Return 409 until the job succeeds, 404 for unknown jobs, and 410 for expired artifacts.
 
@@ -81,4 +81,4 @@ The worker must persist state and artifacts outside process memory. Job executio
 
 ## Implementation status
 
-This document is the contract only. The current PR adds the browser source envelope and its SA planner/exporter integration. It does not deploy these job routes, queue, private object storage or isolated PSD/PSB worker.
+This document is the contract only. The browser source envelope is integrated into the SA Planner/ZIP Generator path, and the private SA Agent client now accepts both original PSD/PSB bytes and this JSON envelope. The job routes, queue, private object storage and isolated PSD/PSB worker are still not deployed.
