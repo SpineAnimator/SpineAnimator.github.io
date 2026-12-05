@@ -32,7 +32,7 @@ The raw PSD/PSB bytes are hashed in the browser and are not uploaded by this han
 
 ## Server API status
 
-This change defines and integrates the versioned source envelope at the active browser-to-SA boundary. It does **not** claim that a dedicated PSD/PSB job API, durable job store, worker queue, R2 result store, or server-side PSD parser has been deployed. The existing planner and ZIP generator remain the processing services. A future asynchronous job API must accept this envelope or an equivalent authenticated source package, enforce idempotency, persist job state and results, and return the same source digest in its completion response.
+The versioned envelope is integrated at the active browser-to-SA boundary. The active browser path still sends it to the existing AI Planner, then sends the planned scene and source metadata to the ZIP generator. Separately, the private SA core now contains an authenticated Jobs API and an SA Agent client adapter that accepts this envelope. That server-side path is source-implemented and tested, but it is not deployed or wired into the active browser flow. Its current Workflow creates a neutral source-setup scene rather than running the AI animation planner. Do not conflate these two execution paths or treat the Jobs API source as a live service.
 
 ## Validation
 
