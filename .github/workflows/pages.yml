@@ -477,6 +477,8 @@ jobs:
           # deploy-pages reports success. Retry CONTENT verification, not only
           # HTTP failures, and print a useful diagnostic on final failure.
           verify_live_content() {
+            # Trace each executed assertion so stale CDN content is distinguishable from a missing asset.
+            set -x
             curl -fLsS --max-time 15 \
               "https://spineanimator.github.io/?check=$GITHUB_SHA" \
               -o "$RUNNER_TEMP/published-index.html" || return 1
