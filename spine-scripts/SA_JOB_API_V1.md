@@ -1,0 +1,84 @@
+# SA PSD/PSB Job API v1
+
+## Purpose and boundary
+
+This is the server-side API contract for the second PhotoshopToSpine stage. The active browser parser remains in `spine-scripts/`; the archived `SpineAnimator/spine-scripts` JSX is not executed. SA Agent is the trusted server-side caller. Browser code must never receive the service bearer token.
+
+The API supports two source modes:
+
+1. `multipart/form-data` with an original PSD/PSB file. The service validates the signature, computes the source SHA-256, parses the document in an isolated worker, and produces a Spine 4.3 import package.
+2. `application/json` with a `symbiotyc.sa.source.v1` envelope created by the active browser parser. The service validates the envelope and its source digest, then continues through the same planner/exporter pipeline. This mode does not pretend that the server independently parsed the original PSD/PSB bytes.
+
+Both modes produce the same ZIP contract and provenance response. The API must not execute Photoshop or ExtendScript.
+
+## Authentication and retry safety
+
+All routes require `Authorization: Bearer <service-token>` over HTTPS. The token is held only by the SA server runtime.
+
+Job creation requires `Idempotency-Key` (1–128 printable ASCII characters). The service atomically claims the key and stores a canonical request hash. Reusing the key with the same request replays the original job response; reusing it with a different request returns HTTP 409. An in-flight duplicate returns the existing job ID and current state.
+
+## Routes
+
+### POST /v1/jobs
+
+Accepts either multipart PSD/PSB or the JSON source envelope. The request must include the Spine target `4.3`. Enforce a configurable request-size limit, filename allowlist, attachment count limit, PNG data URL/decoded byte limits, canvas pixel limit, and strict JSON schema validation.
+
+Accepted response: HTTP 202.
+
+```json
+{
+  "jobId": "ps2sp_0123456789abcdef0123456789abcdef",
+  "status": "queued",
+  "sourceSha256": "64 lowercase hexadecimal characters",
+  "spineTarget": "4.3"
+}
+```
+
+### GET /v1/jobs/{jobId}
+
+Returns the state for the same job ID. Valid states are `queued`, `validating`, `processing`, `packaging`, `succeeded`, `failed`, `cancelled`, and `expired`.
+
+A succeeded response includes `sourceSha256`, `spineTarget`, exporter identity/version, structural validation summary, and result size/hash. It must not include a caller-controlled result URL.
+
+### GET /v1/jobs/{jobId}/result
+
+Returns the completed ZIP as `application/zip`. The ZIP must contain a Spine 4.3 JSON skeleton, atlas and all referenced textures, plus a source-layer map and provenance manifest. Return 409 until the job succeeds, 404 for unknown jobs, and 410 for expired artifacts.
+
+## Error envelope
+
+Every error response uses:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "The source envelope is invalid"
+  }
+}
+```
+
+Use 400 for malformed requests, 401 for missing/invalid authentication, 409 for idempotency conflicts or not-yet-ready results, 413 for size limits, 422 for semantic source validation, 404 for unknown jobs, 410 for expired artifacts, and 500 for internal errors. Never return stack traces, filesystem paths, tokens, or upstream credentials.
+
+## Job lifecycle
+
+```
+queued -> validating -> processing -> packaging -> succeeded
+                         |              |
+                         +-> failed <---+
+queued/validating/processing/packaging -> cancelled | expired
+```
+
+The worker must persist state and artifacts outside process memory. Job execution is retryable and idempotent; a retry must not create duplicate planner/exporter work. Result storage is private and expires according to an explicit retention policy.
+
+## Acceptance gates
+
+- PSD and PSB header/version validation; no Photoshop process or JSX execution.
+- Source SHA-256 computed server-side for multipart uploads and checked against the supplied digest for envelope mode.
+- Duplicate layer names preserved; technical IDs remain distinct.
+- Unsupported PSD features and composite mismatches fail closed.
+- ZIP manifest references resolve to actual JSON, atlas and PNG entries.
+- Spine Editor 4.3.26 import and playback are independently verified before production status is granted.
+
+## Implementation status
+
+This document is the contract only. The current PR adds the browser source envelope and its SA planner/exporter integration. It does not deploy these job routes, queue, private object storage or isolated PSD/PSB worker.
