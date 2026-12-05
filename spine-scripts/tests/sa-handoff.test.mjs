@@ -47,7 +47,7 @@ test('SA source envelope rejects invalid PSD signature and unsupported/mismatche
 test('SA source envelope rejects duplicate technical IDs and unsafe image bounds',async()=>{
  const duplicate=input();duplicate.layers[1].id='arm__1';
  await assert.rejects(createSourceEnvelope(duplicate),/unique technical IDs/);
- const badBounds=input();badBounds.layers[0].bounds.x=-1;
+ const badBounds=input();badBounds.layers[0].bounds.width=0;
  await assert.rejects(createSourceEnvelope(badBounds),/bounds/);
 });
 
