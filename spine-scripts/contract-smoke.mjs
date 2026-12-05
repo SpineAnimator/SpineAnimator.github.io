@@ -17,7 +17,7 @@ assert.ok(html.includes('Parser provenance:'),'visible parser provenance note is
 assert.ok(html.includes('no external image editor is invoked'),'UI must not imply external editor execution');
 assert.ok(html.includes('Pixel-level equivalence is not certified'),'pixel-level parity must remain unclaimed');
 assert.ok(html.includes('Real PSB compatibility remains experimental'),'PSB support must remain qualified');
-assert.ok(html.includes('app.js?v=20261123b'),'app.js cache key must match the reviewed source');
+assert.ok(html.includes('app.js?v=20261205a'),'app.js cache key must match the reviewed source');
 assert.ok(!html.includes('GitHub + Photoshop'),'misleading Photoshop branding must be absent');
 assert.ok(!/checked/.test(inputTag('ignoreHidden')),'hidden layers must be retained by default');
 assert.ok(!/checked/.test(inputTag('ignoreBackground')),'background layer must be retained by default');
@@ -25,7 +25,7 @@ assert.ok(!/checked/.test(inputTag('trimWhitespace')),'source geometry must not 
 assert.match(inputTag('padding'),/value="0"/,'default export padding must be zero');
 assert.ok(html.includes('Layered PSD reconstruction unavailable'),'browser pipeline must not offer a fake PSD export');
 
-for(const field of ['sourceName','sourceIndex','sourceRecordId','sourceLayers','sourceFileName','compositeAudit'])
+for(const field of ['sourceName','sourceIndex','sourceRecordId','sourceLayers','sourceFileName','compositeAudit','SASourceHandoff','symbiotyc.sa.source.v1'])
   assert.ok(app.includes(field),'missing source provenance field '+field);
 assert.ok(app.includes('sourceName exactly'),'AI instructions must preserve original names verbatim');
 assert.ok(app.includes('never rename, merge or invent source layers'),'AI instructions must prohibit source layer renaming/merging');
