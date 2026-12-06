@@ -13,8 +13,8 @@ Required fields:
 - `schema`: `symbiotyc.sa.source.v1`
 - `source`: original filename, `psd|psb` format, byte length, SHA-256, and original parsed canvas dimensions
 - `image`: PNG data URL for the reconstructed visible composite
-- `layers`: exported visible raster attachments, with unique technical IDs, exact source names, source indices, visibility, opacity, group path, PNG data URL and source-aligned bounds
-- `sourceLayers`: full source map, including hidden, ignored and group records
+- `layers`: exported visible raster attachments, with unique technical IDs, exact source names, source indices, visibility, opacity (the ag-psd 0–255 scale), group path, PNG data URL and source-aligned bounds
+- `sourceLayers`: full source map, including hidden, ignored and group records; maximum 1,000 records to match the private SA Jobs/Orchestrator contract
 - `compositeAudit`: parser's pixel-equivalence result
 - `createdAt`: envelope creation time
 
@@ -48,3 +48,8 @@ The tests cover source identity, duplicate names, hidden layers, bounds, PSD/PSB
 [PR #191](https://github.com/SpineAnimator/spine-animator-private/pull/191) is merged at `5ec519a4fc73f7b8c78e2cf5fbe42dd496170178`. The Jobs Workflow now reuses the active Planner API contract (`/api/plan-async` and `/api/plan-status`), applies a fail-closed check for real non-static transform keyframes, and forwards the AI-authored scene unchanged to the generator with the source raster and source-layer map.
 
 CI [47617187366](https://github.com/SpineAnimator/spine-animator-private/actions/runs/47617187366) passed 33 focused tests, Worker syntax checks and Wrangler dry-run bundling. No production deployment or real PSD/Spine Editor verification is implied.
+
+
+## Orchestrator contract parity — 2026-12-06
+
+The private Orchestrator validates layer opacity in the same 0–255 scale emitted by ag-psd and this handoff module. The browser rejects source-layer maps above 1,000 records before submission so oversized documents fail with a local, actionable validation error rather than an upstream 422. The source digest remains the SHA-256 of the original PSD/PSB bytes. The active page still sends the envelope to the existing asynchronous Planner; it does not call the private Orchestrator from the browser. A trusted server-side Planner route and deployed private Workers are still required before that execution path can be switched.
