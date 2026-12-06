@@ -32,7 +32,7 @@ The raw PSD/PSB bytes are hashed in the browser and are not uploaded by this han
 
 ## Server API status
 
-The versioned envelope is integrated at the active browser-to-SA boundary. The active browser path still sends it to the existing AI Planner, then sends the planned scene and source metadata to the ZIP generator. Separately, the private SA core now contains an authenticated Jobs API and an SA Agent client adapter that accepts this envelope. That server-side path is source-implemented and tested, but it is not deployed or wired into the active browser flow. Its current Workflow creates a neutral source-setup scene rather than running the AI animation planner. Do not conflate these two execution paths or treat the Jobs API source as a live service.
+The versioned envelope is integrated at the active browser-to-SA boundary. The active browser path still sends it to the existing AI Planner, then sends the planned scene and source metadata to the ZIP generator. Separately, the private SA core now contains an authenticated Jobs API and an SA Agent client adapter that accepts this envelope. That server-side path is source-implemented and tested, but it is not deployed or wired into the active browser flow. PR #191 has now updated that Workflow to submit the source envelope and motion brief to the existing asynchronous AI Planner, validate non-static transform keyframes, and pass the returned AI-authored scene to the ZIP generator. This server-side path is still not deployed or wired into the active browser flow. Do not conflate these two execution paths or treat the Jobs API source as a live service.
 
 ## Validation
 
@@ -41,3 +41,10 @@ Run:
 `node --test spine-scripts/tests/*.test.mjs`
 
 The tests cover source identity, duplicate names, hidden layers, bounds, PSD/PSB signatures, unsupported features and malformed payloads.
+
+
+## Server-side planner integration update — 2026-12-06
+
+[PR #191](https://github.com/SpineAnimator/spine-animator-private/pull/191) is merged at `5ec519a4fc73f7b8c78e2cf5fbe42dd496170178`. The Jobs Workflow now reuses the active Planner API contract (`/api/plan-async` and `/api/plan-status`), applies a fail-closed check for real non-static transform keyframes, and forwards the AI-authored scene unchanged to the generator with the source raster and source-layer map.
+
+CI [47617187366](https://github.com/SpineAnimator/spine-animator-private/actions/runs/47617187366) passed 33 focused tests, Worker syntax checks and Wrangler dry-run bundling. No production deployment or real PSD/Spine Editor verification is implied.
