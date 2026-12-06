@@ -85,4 +85,20 @@ The private source implementation now exists in [SpineAnimator/spine-animator-pr
 
 This is source implementation and CI evidence, not a deployment claim. The Jobs Worker/Workflow, server-only `API_TOKEN`, active SA host binding and live job execution remain unverified. Raw PSD/PSB multipart requests still return `501 PSD_PARSER_UNAVAILABLE` because no isolated server-side parser is enabled. The current Jobs workflow creates a neutral source-setup scene and sends it to the generator; it does not run the AI animation planner or create artistic motion.
 
-The active browser path remains separate: `spine-scripts/sa-handoff.js` builds the same versioned envelope and `app.js` currently sends it directly to the existing AI Planner, then sends the resulting scene to the ZIP generator. The new authenticated Jobs API is an optional trusted server-side SA Agent path and is not yet wired into that browser flow.
+The active browser path remains separate: `spine-scripts/sa-handoff.js` builds the same versioned envelope and `app.js` currently sends it directly to the existing AI Planner, then sends the resulting scene to the ZIP generator. The new authenticated Jobs API is a trusted server-side SA Agent path; its Workflow now uses the same AI Planner contract and sends the returned animated scene to the generator. It remains separate from the active browser flow and is not yet wired into that browser flow.
+
+
+## Update — server-side AI Planner integration (2026-12-06)
+
+Merged implementation: [spine-animator-private PR #191](https://github.com/SpineAnimator/spine-animator-private/pull/191), merge commit `5ec519a4fc73f7b8c78e2cf5fbe42dd496170178`.
+
+The Jobs Workflow now performs a durable asynchronous AI planning stage before ZIP generation:
+- submits the original versioned envelope plus motion description and source-preservation instructions to the existing Planner endpoint;
+- polls its existing asynchronous job status route for up to 20 minutes;
+- rejects absent clips and scenes without changing numeric transform keyframes;
+- sends the exact AI-authored `plan.scene` with source raster attachments, complete `sourceLayers`, original filename, canvas and composite audit to the existing generator;
+- records the planner job ID in the completed job record and fails closed on Planner errors.
+
+Focused CI run [47617187366](https://github.com/SpineAnimator/spine-animator-private/actions/runs/47617187366) passed all 33 tests, Python syntax checks, Worker module syntax checks and Wrangler 4 dry-run bundling. The dry-run is not a deployment.
+
+Still unverified: deployment of the Jobs Worker and Workflow, `API_TOKEN` secret configuration, a live PSD envelope job, and import/playback in licensed Spine Editor 4.3.26. The current source contract is implemented and CI-verified, not production-activated.
