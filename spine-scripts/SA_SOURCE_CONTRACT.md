@@ -53,3 +53,8 @@ CI [47617187366](https://github.com/SpineAnimator/spine-animator-private/actions
 ## Orchestrator contract parity — 2026-12-06
 
 The private Orchestrator validates layer opacity in the same 0–255 scale emitted by ag-psd and this handoff module. The browser rejects source-layer maps above 1,000 records before submission so oversized documents fail with a local, actionable validation error rather than an upstream 422. The source digest remains the SHA-256 of the original PSD/PSB bytes. The active page still sends the envelope to the existing asynchronous Planner; it does not call the private Orchestrator from the browser. A trusted server-side Planner route and deployed private Workers are still required before that execution path can be switched.
+
+
+## Live duplicate-name regression gate
+
+The Pages workflow has an opt-in, bounded two-layer fixture for the live generator. It submits two raster attachments whose original PSD source names are both `orn`, but whose technical IDs are `orn` and `orn_1`. Acceptance requires a valid ZIP, `manifest.sourceLayerNamesPreserved === true`, and an exported source-layer map retaining both original names, both distinct IDs, and source indices 0 and 1. The gate is enabled only by a push commit message containing `[source-layer-map-e2e]`; it performs one synthetic build request and does not upload or persist user PSD content.
