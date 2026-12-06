@@ -72,8 +72,8 @@
     if (!Array.isArray(input.layers) || !input.layers.length || input.layers.length > 250) {
       fail('one to 250 raster attachments are required');
     }
-    if (!Array.isArray(input.sourceLayers) || input.sourceLayers.length > 10000) {
-      fail('source layer map is invalid');
+    if (!Array.isArray(input.sourceLayers) || input.sourceLayers.length > 1000) {
+      fail('source layer map exceeds the 1000-record SA contract limit');
     }
     const ids = new Set();
     const layers = input.layers.map((layer, index) => {
