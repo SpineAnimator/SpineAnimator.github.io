@@ -28,6 +28,7 @@ test('SA source envelope preserves original PSD identity, duplicate names, hidde
  assert.equal(envelope.source.fileName,'hero.psd');
  assert.match(envelope.source.sha256,/^[a-f0-9]{64}$/);
  assert.equal(envelope.layers.length,2);
+ assert.equal(envelope.layers[0].opacity,255,'source opacity must remain in the original ag-psd 0–255 scale');
  assert.deepEqual(envelope.layers.map(x=>x.sourceName),['Arm','Arm']);
  assert.deepEqual(envelope.sourceLayers.map(x=>x.sourceName),['Arm','Arm','Hidden detail']);
  assert.equal(envelope.sourceLayers[2].visible,false);
