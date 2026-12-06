@@ -18,7 +18,7 @@ assert.ok(html.includes('Parser provenance:'),'visible parser provenance note is
 assert.ok(html.includes('no external image editor is invoked'),'UI must not imply external editor execution');
 assert.ok(html.includes('Pixel-level equivalence is not certified'),'pixel-level parity must remain unclaimed');
 assert.ok(html.includes('Real PSB compatibility remains experimental'),'PSB support must remain qualified');
-assert.ok(html.includes('app.js?v=20261205a'),'app.js cache key must match the reviewed source');
+assert.ok(html.includes('app.js?v=20261206b'),'app.js cache key must match the reviewed source');
 assert.ok(!html.includes('GitHub + Photoshop'),'misleading Photoshop branding must be absent');
 assert.ok(!/checked/.test(inputTag('ignoreHidden')),'hidden layers must be retained by default');
 assert.ok(!/checked/.test(inputTag('ignoreBackground')),'background layer must be retained by default');
@@ -29,6 +29,8 @@ assert.ok(html.includes('Layered PSD reconstruction unavailable'),'browser pipel
 for(const field of ['sourceName','sourceIndex','sourceRecordId','sourceLayers','sourceFileName','compositeAudit','SASourceHandoff'])
   assert.ok(app.includes(field),'missing source provenance field '+field);
 assert.ok(handoff.includes('symbiotyc.sa.source.v1'),'versioned SA source schema is missing');
+assert.ok(handoff.includes('sourceLayers.length > 1000'),'browser handoff must enforce the private SA 1,000-record source-layer limit');
+assert.ok(handoff.includes('layer.opacity'),'browser handoff must preserve the ag-psd opacity field');
 assert.ok(app.includes('sourceName exactly'),'AI instructions must preserve original names verbatim');
 assert.ok(app.includes('never rename, merge or invent source layers'),'AI instructions must prohibit source layer renaming/merging');
 assert.ok(app.includes('source-layer-map'),'UI must disclose source-layer metadata output');

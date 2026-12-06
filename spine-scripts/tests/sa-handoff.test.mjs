@@ -28,6 +28,7 @@ test('SA source envelope preserves original PSD identity, duplicate names, hidde
  assert.equal(envelope.source.fileName,'hero.psd');
  assert.match(envelope.source.sha256,/^[a-f0-9]{64}$/);
  assert.equal(envelope.layers.length,2);
+ assert.equal(envelope.layers[0].opacity,255,'source opacity must remain in the original ag-psd 0–255 scale');
  assert.deepEqual(envelope.layers.map(x=>x.sourceName),['Arm','Arm']);
  assert.deepEqual(envelope.sourceLayers.map(x=>x.sourceName),['Arm','Arm','Hidden detail']);
  assert.equal(envelope.sourceLayers[2].visible,false);
@@ -57,4 +58,15 @@ test('SA source envelope rejects malformed PNG payloads and oversized source',as
  const oversized=input();oversized.fileBytes=new Uint8Array(16*1024*1024+1);
  oversized.fileBytes.set([0x38,0x42,0x50,0x53,0,1,0,0]);
  await assert.rejects(createSourceEnvelope(oversized,{maxSourceBytes:16*1024*1024}),/size limit/);
+});
+
+
+test('SA source envelope rejects source-layer maps above the server contract limit',async()=>{
+ const oversized=input();
+ oversized.sourceLayers=Array.from({length:1001},(_,index)=>({
+  id:'source-'+index,sourceName:'Layer '+index,sourceIndex:index,
+  kind:'raster',visible:true,opacity:255,depth:0,groupPath:[],
+  bounds:{x:0,y:0,width:1,height:1}
+ }));
+ await assert.rejects(createSourceEnvelope(oversized),/source layer map exceeds the 1000-record SA contract limit/);
 });
