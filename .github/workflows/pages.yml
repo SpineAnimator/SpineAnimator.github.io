@@ -1871,9 +1871,9 @@ jobs:
               const skeleton=JSON.parse(execFileSync('unzip',['-p',zipPath,'skeleton.json'],{encoding:'utf8'}));
               const sourceLayerMap=JSON.parse(execFileSync('unzip',['-p',zipPath,'source-layer-map.json'],{encoding:'utf8'}));
               assert.equal(sourceLayerMap.sourceLayers.length,38,'source-layer map must contain all 38 PSD layers');
-              assert.equal(buildRequests[0].layers.length,38,'export request must carry every parsed source layer');
+              assert.equal(buildRequests[0].sourceLayers.length,38,'export request must carry every parsed source layer');
               assert.ok(sourceLayerMap.sourceLayers.every((layer,index)=>
-                layer.id===buildRequests[0].layers[index].id &&
+                layer.id===buildRequests[0].sourceLayers[index].id &&
                 layer.sourceIndex===index),
                 'source-layer map must preserve the exact technical IDs and layer order from the PSD parser');
               assert.equal(new Set(sourceLayerMap.sourceLayers.map(layer=>layer.id)).size,38,
@@ -2133,3 +2133,5 @@ jobs:
           preflight 'https://spine-mask-native-gateway.vladyslavchaplygin.workers.dev/health' GET 'content-type'
 
 # Re-run the bounded real clgb71 AI Planner and ZIP acceptance test after slot-color timeline validation fix [prod-psd-e2e]
+
+# Re-run after correcting the production request diagnostic to inspect sourceLayers [prod-psd-e2e]
