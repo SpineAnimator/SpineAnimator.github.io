@@ -1,4 +1,5 @@
 name: Sync approved public frontend source
+# Trigger upstream sync for planner original-canvas contract v1.4.10.
 # Triggered manually after upstream Spine Mask UI and installer documentation updates.
 
 on:
