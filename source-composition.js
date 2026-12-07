@@ -36,7 +36,22 @@
       return String(layer.name||layer.id||'unnamed layer')+' ['+details.join('; ')+']';
     });
   }
-  const api={compareRGBA,describeLayerEffects};
+  function inspectLayerRendering(layers){
+    const blockedLayers=[];
+    for(const layer of Array.isArray(layers)?layers:[]){
+      if(layer?.renderingBaked===true) continue;
+      const effects=Array.isArray(layer?.effects)?layer.effects:[];
+      const masks=Array.isArray(layer?.masks)?layer.masks:[];
+      if(effects.length||masks.length){
+        const details=[];
+        if(effects.length)details.push('effects: '+effects.join(', '));
+        if(masks.length)details.push('masks: '+masks.join(', '));
+        blockedLayers.push(String(layer.name||layer.id||'unnamed layer')+' ['+details.join('; ')+']');
+      }
+    }
+    return {ready:blockedLayers.length===0,blockedLayers};
+  }
+  const api={compareRGBA,describeLayerEffects,inspectLayerRendering};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(root)root.SpineSourceComposition=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
