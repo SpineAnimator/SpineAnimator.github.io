@@ -7,6 +7,7 @@ on:
       - spine-scripts/**
       - index.html
       - app.js
+      - planner-client.js
       - README.md
       - robots.txt
       - sitemap.xml
@@ -19,6 +20,7 @@ on:
       - 'spine-scripts/**'
       - 'robots.txt'
       - 'sitemap.xml'
+      - 'planner-client.js'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
@@ -72,8 +74,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 28
+          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 29
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
@@ -95,6 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           node --check app.js
+          node --check planner-client.js
           node --check spine-scripts/app.js
           node --input-type=module <<'PSDUPLOAD'
           import assert from 'node:assert/strict';
@@ -126,6 +129,7 @@ jobs:
             return Buffer.concat([...locals,directory,end]);
           }
           const source=fs.readFileSync('app.js','utf8');
+          const plannerClientSource=fs.readFileSync('planner-client.js','utf8');
           const elements=new Map();
           class FakeCanvas {}
           function canvas(){
@@ -185,18 +189,21 @@ jobs:
           }};
           const rgba=new Uint8ClampedArray(2*2*4).fill(255);
           const context={document,ArrayBuffer,TextEncoder,TextDecoder,AbortController,setTimeout,clearTimeout,
-            crypto:{randomUUID:()=> '00000000-0000-4000-8000-000000000002'},
+            crypto:{randomUUID:(()=>{let id=0;return()=> '00000000-0000-4000-8000-'+String(++id).padStart(12,'0');})()}, 
             URL:TrackedURL,ImageData:FakeImageData,HTMLCanvasElement:FakeCanvas,Blob,MediaRecorder:FakeMediaRecorder,console,window:{__SA_TEST_MODE__:true,MediaRecorder:FakeMediaRecorder,spine:fakeSpine,agPsd:{readPsd:()=>({width:2,height:2,
               children:[{name:'smoke-layer',left:0,top:0,imageData:{width:2,height:2,data:rgba}}],
               imageData:{width:2,height:2,data:rgba},fetch:async(url,init)=>{
-              requests.push({url,method:init?.method,body:init?.body});
+              requests.push({url,method:init?.method,body:init?.body,headers:init?.headers});
               const plan={scene:{
                   nodes:[{id:'smoke-node',asset:'smoke-layer',transform:{x:0,y:0,z:0,rotation:0,scaleX:1,scaleY:1,opacity:1,depth:0}}],
                   drawOrder:['smoke-node'],
                   clips:[{id:'smoke',duration:1,tracks:[{target:'smoke-node',property:'y',keys:[{time:0,value:0},{time:1,value:12}]}]}]
                 },validation:{initialPosePreserved:true,drawOrderPreserved:true,sourceLayers:1}};
-              const body=url.endsWith('/api/plan')
-                ? JSON.stringify(plan) : null;
+              const submitBody=url.endsWith('/api/plan-async')
+                ? JSON.stringify({jobId:'00000000-0000-4000-8000-000000000001',status:'queued'}) : null;
+              const statusBody=url.includes('/api/plan-status?id=')
+                ? JSON.stringify({status:'complete',plan}) : null;
+              const body=submitBody!==null?submitBody:statusBody;
               const pose=staticFixture?0:12;
               const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAC0lEQVR4nGNgQAcAABIAAXfx+gAAAAAASUVORK5CYII=','base64');
               const skeleton=JSON.stringify({skeleton:{spine:'4.3.26'},bones:[{name:'root'}],
@@ -213,11 +220,12 @@ jobs:
                 'source-layer-map.json':sourceLayerMap,'images/smoke-layer.png':png});
               const bytes=body!==null?new TextEncoder().encode(body).buffer:
                 zip.buffer.slice(zip.byteOffset,zip.byteOffset+zip.byteLength);
-              return {ok:true,headers:{get:()=>null},
+              return {ok:true,status:submitBody!==null?202:200,headers:{get:()=>null},
                 json:async()=>body===null?null:JSON.parse(body),
                 arrayBuffer:async()=>bytes};
             }})}}};
           context.fetch=context.window.agPsd.readPsd().fetch;
+          vm.runInNewContext(plannerClientSource,context,{filename:'planner-client.js'});
           vm.runInNewContext(source,context,{filename:'app.js'});
           // The previous internal layer-ID test hook was removed from the
           // production UI. Source-layer naming is covered by the export contract.
@@ -248,12 +256,17 @@ jobs:
           // Actual WebM rendering belongs to the separately tested Spine-Link exporter.
           assert.equal(previewRecorderCalls,0,'the PSD-to-ZIP client must not claim an unavailable browser video renderer');
           assert.equal(previewConfig,null,'the Spine Player preview is owned by the Spine-Link WebM export pipeline');
-          assert.deepEqual(requests.map(x=>x.method),['POST','POST','POST','POST']);
-          assert.ok(requests[0].url.endsWith('/api/plan'),'static PSD must call the current synchronous AI planner');
-          assert.ok(requests[1].url.endsWith('/api/build'),'static PSD must reach the ZIP exporter and fail animation audit');
-          assert.ok(requests[2].url.endsWith('/api/plan'),'animated PSD must call the current synchronous AI planner');
-          assert.ok(requests[3].url.endsWith('/api/build'),'animated PSD must reach the ZIP exporter');
-          const exportPayload=JSON.parse(requests[3].body);
+          assert.deepEqual(requests.map(x=>x.method),['POST','GET','POST','POST','GET','POST']);
+          assert.ok(requests[0].url.endsWith('/api/plan-async'),'static PSD must submit an async AI planning job');
+          assert.ok(requests[1].url.includes('/api/plan-status?id='),'static PSD must poll its accepted job');
+          assert.ok(requests[2].url.endsWith('/api/build'),'static PSD must reach the ZIP exporter and fail animation audit');
+          assert.ok(requests[3].url.endsWith('/api/plan-async'),'animated PSD must submit an async AI planning job');
+          assert.ok(requests[4].url.includes('/api/plan-status?id='),'animated PSD must poll its accepted job');
+          assert.ok(requests[5].url.endsWith('/api/build'),'animated PSD must reach the ZIP exporter');
+          assert.ok(requests[0].headers['X-Request-ID']);
+          assert.notEqual(requests[0].headers['X-Request-ID'],requests[3].headers['X-Request-ID'],
+            'independent PSD planning tasks must receive different idempotency keys');
+          const exportPayload=JSON.parse(requests[5].body);
           assert.deepEqual(exportPayload.canvas,{width:2,height:2},
             'Spine exporter must receive the original PSD canvas dimensions');
           assert.equal(exportPayload.layers.length,1,'Spine exporter must receive the exact raster source-layer inventory');
@@ -415,23 +428,26 @@ jobs:
           console.log('MASK_TOOL_AUTO_LIGHT_FACE_PASS',faces.stats);
 
           NODE
-          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 28 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
+          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 29 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
           test -s index.html && test -s app.js
           grep -Fq '<span class="version">v.1.4.3</span>' index.html || { echo "::error::Expected authoritative public source version v1.4.3"; exit 1; }
           grep -Fq 'src="./app.js' index.html || { echo "::error::Missing audited app.js reference"; exit 1; }
           grep -Fq 'async function requestAIPlan(body, source)' app.js || { echo "::error::Missing strict AI planner validation"; exit 1; }
-          grep -Fq "fetchLimited(STUDIO + '/api/plan'" app.js || { echo "::error::Missing current AI planner API"; exit 1; }
+          grep -Fq "const PLAN_API = 'https://spine-plan-api.spine-animator-f8692224.workers.dev'" app.js || { echo "::error::Missing async AI planner API"; exit 1; }
+          grep -Fq 'client.fetchPlannerWithRetry(body' app.js || { echo "::error::Missing async planner client binding"; exit 1; }
+          grep -Fq "baseUrl+'/api/plan-async'" planner-client.js || { echo "::error::Missing async planner submit route"; exit 1; }
+          grep -Fq "baseUrl+'/api/plan-status?id='" planner-client.js || { echo "::error::Missing async planner status route"; exit 1; }
           grep -Fq "fetchLimited(EXPORTER + '/api/build'" app.js || { echo "::error::Missing Spine ZIP exporter"; exit 1; }
           grep -Fq 'ZIP ready. Check animations in Spine Editor 4.3 before production.' app.js || { echo "::error::Missing post-export user message"; exit 1; }
-          if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/app.js; then
+          if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/app.js; then
             echo "::error::Potential private credentials in public Pages"; exit 1
           fi
           mkdir -p dist/Spine-Mask-Tool dist/spine-scripts
-          cp index.html app.js .nojekyll robots.txt sitemap.xml dist/
+          cp index.html app.js planner-client.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
           cp spine-scripts/index.html spine-scripts/app.js dist/spine-scripts/
-          test "$(find dist -type f | wc -l)" -eq 11
+          test "$(find dist -type f | wc -l)" -eq 12
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.
@@ -502,7 +518,8 @@ jobs:
             test "$(grep -c '<loc>' "$RUNNER_TEMP/published-sitemap.xml")" -eq 3 || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/app.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-spine-scripts.js" || return 1
             node --check "$RUNNER_TEMP/published-spine-scripts.js" || return 1
-            grep -Fq 'src="./app.js?v=1.4.8"' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq 'src="./app.js?v=1.4.9"' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq 'src="./planner-client.js?v=1.0.0"' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq '<span class="version">v.1.4.3</span>' "$RUNNER_TEMP/published-index.html" || return 1
             curl -fLsS --max-time 15 \
               "https://spineanimator.github.io/app.js?check=$GITHUB_SHA" \
@@ -514,7 +531,12 @@ jobs:
             grep -Fq 'AI planning failed closed:' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'canvas: { width: source.width, height: source.height }' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'async function requestAIPlan(body, source)' "$RUNNER_TEMP/published-app.js" || return 1
-            grep -Fq "fetchLimited(STUDIO + '/api/plan'" "$RUNNER_TEMP/published-app.js" || return 1
+            grep -Fq "const PLAN_API = 'https://spine-plan-api.spine-animator-f8692224.workers.dev'" "$RUNNER_TEMP/published-app.js" || return 1
+            grep -Fq 'client.fetchPlannerWithRetry(body' "$RUNNER_TEMP/published-app.js" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/planner-client.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-planner-client.js" || return 1
+            node --check "$RUNNER_TEMP/published-planner-client.js" || return 1
+            grep -Fq "baseUrl+'/api/plan-async'" "$RUNNER_TEMP/published-planner-client.js" || return 1
+            grep -Fq "baseUrl+'/api/plan-status?id='" "$RUNNER_TEMP/published-planner-client.js" || return 1
             grep -Fq "fetchLimited(EXPORTER + '/api/build'" "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'Static Spine animation rejected:' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'ZIP ready. Check animations in Spine Editor 4.3 before production.' "$RUNNER_TEMP/published-app.js" || return 1
@@ -1306,7 +1328,53 @@ jobs:
             const mockedPlans=new Map();
             page.on('request',r=>{
               if(r.url().includes('/api/psd-source'))sourceRequests.push(r.url());
-              if(r.method()==='POST'&&new URL(r.url()).pathname==='/api/plan')planRequests.push(r.postDataJSON());
+              if(r.method()==='POST'&&new URL(r.url()).pathname==='/api/plan-async')planRequests.push(r.postDataJSON());
+            });
+            await page.route('https://spine-plan-api.spine-animator-f8692224.workers.dev/**',async route=>{
+              const req=route.request(),url=new URL(req.url());
+              const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET,POST,OPTIONS',
+                'Access-Control-Allow-Headers':'content-type,x-request-id'};
+              if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers:cors});return;}
+              if(req.method()==='POST'&&url.pathname==='/api/plan-async'){
+                const planRequest=req.postDataJSON();
+                if(planStatus!==200){
+                  await route.fulfill({status:planStatus,headers:{...cors,'Content-Type':'application/json'},
+                    body:JSON.stringify({error:{code:'FORCED_CI_TIMEOUT',message:'forced CI upstream AI timeout'}})});
+                  return;
+                }
+                const requestId=req.headers()['x-request-id'];
+                assert.ok(requestId,'async planner must send X-Request-ID');
+                const layerIds=(planRequest.layers||[]).map(layer=>layer.id);
+                const validSmokePlan={
+                  scene:{
+                    nodes:layerIds.map(id=>({id,asset:id})),
+                    drawOrder:layerIds,
+                    clips:[{id:'smoke-idle',duration:1,tracks:[{
+                      target:layerIds[0],property:'x',keys:[{time:0,value:0},{time:1,value:12}]
+                    }]}]
+                  },
+                  validation:{initialPosePreserved:true,drawOrderPreserved:true,sourceLayers:layerIds.length}
+                };
+                const mockedPlan=typeof planBody==='function'?planBody(planRequest):(planBody||validSmokePlan);
+                mockedPlans.set(requestId,mockedPlan);
+                await route.fulfill({status:202,headers:{...cors,'Content-Type':'application/json'},
+                  body:JSON.stringify({jobId:requestId,status:'queued'})});
+                return;
+              }
+              if(req.method()==='GET'&&url.pathname==='/api/plan-status'){
+                const jobId=url.searchParams.get('id');
+                const plan=mockedPlans.get(jobId);
+                if(!plan){
+                  await route.fulfill({status:404,headers:{...cors,'Content-Type':'application/json'},
+                    body:JSON.stringify({error:{code:'JOB_NOT_FOUND'}})});
+                  return;
+                }
+                await route.fulfill({status:200,headers:{...cors,'Content-Type':'application/json'},
+                  body:JSON.stringify({status:'complete',plan})});
+                return;
+              }
+              await route.fulfill({status:404,headers:{...cors,'Content-Type':'application/json'},
+                body:JSON.stringify({error:{code:'NOT_FOUND'}})});
             });
             await page.route('https://spine-studio.spine-animator-f8692224.workers.dev/**',async route=>{
               const req=route.request(),url=new URL(req.url());
