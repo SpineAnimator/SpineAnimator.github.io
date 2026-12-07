@@ -134,10 +134,10 @@
         }
         const attachment=makeAttachment(rawCanvas,scale,padding,trim);
         const x=left+attachment.offset.x,y=top+attachment.offset.y;
-        const item={...record,canvas:attachment.canvas,selected:true,sourceBounds,
+        const item={...record,canvas:attachment.canvas,selected:visible,sourceBounds,
           bounds:{x:Math.round(x*scale-padding*scale),y:Math.round(y*scale-padding*scale),
             width:attachment.bounds.width,height:attachment.bounds.height}};
-        record.selected=true;record.exportId=id;
+        record.selected=visible;record.exportId=id;
         flat.push(item);rows.push({type:'layer',item,depth});
       }
     }
