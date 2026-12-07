@@ -1756,8 +1756,8 @@ jobs:
             if(request.method()==='POST' && path==='/api/plan-async')planRequests.push({url:request.url(),at:Date.now()});
             if(request.method()==='POST' && path==='/api/build'){
               const body=request.postDataJSON()||{};
-              buildRequests.push({url:request.url(),at:Date.now(),sourceLayers:(body.sourceLayers||[]).map(layer=>({
-                id:layer.id,sourceName:layer.sourceName,sourceIndex:layer.sourceIndex
+              buildRequests.push({url:request.url(),at:Date.now(),layers:(body.layers||[]).map(layer=>({
+                id:layer.id,bounds:layer.bounds,transform:layer.transform,parent:layer.parent
               }))});
             }
           });
@@ -1871,9 +1871,9 @@ jobs:
               const skeleton=JSON.parse(execFileSync('unzip',['-p',zipPath,'skeleton.json'],{encoding:'utf8'}));
               const sourceLayerMap=JSON.parse(execFileSync('unzip',['-p',zipPath,'source-layer-map.json'],{encoding:'utf8'}));
               assert.equal(sourceLayerMap.sourceLayers.length,38,'source-layer map must contain all 38 PSD layers');
-              assert.equal(buildRequests[0].sourceLayers.length,38,'export request must carry every parsed source layer');
+              assert.equal(buildRequests[0].layers.length,38,'export request must carry every parsed source layer');
               assert.ok(sourceLayerMap.sourceLayers.every((layer,index)=>
-                layer.id===buildRequests[0].sourceLayers[index].id &&
+                layer.id===buildRequests[0].layers[index].id &&
                 layer.sourceIndex===index),
                 'source-layer map must preserve the exact technical IDs and layer order from the PSD parser');
               assert.equal(new Set(sourceLayerMap.sourceLayers.map(layer=>layer.id)).size,38,
@@ -2137,3 +2137,5 @@ jobs:
 # Re-run after correcting the production request diagnostic to inspect sourceLayers [prod-psd-e2e]
 
 # Real production PSD/ZIP acceptance rerun against canonical synced validator [prod-psd-e2e]
+
+# Re-run production E2E after correcting the request layer capture to inspect body.layers [prod-psd-e2e]
