@@ -491,7 +491,7 @@
       throw Error('Unsupported PSD dimensions');
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
     if (!composite) throw Error('PSD composite is unavailable');
-    const layers = [], names = new Set();
+    const layers = [], renderLayers = [], names = new Set();
     function walk(container, visible = true, opacity = 1) {
       for (const layer of (container.children || []).slice().reverse()) {
         const enabled = visible && layer.hidden !== true;
@@ -512,13 +512,27 @@
         const base = id; let suffix = 1;
         while (names.has(id)) id = base + '_' + suffix++;
         names.add(id);
-        layers.push({ id, image: canvas.toDataURL('image/png'),
-          bounds: { x: Number(layer.left || 0), y: Number(layer.top || 0),
-            width: canvas.width, height: canvas.height } });
+        const bounds = { x: Number(layer.left || 0), y: Number(layer.top || 0), width: canvas.width, height: canvas.height };
+        layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
+        renderLayers.push({ canvas, bounds });
       }
     }
     walk(psd);
     if (!layers.length || layers.length > 250) throw Error('PSD needs 1..250 visible raster layers');
+    const sourcePixels = composite.getContext('2d').getImageData(0, 0, psd.width, psd.height).data;
+    function renderLayerOrder(items) {
+      const canvas = document.createElement('canvas');
+      canvas.width = psd.width; canvas.height = psd.height;
+      const context = canvas.getContext('2d');
+      for (const item of items) context.drawImage(item.canvas, item.bounds.x, item.bounds.y);
+      return context.getImageData(0, 0, psd.width, psd.height).data;
+    }
+    const composition = window.SpineSourceComposition;
+    if (!composition?.compareRGBA) throw Error('PSD composition validator failed to load');
+    const forward = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers));
+    const reverse = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers.slice().reverse()));
+    const best = forward.meanAbsoluteError <= reverse.meanAbsoluteError ? forward : reverse;
+    if (!best.equivalent) throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%). Layer effects, adjustment layers or masks must be rasterized before animation; no visually degraded ZIP was created.');
     return { width: psd.width, height: psd.height, composite, layers };
   }
   // The AI model may time out on complex PSDs. This explicitly labelled
