@@ -236,7 +236,7 @@
       const before = moving.length;
       scan(animation, name, 0, moving);
       if (moving.length === before)
-        throw Error('Static Spine animation rejected: "' + name + '" has no changing transform keys.');
+        throw Error('Static Spine animation rejected: "' + name + '" has no changing visual timelines.');
     }
     return { animationNames: actualAnimations, movingTimelines: moving,
       zipEntries: files.size, textureFiles: textureNames, manifest };
