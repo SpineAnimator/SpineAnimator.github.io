@@ -251,13 +251,15 @@
     if (!analysis || typeof analysis !== 'object' || !analysis.subject ||
         typeof analysis.subject.kind !== 'string' || !analysis.subject.kind.trim() ||
         !Number.isFinite(analysis.subject.confidence) || analysis.subject.confidence < 0 ||
-        analysis.subject.confidence > 1 || !Array.isArray(analysis.parts) || analysis.parts.length > 10000)
+        analysis.subject.confidence > 1 || !Array.isArray(analysis.parts) || analysis.parts.length > 10000 ||
+        !Array.isArray(analysis.warnings))
       aiSchemaError('AI visual analysis schema is invalid: subject.kind, subject.confidence and parts[] are required');
     const partIds = new Set();
     for (const part of analysis.parts) {
       if (!part || typeof part.id !== 'string' || !part.id.trim() || partIds.has(part.id) ||
           typeof part.kind !== 'string' || !part.kind.trim() ||
           !Number.isFinite(part.confidence) || part.confidence < 0 || part.confidence > 1 ||
+          !['primary', 'secondary', 'effects', 'ui', 'static'].includes(part.motionRole) ||
           !Array.isArray(part.layerIds) || !Array.isArray(part.chains) ||
           part.chains.length > 10000)
         aiSchemaError('AI visual analysis contains an invalid part record');
@@ -272,7 +274,7 @@
       }
     }
   }
-  function validateAIPlan(plan, source) {
+  function validateAIPlan(plan, source, description = '') {
     if (!plan || typeof plan !== 'object' || !plan.scene ||
         !Array.isArray(plan.scene.nodes) || !plan.scene.nodes.length ||
         !Array.isArray(plan.scene.clips) || !plan.scene.clips.length)
@@ -323,7 +325,16 @@
       }
       if (!moving) aiSchemaError('AI clip "' + clip.id + '" is static and has no changing numeric node pose');
     }
-    if (plan.analysis !== undefined && plan.analysis !== null) validateVisualAnalysis(plan.analysis, source);
+    if (!plan.analysis) aiSchemaError('AI visual analysis is required for source-layer motion coverage');
+    validateVisualAnalysis(plan.analysis, source);
+    const coverage = globalThis.SpineAnimationCoverage;
+    if (!coverage || typeof coverage.validateAnimationCoverage !== 'function')
+      aiSchemaError('AI animation coverage validator is unavailable');
+    try {
+      coverage.validateAnimationCoverage(plan, source, description);
+    } catch (error) {
+      aiSchemaError('AI animation coverage failed: ' + String(error?.message || error).slice(0, 500));
+    }
     return true;
   }
   async function requestAIPlan(body, source) {
@@ -334,7 +345,7 @@
         let plan;
         try { plan = JSON.parse(new TextDecoder().decode(result.bytes)); }
         catch (_) { aiSchemaError('AI planner returned malformed JSON'); }
-        validateAIPlan(plan, source);
+        validateAIPlan(plan, source, JSON.parse(current).description || '');
         return plan;
       } catch (error) {
         const schemaFailure = error?.code === 'AI_SCHEMA_INVALID' ||
@@ -346,8 +357,11 @@
           ' REPAIR THE PREVIOUS AI RESPONSE. Return a complete valid scene and visual analysis. ' +
           'analysis.subject must be an object {kind: non-empty string, confidence: finite 0..1}; ' +
           'use kind unclassified and confidence 0 when uncertain, never a string subject. ' +
-          'analysis.parts must be an array; every part has id, kind, confidence, layerIds and chains arrays. ' +
-          'Every clip must contain moving numeric node tracks with at least two distinct keyframes. ' +
+          'analysis.parts must be an array; every part has id, kind, confidence, motionRole, layerIds and chains arrays. ' +
+          'motionRole must be primary, secondary, effects, ui or static. Assign every visible source layer exactly once. ' +
+          'Every non-static part layer must have a changing numeric animation track. ' +
+          'For WIN, victory, reward, success or celebration, animate at least three source layers, including a primary reveal and effects layer when source effects exist. ' +
+          'All opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. ' +
           'Preserve exact source layers, frame zero and draw order. Do not emit a technical fallback.';
         corrected.description = String(corrected.description || '') +
           '\n\nCorrective validation request: ' + String(error.message || error).slice(0, 500) +
@@ -535,7 +549,7 @@
       const request = JSON.stringify({ canvas: { width: source.width, height: source.height },
         image: source.composite.toDataURL('image/png'),
         layers: source.layers, description: motion,
-        instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the source. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Never return subject as a plain string.' });
+        instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the source. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Every part MUST include motionRole: primary|secondary|effects|ui|static. Assign every visible source layer exactly once; classify only unrelated background as static. Every non-static part layer MUST have a changing numeric track. Opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. For WIN/reward/success/celebration, include an animated primary reveal, animated effects, and at least three distinct moving source layers. Never return subject as a plain string.' });
       if (request.length > 19 * 1024 * 1024) throw Error('PSD exceeds cloud planning limit');
       stage = 'AI planning';
       message('Cloud animation in progress…');
