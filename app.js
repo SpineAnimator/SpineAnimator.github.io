@@ -514,7 +514,9 @@
         names.add(id);
         const bounds = { x: Number(layer.left || 0), y: Number(layer.top || 0), width: canvas.width, height: canvas.height };
         layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
-        renderLayers.push({ canvas, bounds });
+        const effects = layer.effects && !layer.effects.disabled ? Object.keys(layer.effects).filter(key => !['disabled', 'scale'].includes(key)) : [];
+        const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
+        renderLayers.push({ canvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, masks } });
       }
     }
     walk(psd);
@@ -532,7 +534,11 @@
     const forward = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers));
     const reverse = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers.slice().reverse()));
     const best = forward.meanAbsoluteError <= reverse.meanAbsoluteError ? forward : reverse;
-    if (!best.equivalent) throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%). Layer effects, adjustment layers or masks must be rasterized before animation; no visually degraded ZIP was created.');
+    if (!best.equivalent) {
+      const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
+      const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
+      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%).' + detail + ' Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
+    }
     return { width: psd.width, height: psd.height, composite, layers };
   }
   // The AI model may time out on complex PSDs. This explicitly labelled

@@ -26,7 +26,17 @@
     return {equivalent:meanAbsoluteError<=meanTolerance&&changedPixelRatio<=pixelTolerance,
       meanAbsoluteError,changedPixelRatio,pixels};
   }
-  const api={compareRGBA};
+  function describeLayerEffects(layers){
+    return (Array.isArray(layers)?layers:[]).filter(layer=>
+      (Array.isArray(layer.effects)&&layer.effects.length)||(Array.isArray(layer.masks)&&layer.masks.length)
+    ).map(layer=>{
+      const details=[];
+      if(layer.effects?.length)details.push('effects: '+layer.effects.join(', '));
+      if(layer.masks?.length)details.push('masks: '+layer.masks.join(', '));
+      return String(layer.name||layer.id||'unnamed layer')+' ['+details.join('; ')+']';
+    });
+  }
+  const api={compareRGBA,describeLayerEffects};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(root)root.SpineSourceComposition=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
