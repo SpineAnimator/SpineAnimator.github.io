@@ -2131,3 +2131,5 @@ jobs:
           preflight 'https://spine-drive-source.spine-animator-f8692224.workers.dev/api/psd-source' GET 'content-type'
           preflight 'https://spine-archive.spine-animator-f8692224.workers.dev/api/session' POST 'content-type,authorization'
           preflight 'https://spine-mask-native-gateway.vladyslavchaplygin.workers.dev/health' GET 'content-type'
+
+# Re-run the bounded real clgb71 AI Planner and ZIP acceptance test after slot-color timeline validation fix [prod-psd-e2e]
