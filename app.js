@@ -213,7 +213,9 @@
     function scan(value, path, depth, found) {
       if (!value || typeof value !== 'object' || depth > 16) return;
       if (Array.isArray(value)) {
-        if (/\.bones\.[^.]+\.(translate|rotate|scale|shear)$/.test(path)) {
+        if (/\.bones\.[^.]+\.(translate|rotate|scale|shear)$/.test(path) ||
+            /\.slots\.[^.]+\.(rgba|rgb|alpha|attachment)$/.test(path) ||
+            /\.drawOrder$/.test(path)) {
           const frames = value.map((frame, index) => frame && typeof frame === 'object' &&
             !Array.isArray(frame) && (Number.isFinite(frame.time) || index === 0)
             ? { ...frame, time: Number.isFinite(frame.time) ? frame.time : 0 } : null).filter(Boolean);
@@ -234,7 +236,7 @@
       const before = moving.length;
       scan(animation, name, 0, moving);
       if (moving.length === before)
-        throw Error('Static Spine animation rejected: "' + name + '" has no changing transform keys.');
+        throw Error('Static Spine animation rejected: "' + name + '" has no changing visual timelines.');
     }
     return { animationNames: actualAnimations, movingTimelines: moving,
       zipEntries: files.size, textureFiles: textureNames, manifest };
