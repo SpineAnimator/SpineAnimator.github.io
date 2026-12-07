@@ -108,7 +108,9 @@
         const record={id,sourceName,sourceIndex:index,sourceRecordId:sourceRecordId===null?null:String(sourceRecordId),
           kind:isGroup?'group':'raster',visible,opacity,depth,groupPath:[...groupPath],bounds:sourceBounds,selected:false};
         if(/\[ignore\]/i.test(sourceName)){
-          record.kind='ignored';record.excludedReason='ignore-tag';sourceLayers.push(record);continue;
+          record.kind='ignored';record.excludedReason='ignore-tag';sourceLayers.push(record);
+          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName]);
+          continue;
         }
         sourceLayers.push(record);
         if(!visible&&ignoreHidden){
@@ -118,6 +120,7 @@
         }
         if(ignoreBg&&((sourceName||'').toLowerCase()==='background'||layer.isBackground)){
           record.excludedReason='background-layer';
+          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName]);
           continue;
         }
         const tagMatch=sourceName.match(/\[(bone|slot|skin|mesh|linkedmesh|clip|overlay|merge|draworder|event)\]/i);
