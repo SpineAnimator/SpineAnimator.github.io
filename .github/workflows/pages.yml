@@ -1698,6 +1698,7 @@ jobs:
       # Retry real PSD against planner-v2.5 after optional contact-sheet validation was made non-fatal.
       # Explicitly opt-in via [prod-psd-e2e]: one real 38-layer PSD request, original-canvas fidelity, motion-error key reduction and 50k key-budget ZIP validation.
       # One-shot run requested 2026-12-07: validate the published async planner end-to-end with pinned clgb71.psd.
+      # Follow-up one-shot: verify original-canvas and 20 MiB async response fixes against live clgb71.psd.
       # [source-layer-map-e2e] Verify duplicate original names and unique technical IDs against the live exporter.
       - name: Production clgb71 AI planner and Spine ZIP E2E (single bounded request)
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
