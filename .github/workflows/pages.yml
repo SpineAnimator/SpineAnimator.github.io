@@ -2135,3 +2135,5 @@ jobs:
 # Re-run the bounded real clgb71 AI Planner and ZIP acceptance test after slot-color timeline validation fix [prod-psd-e2e]
 
 # Re-run after correcting the production request diagnostic to inspect sourceLayers [prod-psd-e2e]
+
+# Real production PSD/ZIP acceptance rerun against canonical synced validator [prod-psd-e2e]
