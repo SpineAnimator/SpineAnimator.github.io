@@ -159,7 +159,7 @@ jobs:
           class Observer{observe(){}disconnect(){}}
           class FakeImageData{constructor(data,width,height){this.data=data;this.width=width;this.height=height;}}
           const requests=[];
-          let staticFixture=false;
+          let staticFixture=false, slotColorFixture=false;
           let previewRecorderCalls=0, previewConfig=null;
           class FakeMediaRecorder{
             constructor(stream,options){this.state='inactive';this.mimeType=options?.mimeType||'video/webm';previewRecorderCalls++;}
@@ -206,9 +206,13 @@ jobs:
               const body=submitBody!==null?submitBody:statusBody;
               const pose=staticFixture?0:12;
               const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAC0lEQVR4nGNgQAcAABIAAXfx+gAAAAAASUVORK5CYII=','base64');
+              const animation={bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:pose}]}}};
+              if(slotColorFixture) animation.slots={'smoke-layer':{rgba:[
+                {time:0,color:'ffffffff'},{time:1,color:'80ffffff'}
+              ]}};
               const skeleton=JSON.stringify({skeleton:{spine:'4.3.26'},bones:[{name:'root'}],
                 slots:[{name:'smoke-layer',bone:'root',attachment:'smoke-layer'}],skins:[],
-                animations:{smoke:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:pose}]}}}}});
+                animations:{smoke:animation}});
               const atlas='images/smoke-layer.png\nsize: 2, 2\nformat: RGBA8888\nfilter: Linear, Linear\nrepeat: none\npma: false\nsmoke-layer\n  bounds: 0, 0, 2, 2\n  offsets: 0, 0, 2, 2\n  rotate: false\n  index: -1\n';
               const manifest=JSON.stringify({version:'1.4.8',backend:'2spine-cloud-executor',spine:'4.3.26',
                 layerCount:1,clipCount:1,sourceLayerNamesPreserved:true,validation:{setupPreserved:true,drawOrderPreserved:true,frameZeroPreserved:true},
@@ -248,6 +252,12 @@ jobs:
             'static Spine timelines must be rejected before a download is exposed');
           assert.equal(element('download').hidden,true,'static animation must not expose a ZIP');
           staticFixture=false;
+          slotColorFixture=true;
+          await create();
+          assert.match(element('status').textContent,/ZIP ready/,
+            'slot-color-only pulse animation must pass the Spine ZIP visual-motion audit');
+          assert.equal(element('download').hidden,false,'valid slot-color animation must expose the ZIP');
+          slotColorFixture=false;
           await create();
           assert.match(element('status').textContent,/ZIP ready/,'genuinely animated local PSD must reach ZIP export');
           assert.equal(element('download').hidden,false,'successful PSD processing must expose download');
@@ -256,13 +266,16 @@ jobs:
           // Actual WebM rendering belongs to the separately tested Spine-Link exporter.
           assert.equal(previewRecorderCalls,0,'the PSD-to-ZIP client must not claim an unavailable browser video renderer');
           assert.equal(previewConfig,null,'the Spine Player preview is owned by the Spine-Link WebM export pipeline');
-          assert.deepEqual(requests.map(x=>x.method),['POST','GET','POST','POST','GET','POST']);
+          assert.deepEqual(requests.map(x=>x.method),['POST','GET','POST','POST','GET','POST','POST','GET','POST']);
           assert.ok(requests[0].url.endsWith('/api/plan-async'),'static PSD must submit an async AI planning job');
           assert.ok(requests[1].url.includes('/api/plan-status?id='),'static PSD must poll its accepted job');
           assert.ok(requests[2].url.endsWith('/api/build'),'static PSD must reach the ZIP exporter and fail animation audit');
-          assert.ok(requests[3].url.endsWith('/api/plan-async'),'animated PSD must submit an async AI planning job');
-          assert.ok(requests[4].url.includes('/api/plan-status?id='),'animated PSD must poll its accepted job');
-          assert.ok(requests[5].url.endsWith('/api/build'),'animated PSD must reach the ZIP exporter');
+          assert.ok(requests[3].url.endsWith('/api/plan-async'),'slot-color PSD must submit an async AI planning job');
+          assert.ok(requests[4].url.includes('/api/plan-status?id='),'slot-color PSD must poll its accepted job');
+          assert.ok(requests[5].url.endsWith('/api/build'),'slot-color PSD must reach the ZIP exporter');
+          assert.ok(requests[6].url.endsWith('/api/plan-async'),'animated PSD must submit an async AI planning job');
+          assert.ok(requests[7].url.includes('/api/plan-status?id='),'animated PSD must poll its accepted job');
+          assert.ok(requests[8].url.endsWith('/api/build'),'animated PSD must reach the ZIP exporter');
           assert.ok(requests[0].headers['X-Request-ID']);
           assert.notEqual(requests[0].headers['X-Request-ID'],requests[3].headers['X-Request-ID'],
             'independent PSD planning tasks must receive different idempotency keys');
