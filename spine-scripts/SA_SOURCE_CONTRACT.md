@@ -58,3 +58,9 @@ The private Orchestrator validates layer opacity in the same 0–255 scale emitt
 ## Live duplicate-name regression gate
 
 The Pages workflow has an opt-in, bounded two-layer fixture for the live generator. It submits two raster attachments whose original PSD source names are both `orn`, but whose technical IDs are `orn` and `orn_1`. Acceptance requires a valid ZIP, `manifest.sourceLayerNamesPreserved === true`, and an exported source-layer map retaining both original names, both distinct IDs, and source indices 0 and 1. The gate is enabled only by a push commit message containing `[source-layer-map-e2e]`; it performs one synthetic build request and does not upload or persist user PSD content.
+
+## Source-map preservation rule — 2026-12-08
+
+Animation-selection settings never remove source records. The `ignoreHidden` option excludes hidden layers from the animation attachments only; hidden raster and group records, including descendants of hidden groups, remain in `sourceLayers` with their original names, indices, visibility, group paths and bounds. The `ignoreBackground` option likewise excludes the Background attachment from animation while retaining its source record with `excludedReason: "background-layer"`. Hidden records excluded by the animation setting carry `excludedReason: "hidden-layer"`.
+
+The complete source map is provenance, not an animation-selection list. Do not interpret `selected: false` or `excludedReason` as permission to delete or rewrite a source record. Regression coverage lives in `tests/source-map-preservation.test.mjs`.
