@@ -32,6 +32,8 @@
         error.status = response.status;
         error.remoteCode = String(remoteCode || '');
         error.cfRay = response.headers.get('cf-ray') || '';
+        const retryAfter = Number(response.headers.get('retry-after'));
+        error.retryAfterMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 0;
         throw error;
       }
       const expected = Number(response.headers.get('content-length'));
@@ -55,28 +57,12 @@
       throw error;
     } finally { clearTimeout(timeout); }
   }
-  const TRANSIENT_PLANNER_HTTP = new Set([408, 425, 429, 500, 502, 503, 504]);
-  function isTransientPlannerError(error) {
-    if (error?.remoteCode === 'ANALYSIS_SCHEMA' || /ANALYSIS_SCHEMA|Invalid visual subject/i.test(String(error?.message || ''))) return false;
-    return error?.code === 'NETWORK_ERROR' || error?.code === 'NETWORK_TIMEOUT' ||
-      TRANSIENT_PLANNER_HTTP.has(error?.status);
-  }
+  const PLAN_API = 'https://spine-plan-api.spine-animator-f8692224.workers.dev';
   async function fetchPlannerWithRetry(body) {
-    let lastError;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        return await fetchLimited(STUDIO + '/api/plan', {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body
-        }, 20 * 1024 * 1024, 'AI planner', 45000);
-      } catch (error) {
-        lastError = error;
-        if (attempt >= 3 || !isTransientPlannerError(error)) throw error;
-        const delay = attempt === 1 ? 800 : 1600;
-        message('AI planner connection interrupted; retry ' + (attempt + 1) + '/3: ' + String(error.message || error).slice(0, 140));
-        await new Promise(resolve => setTimeout(resolve, delay));
-      }
-    }
-    throw lastError || Error('AI planner did not respond');
+    const client = globalThis.SpinePlannerClient;
+    if (!client || typeof client.fetchPlannerWithRetry !== 'function')
+      throw Error('Asynchronous AI planner client is unavailable.');
+    return client.fetchPlannerWithRetry(body, { baseUrl: PLAN_API, fetchLimited, message });
   }
   async function inspectSpineZip(bytes, plannedClips, source) {
     if (!(bytes instanceof ArrayBuffer) || bytes.byteLength < 22)
