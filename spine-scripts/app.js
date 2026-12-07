@@ -95,8 +95,6 @@
         const index=sourceIndex++;
         const sourceName=typeof layer.name==='string'?layer.name:'Layer '+index;
         const visible=parentVisible&&layer.hidden!==true;
-        if(ignoreHidden&&!visible)continue;
-        if(ignoreBg&&((sourceName||'').toLowerCase()==='background'||layer.isBackground))continue;
         let id=safeId(sourceName);
         if(names.has(id))id=id+'__record_'+index;
         let suffix=1;while(names.has(id))id=safeId(sourceName)+'__record_'+index+'_'+suffix++;
@@ -113,6 +111,15 @@
           record.kind='ignored';record.excludedReason='ignore-tag';sourceLayers.push(record);continue;
         }
         sourceLayers.push(record);
+        if(!visible&&ignoreHidden){
+          record.excludedReason='hidden-layer';
+          if(isGroup){rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});walk(layer,depth+1,visible,[...groupPath,sourceName]);}
+          continue;
+        }
+        if(ignoreBg&&((sourceName||'').toLowerCase()==='background'||layer.isBackground)){
+          record.excludedReason='background-layer';
+          continue;
+        }
         const tagMatch=sourceName.match(/\[(bone|slot|skin|mesh|linkedmesh|clip|overlay|merge|draworder|event)\]/i);
         if(tagMatch)addUnsupported(sourceName,'Legacy layer-export tag ['+tagMatch[1]+'] is not mapped by the browser exporter');
         inspectFeatures(layer,sourceName);
