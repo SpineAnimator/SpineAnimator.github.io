@@ -39,6 +39,58 @@ try {
   const responsePage = await page.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   assert.equal(responsePage.status(), 200, 'priority browser PSD route must load');
   await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    const parser = window.agPsd || window['ag-psd'];
+    if (!parser?.readPsd) throw new Error('ag-psd readPsd unavailable for safe drop-shadow diagnostics');
+    const readPsd = parser.readPsd.bind(parser);
+    parser.readPsd = (...args) => {
+      const psd = readPsd(...args), rows = [];
+      const unit = value => value && typeof value === 'object'
+        ? { value: Number.isFinite(value.value) ? value.value : null, units: typeof value.units === 'string' ? value.units : null }
+        : { value: Number.isFinite(value) ? value : null, units: 'implicit' };
+      const color = value => {
+        if (!value || typeof value !== 'object') return null;
+        const out = {};
+        for (const key of ['r','g','b','a','red','green','blue','alpha','fr','fg','fb','h','s','l','c','m','y','k','gray'])
+          if (Number.isFinite(value[key])) out[key] = value[key];
+        return out;
+      };
+      const walk = container => {
+        for (const layer of container.children || []) {
+          const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
+          if (shadows.length) rows.push({
+            layer: {
+              name: typeof layer.name === 'string' ? layer.name : '',
+              left: Number.isFinite(layer.left) ? layer.left : null,
+              top: Number.isFinite(layer.top) ? layer.top : null,
+              right: Number.isFinite(layer.right) ? layer.right : null,
+              bottom: Number.isFinite(layer.bottom) ? layer.bottom : null,
+              width: Number.isFinite(layer.imageData?.width) ? layer.imageData.width : Number.isFinite(layer.canvas?.width) ? layer.canvas.width : Number.isFinite(layer.width) ? layer.width : null,
+              height: Number.isFinite(layer.imageData?.height) ? layer.imageData.height : Number.isFinite(layer.canvas?.height) ? layer.canvas.height : Number.isFinite(layer.height) ? layer.height : null
+            },
+            effectsDisabled: layer.effects?.disabled === true,
+            scale: Number.isFinite(layer.effects?.scale) ? layer.effects.scale : null,
+            dropShadow: shadows.map(effect => ({
+              enabled: effect?.enabled === true, size: unit(effect?.size), distance: unit(effect?.distance),
+              choke: unit(effect?.choke), angle: Number.isFinite(effect?.angle) ? effect.angle : null,
+              opacity: Number.isFinite(effect?.opacity) ? effect.opacity : null, color: color(effect?.color),
+              blendMode: typeof effect?.blendMode === 'string' ? effect.blendMode : null,
+              useGlobalLight: effect?.useGlobalLight === true, antialiased: effect?.antialiased === true,
+              layerConceals: effect?.layerConceals === true
+            }))
+          });
+          if (layer.children?.length) walk(layer);
+        }
+      };
+      walk(psd);
+      window.__saDropShadowSafeDiag = {
+        schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
+        document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null },
+        layers: rows
+      };
+      return psd;
+    };
+  });
   await page.locator('#sourceFile').setInputFiles({ name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
   await page.locator('#prepare').click();
   await page.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 90000 });
@@ -48,8 +100,10 @@ try {
     warning: document.getElementById('layerWarning')?.textContent || '',
     warningVisible: document.getElementById('layerWarning')?.classList.contains('show') || false,
     animateDisabled: !!document.getElementById('animate')?.disabled,
-    previewVisible: !document.getElementById('previewCanvas')?.hidden
+    previewVisible: !document.getElementById('previewCanvas')?.hidden,
+    dropShadowDiagnostic: window.__saDropShadowSafeDiag || null
   }));
+  console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
   assert.match(state.status, /Browser parser reconstructed/, 'real PSD must be parsed into independent raster layers: ' + JSON.stringify(state));
   assert.match(state.status, /Composite audit: exact|Composite audit: equivalent/, 'effect-baked layers must pass composition parity: ' + JSON.stringify(state));
   assert.equal(state.warningVisible, false, 'real PSD must not retain unsupported-effect warnings: ' + state.warning);
