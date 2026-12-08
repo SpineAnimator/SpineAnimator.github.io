@@ -832,7 +832,11 @@ try {
     Number.isInteger(state.dropShadowDiagnostic.document.compositeChannels.signedLayerCount),
     'safe document diagnostic must describe PSD composite alpha-channel semantics from the layer-info header');
   assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.alphaMismatchPixels, 0,
-    'ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
+    'assert.equal(state.dropShadowDiagnostic?.document?.layerCompositeDecodeParity?.comparedLayerCount, 38,
+    'ImageData and Canvas decode paths must cover all 38 layer bitmaps');
+  assert.equal(state.dropShadowDiagnostic?.document?.layerCompositeDecodeParity?.alphaMismatchPixels, 0,
+    'ImageData and Canvas decode paths must preserve every layer alpha value identically');
+  ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.transparentRgbMismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.partialAlphaRgbMismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.opaqueRgbMismatchPixels),
