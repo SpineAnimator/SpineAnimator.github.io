@@ -867,6 +867,11 @@ try {
     'ImageData and Canvas decode paths must cover all 38 layer bitmaps');
   assert.equal(state.dropShadowDiagnostic?.document?.layerCompositeDecodeParity?.alphaMismatchPixels, 0,
     'ImageData and Canvas decode paths must preserve every layer alpha value identically');
+  assert.equal(state.dropShadowDiagnostic?.document?.rawLayerChannelInventory?.layerCount, 38,
+    'raw PSD channel inventory must cover all 38 source layers');
+  assert.ok(state.dropShadowDiagnostic?.document?.rawLayerChannelInventory?.channelIdCounts &&
+    Object.keys(state.dropShadowDiagnostic.document.rawLayerChannelInventory.channelIdCounts).length > 0,
+    'raw PSD channel inventory must report channel identifiers as aggregate counts');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.transparentRgbMismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.partialAlphaRgbMismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.opaqueRgbMismatchPixels),
