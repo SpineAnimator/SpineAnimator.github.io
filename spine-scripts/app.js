@@ -186,22 +186,37 @@
     if(!flat.length)throw Error('No supported raster layers found.');
     if(flat.length>250)throw Error('This web pipeline currently accepts up to 250 raster layers.');
     const outWidth=Math.round(psd.width*scale),outHeight=Math.round(psd.height*scale);
-    const rendered=document.createElement('canvas');rendered.width=outWidth;rendered.height=outHeight;
-    const renderContext=rendered.getContext('2d');
-    for(const layer of flat.slice().reverse())if(layer.visible)renderContext.drawImage(layer.canvas,layer.bounds.x,layer.bounds.y);
+    const renderLayerOrder=items=>{
+      const canvas=document.createElement('canvas');canvas.width=outWidth;canvas.height=outHeight;
+      const context=canvas.getContext('2d');
+      for(const layer of items)if(layer.visible)context.drawImage(layer.canvas,layer.bounds.x,layer.bounds.y);
+      return canvas;
+    };
+    let rendered=renderLayerOrder(flat.slice().reverse());
     let compositeAudit={status:'not-checked',reason:'Scaling, trimming or padding changes source geometry.'};
     if(scale===1&&!trim&&padding===0){
       const original=composite.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
-      const rebuilt=rendered.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
-      let mismatchPixels=0,maxChannelDelta=0;
-      for(let p=0;p<original.length;p+=4){
-        let changed=false;
-        for(let k=0;k<4;k++){const delta=Math.abs(original[p+k]-rebuilt[p+k]);if(delta){changed=true;if(delta>maxChannelDelta)maxChannelDelta=delta;}}
-        if(changed)mismatchPixels++;
-      }
-      compositeAudit={status:mismatchPixels===0?'exact':'mismatch',mismatchPixels,mismatchRatio:mismatchPixels/(psd.width*psd.height),maxChannelDelta,
-        width:psd.width,height:psd.height,comparison:'ag-psd merged composite vs visible raster-layer reconstruction'};
-      if(mismatchPixels)addUnsupported('PSD composite','visible raster layers differ from the embedded merged image at '+mismatchPixels+' pixels; export is locked');
+      const audit=canvas=>{
+        const rebuilt=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
+        let mismatchPixels=0,maxChannelDelta=0;
+        for(let p=0;p<original.length;p+=4){
+          let changed=false;
+          for(let k=0;k<4;k++){const delta=Math.abs(original[p+k]-rebuilt[p+k]);if(delta){changed=true;if(delta>maxChannelDelta)maxChannelDelta=delta;}}
+          if(changed)mismatchPixels++;
+        }
+        return {mismatchPixels,mismatchRatio:mismatchPixels/(psd.width*psd.height),maxChannelDelta};
+      };
+      const forwardCanvas=renderLayerOrder(flat),reverseCanvas=renderLayerOrder(flat.slice().reverse());
+      const forward=audit(forwardCanvas),reverse=audit(reverseCanvas);
+      const best=forward.mismatchPixels<=reverse.mismatchPixels
+        ?{...forward,direction:'forward',canvas:forwardCanvas}
+        :{...reverse,direction:'reverse',canvas:reverseCanvas};
+      rendered=best.canvas;
+      compositeAudit={status:best.mismatchPixels===0?'exact':'mismatch',mismatchPixels:best.mismatchPixels,
+        mismatchRatio:best.mismatchRatio,maxChannelDelta:best.maxChannelDelta,direction:best.direction,
+        candidates:{forward,reverse},width:psd.width,height:psd.height,
+        comparison:'ag-psd merged composite vs visible raster-layer reconstruction'};
+      if(best.mismatchPixels)addUnsupported('PSD composite','visible raster layers differ from the embedded merged image in both draw orders (forward '+forward.mismatchPixels+', reverse '+reverse.mismatchPixels+' pixels); export is locked');
     }
     window.__saPsdAudit=compositeAudit;window.__saPsdUnsupported=unsupported;
     return{width:outWidth,height:outHeight,originalWidth:psd.width,originalHeight:psd.height,
