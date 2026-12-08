@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import handoff from '../sa-handoff.js';
+import layerEffects from '../../layer-effects.js';
 const { createSourceEnvelope } = handoff;
 
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
@@ -69,4 +70,41 @@ test('SA source envelope rejects source-layer maps above the server contract lim
   bounds:{x:0,y:0,width:1,height:1}
  }));
  await assert.rejects(createSourceEnvelope(oversized),/source layer map exceeds the 1000-record SA contract limit/);
+});
+
+
+const { rasterizeLayerEffects } = layerEffects;
+function shadowFixture(width,height,pixels){
+ const data=new Uint8ClampedArray(width*height*4);
+ for(const [x,y,color] of pixels)data.set(color,(y*width+x)*4);
+ return data;
+}
+test('drop shadow rasterization expands attachment bounds and retains source pixels',()=>{
+ const input={width:1,height:1,data:shadowFixture(1,1,[[0,0,[0,0,0,255]]]),effects:{dropShadow:[{
+  enabled:true,angle:0,distance:{units:'Pixels',value:3},size:{units:'Pixels',value:1},
+  opacity:1,color:{r:20,g:40,b:60},blendMode:'normal'
+ }]}};
+ const result=rasterizeLayerEffects(input);
+ assert.deepEqual(result.unsupported,[]);
+ assert.deepEqual(result.applied,['dropShadow']);
+ assert.ok(result.width>1&&result.height>1);
+ assert.ok(result.offset.x<0&&result.offset.y<0);
+ const sx=-result.offset.x,sy=-result.offset.y,source=(sy*result.width+sx)*4;
+ assert.deepEqual(Array.from(result.data.slice(source,source+4)),[0,0,0,255]);
+ const shadow=(sy*result.width+sx+3)*4;
+ assert.ok(result.data[shadow+3]>0,'shadow extends beyond original source alpha');
+});
+test('disabled drop shadow leaves source dimensions and pixels unchanged',()=>{
+ const data=shadowFixture(2,1,[[0,0,[200,100,50,255]]]);
+ const result=rasterizeLayerEffects({width:2,height:1,data,effects:{dropShadow:[{
+  enabled:false,angle:90,distance:{units:'Pixels',value:5},size:{units:'Pixels',value:3}
+ }]}});
+ assert.equal(result.width,2);assert.equal(result.height,1);
+ assert.deepEqual(result.offset,{x:0,y:0});
+ assert.deepEqual(Array.from(result.data),Array.from(data));
+ assert.deepEqual(result.unsupported,[]);
+});
+test('unknown active effects remain fail-closed',()=>{
+ const result=rasterizeLayerEffects({width:1,height:1,data:shadowFixture(1,1,[]),effects:{patternOverlay:{enabled:true}}});
+ assert.deepEqual(result.unsupported,['patternOverlay']);
 });
