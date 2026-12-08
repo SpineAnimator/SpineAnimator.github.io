@@ -410,7 +410,7 @@ try {
   await page.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects,
     null, { timeout: 30000 });
-  const referenceShadowParity = await page.evaluate(async ({ base64 }) => {
+  const referenceShadowParity = await page.evaluate(async ({ base64, assets }) => {
     const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
     const parser = window.agPsd || window['ag-psd'];
     const reference = parser.readPsd(bytes.buffer, { skipThumbnail: true, useImageData: true });
