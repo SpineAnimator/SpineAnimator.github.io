@@ -161,7 +161,17 @@ try {
         schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v2',
         document: {
           width: Number.isFinite(psd.width) ? psd.width : null,
-          height: Number.isFinite(psd.height) ? psd.height : null
+          height: Number.isFinite(psd.height) ? psd.height : null,
+          globalLayerMaskInfo: psd.globalLayerMaskInfo ? {
+            present: true,
+            opacity: Number.isFinite(psd.globalLayerMaskInfo.opacity) ? psd.globalLayerMaskInfo.opacity : null,
+            kind: Number.isFinite(psd.globalLayerMaskInfo.kind) ? psd.globalLayerMaskInfo.kind : null,
+            overlayColorSpace: Number.isFinite(psd.globalLayerMaskInfo.overlayColorSpace) ? psd.globalLayerMaskInfo.overlayColorSpace : null
+          } : { present: false },
+          layerComps: {
+            count: Array.isArray(psd.imageResources?.layerComps?.list) ? psd.imageResources.layerComps.list.length : 0,
+            lastApplied: Number.isFinite(psd.imageResources?.layerComps?.lastApplied) ? psd.imageResources.layerComps.lastApplied : null
+          }
         },
         summary,
         layerInventory,
@@ -225,6 +235,10 @@ try {
     typeof layer.hasAnimationFrames === 'boolean' && Number.isInteger(layer.filterEffectsMaskCount)),
     'layer inventory must contain numeric alpha aggregates and safe compositing flags only');
   assert.equal(state.dropShadowDiagnostic?.summary?.smartObjectCount, 4, 'four Smart Object layers must be identified');
+  assert.equal(typeof state.dropShadowDiagnostic?.document?.globalLayerMaskInfo?.present, 'boolean',
+    'safe document diagnostic must report global layer mask presence');
+  assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.layerComps?.count),
+    'safe document diagnostic must report layer-composition count');
   assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four drop-shadow records must be discovered');
   assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
     layer.dropShadow.every(effect => typeof effect.enabled === 'boolean')),
