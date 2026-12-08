@@ -35,7 +35,8 @@ assert.ok(app.includes('sourceName exactly'),'AI instructions must preserve orig
 assert.ok(app.includes('never rename, merge or invent source layers'),'AI instructions must prohibit source layer renaming/merging');
 assert.ok(app.includes('source-layer-map'),'UI must disclose source-layer metadata output');
 assert.ok(app.includes('no non-static numeric transform keyframes'),'static plans must be rejected before ZIP export');
-assert.ok(app.includes('compositeAudit={status:mismatchPixels===0?\'exact\':\'mismatch\''),'layer reconstruction must be audited against the embedded composite');
+assert.ok(app.includes('compositeAudit={status:best.mismatchPixels===0?\'exact\':\'mismatch\''),'layer reconstruction must retain exact embedded-composite parity');
+assert.ok(app.includes('if(best.mismatchPixels)addUnsupported(\'PSD composite\''),'any nonzero composite mismatch must remain fail-closed');
 for(const feature of ['layer.adjustment','layer.text','layer.smartObject','layer.mask','layer.vectorMask','layer.effects','layer.clipping','layer.blendMode','layer.opacity'])
   assert.ok(app.includes(feature),'unsupported PSD feature must fail closed: '+feature);
 assert.ok(app.includes('if(layer.visible)renderContext.drawImage'),'hidden source layers must not be painted into the visible composite');
