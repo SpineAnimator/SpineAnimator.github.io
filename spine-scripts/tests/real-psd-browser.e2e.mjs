@@ -56,11 +56,11 @@ try {
           if (Number.isFinite(value[key])) out[key] = value[key];
         return out;
       };
-      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskedLayerCount: 0, vectorMaskedLayerCount: 0, clippingLayerCount: 0, nonDefaultOpacityLayerCount: 0, nonDefaultFillOpacityLayerCount: 0, nonPassThroughGroupCount: 0, groupOpacityCount: 0, blendModeCounts: {} };
+      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskedLayerCount: 0, vectorMaskedLayerCount: 0, clippingLayerCount: 0, nonDefaultOpacityLayerCount: 0, nonDefaultFillOpacityLayerCount: 0, nonPassThroughGroupCount: 0, groupOpacityCount: 0, blendModeCounts: {}, enabledEffectCounts: {} };
       const walk = container => {
         for (const layer of container.children || []) {
           summary.layerCount++;
-          const image = layer.imageData || layer.canvas || null;
+          for (const [effectName, effectValue] of Object.entries(layer.effects || {})) {\n            if (effectName !== 'scale' && effectValue && typeof effectValue === 'object' && effectValue.enabled === true)\n              summary.enabledEffectCounts[effectName] = (summary.enabledEffectCounts[effectName] || 0) + 1;\n          }\n          const image = layer.imageData || layer.canvas || null;
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
           if (smart) {
             summary.smartObjectCount++;
@@ -69,14 +69,6 @@ try {
           const raw = layer.effects?.dropShadow;
           const shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           if (shadows.length) rows.push({
-            effectsDisabled: layer.effects?.disabled === true,
-            effectContainerKeys: Object.keys(layer.effects || {}),
-            shadowStates: shadows.map(effect => ({
-              keys: Object.keys(effect || {}),
-              enabled: typeof effect?.enabled === 'boolean' ? effect.enabled : null,
-              present: typeof effect?.present === 'boolean' ? effect.present : null,
-              showInDialog: typeof effect?.showInDialog === 'boolean' ? effect.showInDialog : null
-            })),
             rasterAvailable: !!image,
             smartObjectMetadataAvailable: smart,
             bounds: {
@@ -134,7 +126,7 @@ try {
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
-    console.log('PSD_COMPOSITE_RAW_DIAGNOSTIC', JSON.stringify({status:state.compositeAudit?.status,rawCandidates:state.compositeAudit?.rawCandidates,visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,warning:state.warning}));
+    const unsupportedReasonCounts = {};\n  for (const item of state.unsupported) {\n    const value = String(item);\n    for (const reason of ['unsupported Photoshop effects:', 'layer masks are not supported', 'vector layers or vector masks are not supported', 'clipping masks are not supported', 'adjustment layers are not supported', 'blend mode ', 'fill opacity other than 100% is not supported', 'effective group/layer opacity is outside 0..1']) {\n      if (value.includes(reason)) { unsupportedReasonCounts[reason] = (unsupportedReasonCounts[reason] || 0) + 1; break; }\n    }\n  }\n  console.log('PSD_COMPOSITE_RAW_DIAGNOSTIC', JSON.stringify({status:state.compositeAudit?.status,rawCandidates:state.compositeAudit?.rawCandidates,visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,warning:state.warning}));
     assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
   assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
