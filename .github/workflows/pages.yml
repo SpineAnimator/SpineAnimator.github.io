@@ -130,6 +130,7 @@ jobs:
           }
           const source=fs.readFileSync('app.js','utf8');
           const plannerClientSource=fs.readFileSync('planner-client.js','utf8');
+          const layerEffectsSource=fs.readFileSync('layer-effects.js','utf8');
           const elements=new Map();
           class FakeCanvas {}
           function canvas(){
@@ -230,6 +231,8 @@ jobs:
             }})}}};
           context.fetch=context.window.agPsd.readPsd().fetch;
           vm.runInNewContext(plannerClientSource,context,{filename:'planner-client.js'});
+          vm.runInNewContext(layerEffectsSource,context,{filename:'layer-effects.js'});
+          context.window.SpineLayerEffects=context.SpineLayerEffects;
           vm.runInNewContext(source,context,{filename:'app.js'});
           // The previous internal layer-ID test hook was removed from the
           // production UI. Source-layer naming is covered by the export contract.
