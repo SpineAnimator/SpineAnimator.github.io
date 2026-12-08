@@ -120,6 +120,21 @@ test('real PSD fixture drop-shadow scale is interpreted as a normalized ag-psd f
  const source=(9*result.width+9)*4;
  assert.deepEqual(Array.from(result.data.slice(source,source+4)),[255,255,255,255]);
 });
+test('drop shadow uses document global light angle when enabled',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({
+  width:1,height:1,data,globalAngle:90,
+  effects:{dropShadow:[{
+   enabled:true,size:{value:0,units:'Pixels'},distance:{value:3,units:'Pixels'},
+   choke:{value:0,units:'Pixels'},angle:0,useGlobalLight:true,opacity:1,
+   color:{r:0,g:0,b:0},blendMode:'normal'
+  }]}
+ });
+ assert.deepEqual(result.unsupported,[]);
+ const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
+ assert.ok(alphaAt(5,8)>0,'global 90-degree light angle must move the shadow vertically');
+ assert.equal(alphaAt(8,5),0,'local 0-degree angle must not override enabled global light');
+});
 test('pixel-unit drop shadows are not double-scaled by document resolution',()=>{
  const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
  const result=rasterizeLayerEffects({
