@@ -77,11 +77,18 @@ try {
       compositeAlphaLayers(psd.children);
       let manualAlphaMismatchPixels = 0, manualAlphaMismatchOver1Pixels = 0;
       let manualAlphaPixels = 0, mergedAlphaPixels = 0;
+      let mergedAlphaExceedsLayerStackPixels = 0, layerStackAlphaExceedsMergedPixels = 0;
+      let alphaDeltaSum = 0, alphaDeltaMax = 0;
       const mergedAlpha = psd.imageData?.data || null;
       if (mergedAlpha) for (let p = 0, index = 0; p < mergedAlpha.length; p += 4, index++) {
         if (manualAlpha[index] > 0) manualAlphaPixels++;
         if (mergedAlpha[p + 3] > 0) mergedAlphaPixels++;
-        const delta = Math.abs(manualAlpha[index] - mergedAlpha[p + 3]);
+        const signedDelta = mergedAlpha[p + 3] - manualAlpha[index];
+        const delta = Math.abs(signedDelta);
+        if (signedDelta > 0) mergedAlphaExceedsLayerStackPixels++;
+        if (signedDelta < 0) layerStackAlphaExceedsMergedPixels++;
+        alphaDeltaSum += delta;
+        if (delta > alphaDeltaMax) alphaDeltaMax = delta;
         if (delta > 0) manualAlphaMismatchPixels++;
         if (delta > 1) manualAlphaMismatchOver1Pixels++;
       }
@@ -266,7 +273,11 @@ try {
             mismatchPixels: manualAlphaMismatchPixels,
             mismatchOver1Pixels: manualAlphaMismatchOver1Pixels,
             layerStackAlphaPixels: manualAlphaPixels,
-            mergedCompositeAlphaPixels: mergedAlphaPixels
+            mergedCompositeAlphaPixels: mergedAlphaPixels,
+            mergedAlphaExceedsLayerStackPixels,
+            layerStackAlphaExceedsMergedPixels,
+            meanAbsoluteAlphaDelta: mergedAlpha?.length ? alphaDeltaSum / (mergedAlpha.length / 4) : null,
+            maxAlphaDelta: alphaDeltaMax
           },
           compositeChannels: {
             count: Number.isFinite(psd.channels) ? psd.channels : null,
