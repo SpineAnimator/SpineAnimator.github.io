@@ -514,6 +514,30 @@ try {
     };
     const best = orders.backgroundThenGroup.mismatchRatio <= orders.groupThenBackground.mismatchRatio
       ? orders.backgroundThenGroup : orders.groupThenBackground;
+    const variants = [];
+    for (const scale of [1, resolutionScale]) for (const angle of [90, 270]) {
+      const variantEffects = {
+        ...group.effects, scale,
+        dropShadow: group.effects.dropShadow.map(item => ({ ...item, angle }))
+      };
+      const variantEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: variantEffects
+      });
+      const variantCanvas = document.createElement('canvas');
+      variantCanvas.width = variantEffect.width; variantCanvas.height = variantEffect.height;
+      variantCanvas.getContext('2d').putImageData(new ImageData(variantEffect.data, variantEffect.width, variantEffect.height), 0, 0);
+      const variantOrders = {
+        backgroundThenGroup: compare(true, variantCanvas, variantEffect.offset.x, variantEffect.offset.y),
+        groupThenBackground: compare(false, variantCanvas, variantEffect.offset.x, variantEffect.offset.y)
+      };
+      const variantBest = variantOrders.backgroundThenGroup.mismatchRatio <= variantOrders.groupThenBackground.mismatchRatio
+        ? variantOrders.backgroundThenGroup : variantOrders.groupThenBackground;
+      variants.push({ scale, angle, offset: variantEffect.offset, unsupported: variantEffect.unsupported, best: variantBest });
+    }
+    const bestOverall = variants.reduce((bestVariant, variant) =>
+      !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const activeShadowCount = (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow])
       .filter(item => item?.enabled === true).length;
     return {
@@ -524,7 +548,7 @@ try {
         opacity: item.opacity, blendMode: item.blendMode, color: item.color
       })),
       applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
-      baselineOrders, baselineBest, orders, best
+      baselineOrders, baselineBest, orders, best, variants, bestOverall
     };
   }, { base64: referencePsd.toString('base64'), assets: referenceAssets });
   console.log('INDEPENDENT_REAL_PSD_DROP_SHADOW_PARITY', JSON.stringify(referenceShadowParity));
