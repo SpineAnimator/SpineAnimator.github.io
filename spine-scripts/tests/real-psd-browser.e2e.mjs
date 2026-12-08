@@ -134,6 +134,7 @@ try {
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
+    console.log('PSD_COMPOSITE_RAW_DIAGNOSTIC', JSON.stringify({status:state.compositeAudit?.status,rawCandidates:state.compositeAudit?.rawCandidates,visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,warning:state.warning}));
     assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
   assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
