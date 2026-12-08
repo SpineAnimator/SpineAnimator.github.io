@@ -108,45 +108,91 @@
     }
     return out;
   }
-  function filterAlphaRow(mask,width,row,radius,dilate,out,deque){
-    const rowOffset=row*width;
-    let head=0,tail=0;
-    for(let x=-radius;x<width+radius;x++){
-      const value=x<0||x>=width?0:mask[rowOffset+x];
-      while(head<tail&&deque[head]<x-radius*2)head++;
-      while(head<tail){
-        const last=deque[tail-1],lastValue=last<0||last>=width?0:mask[rowOffset+last];
-        if(dilate?lastValue<=value:lastValue>=value)tail--;
-        else break;
+  function distanceTransform1D(values,length,output,vertices,boundaries){
+    let k=0;
+    vertices[0]=0;boundaries[0]=-Infinity;boundaries[1]=Infinity;
+    for(let q=1;q<length;q++){
+      let v=vertices[k];
+      let intersection=((values[q]+q*q)-(values[v]+v*v))/(2*q-2*v);
+      while(intersection<=boundaries[k]){
+        k--;v=vertices[k];
+        intersection=((values[q]+q*q)-(values[v]+v*v))/(2*q-2*v);
       }
-      deque[tail++]=x;
-      const outputX=x-radius;
-      if(outputX>=0&&outputX<width){
-        const best=deque[head];
-        out[outputX]=best<0||best>=width?0:mask[rowOffset+best];
-      }
+      k++;vertices[k]=q;boundaries[k]=intersection;boundaries[k+1]=Infinity;
     }
+    k=0;
+    for(let q=0;q<length;q++){
+      while(boundaries[k+1]<q)k++;
+      const delta=q-vertices[k];
+      output[q]=values[vertices[k]]+delta*delta;
+    }
+  }
+  function distanceTransform2D(inside,width,height){
+    const length=inside.length,maximum=Math.max(width,height),infinity=1e20;
+    const horizontal=new Float32Array(length),distances=new Float32Array(length);
+    const values=new Float32Array(maximum),output=new Float32Array(maximum);
+    const vertices=new Int32Array(maximum),boundaries=new Float64Array(maximum+1);
+    for(let y=0;y<height;y++){
+      const row=y*width;
+      for(let x=0;x<width;x++)values[x]=inside[row+x]?0:infinity;
+      distanceTransform1D(values,width,output,vertices,boundaries);
+      for(let x=0;x<width;x++)horizontal[row+x]=output[x];
+    }
+    for(let x=0;x<width;x++){
+      for(let y=0;y<height;y++)values[y]=horizontal[y*width+x];
+      distanceTransform1D(values,height,output,vertices,boundaries);
+      for(let y=0;y<height;y++)distances[y*width+x]=output[y];
+    }
+    return distances;
   }
   function spreadAlpha(mask,width,height,amount){
     if(!(amount>0))return new Float32Array(mask);
-    const radius=Math.ceil(amount);
-    if(radius>512)throw new Error('dropShadow spread exceeds 512 pixels');
-    const boosted=new Float32Array(mask.length);
-    for(let i=0;i<mask.length;i++)boosted[i]=Math.min(1,mask[i]*128);
-    const out=new Float32Array(mask.length);
-    const row=new Float32Array(width),deque=new Int32Array(width+radius*2+1);
-    const amountSquared=amount*amount;
-    for(let dy=-radius;dy<=radius;dy++){
-      if(dy*dy>amountSquared)continue;
-      const horizontalRadius=Math.floor(Math.sqrt(amountSquared-dy*dy));
-      const firstSourceY=Math.max(0,-dy),lastSourceY=Math.min(height,height-dy);
-      for(let sourceY=firstSourceY;sourceY<lastSourceY;sourceY++){
-        filterAlphaRow(boosted,width,sourceY,horizontalRadius,true,row,deque);
-        const targetOffset=(sourceY+dy)*width;
-        for(let x=0;x<width;x++)if(row[x]>out[targetOffset+x])out[targetOffset+x]=row[x];
-      }
+    if(amount>512)throw new Error('dropShadow spread exceeds 512 pixels');
+    const boosted=new Float32Array(mask.length),unique=new Set();
+    for(let i=0;i<mask.length;i++){
+      const value=Math.min(1,mask[i]*128);
+      boosted[i]=value;
+      if(value>0)unique.add(value);
     }
-    return out;
+    if(!unique.size)return new Float32Array(mask);
+    const sorted=Array.from(unique).sort((a,b)=>a-b);
+    const budget=Math.min(16,Math.max(8,Math.floor((1<<24)/Math.max(mask.length,1))));
+    let levels=sorted;
+    if(levels.length>budget){
+      const selected=[];
+      for(let i=0;i<budget;i++){
+        const position=i*(levels.length-1)/(budget-1);
+        selected.push(levels[Math.ceil(position)]);
+      }
+      levels=Array.from(new Set(selected));
+    }
+    if(mask.length*levels.length*2>200000000)
+      throw new Error('dropShadow spread exceeds the 200 million sample work budget');
+    const grown=new Float32Array(mask.length);
+    let below=0;
+    for(const level of levels){
+      const inside=new Uint8Array(mask.length);
+      let insideCount=0;
+      for(let i=0;i<mask.length;i++){
+        if(boosted[i]>=level){inside[i]=1;insideCount++;}
+      }
+      if(!insideCount)break;
+      if(insideCount===mask.length){
+        const contribution=level-below;
+        for(let i=0;i<grown.length;i++)grown[i]+=contribution;
+      }else{
+        const squared=distanceTransform2D(inside,width,height);
+        const contribution=level-below;
+        for(let i=0;i<grown.length;i++){
+          const coverage=Math.max(0,Math.min(1,amount+1-Math.sqrt(squared[i])));
+          grown[i]+=contribution*coverage;
+        }
+      }
+      below=level;
+    }
+    const result=new Float32Array(mask.length);
+    for(let i=0;i<result.length;i++)result[i]=Math.max(mask[i],grown[i]);
+    return result;
   }
   function applyDropShadows(data,width,height,effects,scale,globalAngle){
     const specs=[];
