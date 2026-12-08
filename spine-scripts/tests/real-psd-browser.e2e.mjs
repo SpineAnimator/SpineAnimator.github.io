@@ -686,6 +686,42 @@ try {
         x: groupLeft + blurVariantEffect.offset.x, y: groupTop + blurVariantEffect.offset.y
       });
     }
+    for (const [sizeValue, chokeValue] of [[65 / 3, 16], [65 / 3, 32], [65 / 2, 16], [65 / 2, 32]]) {
+      const spreadVariantEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item,
+          size: item.size && typeof item.size === 'object' ? { ...item.size, value: sizeValue } : sizeValue,
+          choke: item.choke && typeof item.choke === 'object' ? { ...item.choke, value: chokeValue } : chokeValue,
+          angle: 47, useGlobalLight: false
+        }))
+      };
+      const spreadVariantEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: spreadVariantEffects, resolutionScale, globalAngle: 47
+      });
+      const spreadVariantCanvas = document.createElement('canvas');
+      spreadVariantCanvas.width = spreadVariantEffect.width; spreadVariantCanvas.height = spreadVariantEffect.height;
+      spreadVariantCanvas.getContext('2d').putImageData(
+        new ImageData(spreadVariantEffect.data, spreadVariantEffect.width, spreadVariantEffect.height), 0, 0);
+      const spreadVariantOrders = {
+        backgroundThenGroup: compare(true, spreadVariantCanvas, groupLeft + spreadVariantEffect.offset.x, groupTop + spreadVariantEffect.offset.y),
+        groupThenBackground: compare(false, spreadVariantCanvas, groupLeft + spreadVariantEffect.offset.x, groupTop + spreadVariantEffect.offset.y)
+      };
+      const spreadVariantBest = spreadVariantOrders.backgroundThenGroup.mismatchRatio <= spreadVariantOrders.groupThenBackground.mismatchRatio
+        ? spreadVariantOrders.backgroundThenGroup : spreadVariantOrders.groupThenBackground;
+      const candidateName = 'blur-' + sizeValue.toFixed(2) + '-choke-' + chokeValue + '-angle-47';
+      variants.push({
+        variant: candidateName, size: sizeValue, choke: chokeValue, globalAngle: 47,
+        offset: spreadVariantEffect.offset, unsupported: spreadVariantEffect.unsupported,
+        orders: spreadVariantOrders, best: spreadVariantBest
+      });
+      variantMaskCandidates.push({
+        variant: candidateName, canvas: spreadVariantCanvas,
+        x: groupLeft + spreadVariantEffect.offset.x, y: groupTop + spreadVariantEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
