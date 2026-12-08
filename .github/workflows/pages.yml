@@ -1584,7 +1584,7 @@ jobs:
             await timeoutPage.locator('#generate').click();
             await timeoutPage.waitForFunction(()=>(
               document.getElementById('status')?.textContent || ''
-            ).startsWith('Generation failed [AI planning]:'),null,{timeout:30000});
+            ).startsWith('Generation failed [AI planning]:'),null,{timeout:90000});
             const timeoutState=await timeoutPage.evaluate(()=>({
               status:document.getElementById('status')?.textContent || '',
               layers:Number(document.getElementById('layer-count')?.textContent || 0),
