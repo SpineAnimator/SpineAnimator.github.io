@@ -100,7 +100,7 @@
       return reasons;
     }
     function walk(group,depth=0,parentVisible=true,groupPath=[],inheritedExcludedReason=null,parentOpacity=1){
-      const children=(group.children||[]).slice().reverse();
+      const children=group.children||[];
       for(const layer of children){
         const index=sourceIndex++;
         const sourceName=typeof layer.name==='string'?layer.name:'Layer '+index;
