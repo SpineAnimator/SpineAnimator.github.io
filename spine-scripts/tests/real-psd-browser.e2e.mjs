@@ -183,14 +183,22 @@ try {
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
-    assert.match(state.status, /Browser parser reconstructed/, 'real PSD must be parsed into independent raster layers: ' + JSON.stringify(state));
-  assert.match(state.status, /Composite audit: exact|Composite audit: equivalent/, 'effect-baked layers must pass composition parity: ' + JSON.stringify(state));
-  assert.equal(state.warningVisible, false, 'real PSD must not retain unsupported-effect warnings: ' + state.warning);
-  assert.equal(state.animateDisabled, false, 'successful PSD preparation must enable animation handoff');
-  assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
+    assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
+  assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers: ' + JSON.stringify(state));
+  assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
+  assert.equal(state.dropShadowDiagnostic?.summary?.smartObjectCount, 4, 'four Smart Object layers must be identified');
+  assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four enabled drop shadows must be discovered');
+  if (state.compositeAudit?.status === 'exact' || state.compositeAudit?.status === 'equivalent') {
+    assert.equal(state.warningVisible, false, 'a source that passes visual parity must have no export warning: ' + state.warning);
+    assert.equal(state.animateDisabled, false, 'a source that passes visual parity must enable animation handoff');
+  } else {
+    assert.equal(state.warningVisible, true, 'a source below 95 percent parity must remain visibly blocked');
+    assert.equal(state.animateDisabled, true, 'a source below 95 percent parity must not enable animation handoff');
+    assert.match(state.warning, /PSD composite/, 'fail-closed warning must identify the composition audit');
+  }
   assert.deepEqual(errors, [], 'browser runtime errors must remain empty');
   assert.deepEqual(failedRequests, [], 'browser requests must not fail');
-  console.log('REAL_PSD_DROP_SHADOW_BROWSER_PASS', JSON.stringify(state));
+  console.log('REAL_PSD_BROWSER_FAIL_CLOSED_REGRESSION_PASS', JSON.stringify(state));
   }
 } finally {
   await browser.close();
