@@ -896,6 +896,41 @@ try {
         canvas: compactBlurCanvas, x: groupLeft + compactBlurEffect.offset.x, y: groupTop + compactBlurEffect.offset.y
       });
     }
+    {
+      const tunedEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item, size: { ...item.size, value: 18 },
+          choke: { ...item.choke, value: 18 }, opacity: 1,
+          angle: 47, useGlobalLight: false
+        }))
+      };
+      const tunedEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: tunedEffects, resolutionScale, globalAngle: 47
+      });
+      const tunedCanvas = document.createElement('canvas');
+      tunedCanvas.width = tunedEffect.width; tunedCanvas.height = tunedEffect.height;
+      tunedCanvas.getContext('2d').putImageData(
+        new ImageData(tunedEffect.data, tunedEffect.width, tunedEffect.height), 0, 0);
+      const tunedOrders = {
+        backgroundThenGroup: compare(true, tunedCanvas, groupLeft + tunedEffect.offset.x, groupTop + tunedEffect.offset.y),
+        groupThenBackground: compare(false, tunedCanvas, groupLeft + tunedEffect.offset.x, groupTop + tunedEffect.offset.y)
+      };
+      const tunedBest = tunedOrders.backgroundThenGroup.mismatchRatio <= tunedOrders.groupThenBackground.mismatchRatio
+        ? tunedOrders.backgroundThenGroup : tunedOrders.groupThenBackground;
+      variants.push({
+        variant: 'blur-18-choke-18-opacity-1-angle-47',
+        size: 18, choke: 18, opacity: 1, globalAngle: 47,
+        offset: tunedEffect.offset, unsupported: tunedEffect.unsupported,
+        orders: tunedOrders, best: tunedBest
+      });
+      variantMaskCandidates.push({
+        variant: 'blur-18-choke-18-opacity-1-angle-47',
+        canvas: tunedCanvas, x: groupLeft + tunedEffect.offset.x, y: groupTop + tunedEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
