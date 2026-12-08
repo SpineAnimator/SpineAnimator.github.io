@@ -57,6 +57,8 @@ try {
       };
       const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskCount: 0, opacityHistogram: {}, fillOpacityHistogram: {}, blendModes: {} };
       const inventory = [];
+      const samplePoints = [{x:270,y:0},{x:500,y:300},{x:850,y:400},{x:100,y:500}];
+      const pointLayers = [];
       const bump = (map, key) => { const label = String(key); map[label] = (map[label] || 0) + 1; };
       const walk = container => {
         for (const layer of container.children || []) {
@@ -76,6 +78,22 @@ try {
             alphaPixels = 0;
             for (let p = 3; p < pixelData.length; p += 4) if (pixelData[p] > 0) alphaPixels++;
           }
+          const pointSamples = [];
+          for (const point of samplePoints) {
+            const localX = point.x - (Number.isFinite(layer.left) ? layer.left : 0);
+            const localY = point.y - (Number.isFinite(layer.top) ? layer.top : 0);
+            if (image && localX >= 0 && localY >= 0 && localX < image.width && localY < image.height) {
+              let rgba = null;
+              if (image.data && image.data.length === image.width * image.height * 4) {
+                const offset = (localY * image.width + localX) * 4;
+                rgba = Array.from(image.data.slice(offset, offset + 4));
+              } else if (image.getContext) {
+                rgba = Array.from(image.getContext('2d').getImageData(localX, localY, 1, 1).data);
+              }
+              if (rgba && rgba[3] > 0) pointSamples.push({point, rgba});
+            }
+          }
+          if (pointSamples.length) pointLayers.push({index: summary.layerCount - 1, pointSamples});
           inventory.push({
             index: summary.layerCount - 1,
             left: Number.isFinite(layer.left) ? layer.left : null,
@@ -123,6 +141,7 @@ try {
         document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null, bitsPerChannel: Number.isFinite(psd.bitsPerChannel) ? psd.bitsPerChannel : null, colorMode: Number.isFinite(psd.colorMode) ? psd.colorMode : null, channels: Number.isFinite(psd.channels) ? psd.channels : null, compositeDataType: psd.imageData?.data?.constructor?.name || null },
         summary,
         inventory,
+        pointLayers,
         layers: rows
       };
       return psd;
