@@ -455,10 +455,17 @@ try {
       groupContext.drawImage(childCanvas, child.left || 0, child.top || 0);
     }
     groupContext.globalAlpha = 1;
+    const resolutionInfo = reference.imageResources?.resolutionInfo;
+    const resolutionValue = Number.isFinite(resolutionInfo?.horizontalResolution) && resolutionInfo.horizontalResolution > 0
+      ? resolutionInfo.horizontalResolution : null;
+    const resolutionDpi = resolutionInfo?.horizontalResolutionUnit === 'PPI'
+      ? resolutionValue
+      : resolutionInfo?.horizontalResolutionUnit === 'PPCM' && resolutionValue !== null ? resolutionValue * 2.54 : null;
+    const resolutionScale = resolutionDpi !== null ? resolutionDpi / 72 : 1;
     const effect = window.SpineLayerEffects.rasterizeLayerEffects({
       width: groupCanvas.width, height: groupCanvas.height,
       data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
-      effects: group.effects
+      effects: group.effects, resolutionScale
     });
     const effectCanvas = document.createElement('canvas');
     effectCanvas.width = effect.width; effectCanvas.height = effect.height;
@@ -511,7 +518,7 @@ try {
       .filter(item => item?.enabled === true).length;
     return {
       width: reference.width, height: reference.height, childCount: group.children.length,
-      activeShadowCount, effectScale: group.effects?.scale ?? null,
+      activeShadowCount, effectScale: group.effects?.scale ?? null, resolutionInfo, resolutionScale,
       effectParameters: (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow]).filter(Boolean).map(item => ({
         size: item.size, distance: item.distance, choke: item.choke, angle: item.angle,
         opacity: item.opacity, blendMode: item.blendMode, color: item.color
