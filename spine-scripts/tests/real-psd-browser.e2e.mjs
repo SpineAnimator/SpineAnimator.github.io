@@ -99,6 +99,83 @@ try {
         }
       };
       compositeAlphaLayers(psd.children);
+      const alphaLeaves = (psd.children || []).filter(layer =>
+        layer.hidden !== true && layer.imageData?.data &&
+        Number.isInteger(layer.imageData.width) && Number.isInteger(layer.imageData.height));
+      const alphaPixelCount = psd.width * psd.height;
+      const transparencyProduct = new Float64Array(alphaPixelCount);
+      transparencyProduct.fill(1);
+      const zeroTransparencyFactors = new Uint8Array(alphaPixelCount);
+      for (const layer of alphaLeaves) {
+        const image = layer.imageData, pixels = image.data;
+        const left = Number.isFinite(layer.left) ? layer.left : 0;
+        const top = Number.isFinite(layer.top) ? layer.top : 0;
+        const opacityValue = Number.isFinite(layer.opacity) ? layer.opacity : 1;
+        const opacity = opacityValue <= 1 ? opacityValue : opacityValue / 255;
+        for (let sy = 0; sy < image.height; sy++) {
+          const y = top + sy;
+          if (y < 0 || y >= psd.height) continue;
+          for (let sx = 0; sx < image.width; sx++) {
+            const x = left + sx;
+            if (x < 0 || x >= psd.width) continue;
+            const sourceAlpha = pixels[(sy * image.width + sx) * 4 + 3] * opacity;
+            const factor = 1 - sourceAlpha / 255;
+            const index = y * psd.width + x;
+            if (factor === 0) zeroTransparencyFactors[index]++;
+            else transparencyProduct[index] *= factor;
+          }
+        }
+      }
+      const mergedAlphaForOmission = psd.imageData?.data || null;
+      const alphaOmissionMetrics = [];
+      if (mergedAlphaForOmission) for (let omittedIndex = 0; omittedIndex < alphaLeaves.length; omittedIndex++) {
+        const omitted = alphaLeaves[omittedIndex], image = omitted.imageData, pixels = image.data;
+        const left = Number.isFinite(omitted.left) ? omitted.left : 0;
+        const top = Number.isFinite(omitted.top) ? omitted.top : 0;
+        const opacityValue = Number.isFinite(omitted.opacity) ? omitted.opacity : 1;
+        const opacity = opacityValue <= 1 ? opacityValue : opacityValue / 255;
+        let mismatchPixels = 0, mismatchOver1Pixels = 0, alphaPixels = 0;
+        for (let y = 0; y < psd.height; y++) {
+          const sy = y - top;
+          for (let x = 0; x < psd.width; x++) {
+            const sx = x - left;
+            let factor = 1;
+            if (sy >= 0 && sy < image.height && sx >= 0 && sx < image.width) {
+              const sourceAlpha = pixels[(sy * image.width + sx) * 4 + 3] * opacity;
+              factor = 1 - sourceAlpha / 255;
+            }
+            const index = y * psd.width + x;
+            const zeroCount = zeroTransparencyFactors[index];
+            const otherProduct = factor === 0
+              ? (zeroCount === 1 ? transparencyProduct[index] : 0)
+              : (zeroCount === 0 ? transparencyProduct[index] / factor : 0);
+            const expectedAlpha = Math.round((1 - otherProduct) * 255);
+            const delta = Math.abs(mergedAlphaForOmission[index * 4 + 3] - expectedAlpha);
+            if (expectedAlpha > 0) alphaPixels++;
+            if (delta > 0) mismatchPixels++;
+            if (delta > 1) mismatchOver1Pixels++;
+          }
+        }
+        alphaOmissionMetrics.push({ index: omittedIndex, alphaPixels, mismatchPixels, mismatchOver1Pixels });
+      }
+      alphaOmissionMetrics.sort((a, b) => a.mismatchPixels - b.mismatchPixels);
+      const totalTransparencyMismatch = (() => {
+        if (!mergedAlphaForOmission) return null;
+        let mismatchPixels = 0, mismatchOver1Pixels = 0;
+        for (let index = 0; index < alphaPixelCount; index++) {
+          const zeroCount = zeroTransparencyFactors[index];
+          const expectedAlpha = Math.round((1 - (zeroCount ? 0 : transparencyProduct[index])) * 255);
+          const delta = Math.abs(mergedAlphaForOmission[index * 4 + 3] - expectedAlpha);
+          if (delta > 0) mismatchPixels++;
+          if (delta > 1) mismatchOver1Pixels++;
+        }
+        return { mismatchPixels, mismatchOver1Pixels };
+      })();
+      const alphaLeaveOneOut = {
+        leafLayerCount: alphaLeaves.length,
+        theoreticalStack: totalTransparencyMismatch,
+        bestSingleLayerOmissions: alphaOmissionMetrics.slice(0, 6)
+      };
       let manualAlphaMismatchPixels = 0, manualAlphaMismatchOver1Pixels = 0;
       let manualAlphaPixels = 0, mergedAlphaPixels = 0;
       let mergedAlphaExceedsLayerStackPixels = 0, layerStackAlphaExceedsMergedPixels = 0;
@@ -293,7 +370,7 @@ try {
             count: Array.isArray(psd.imageResources?.layerComps?.list) ? psd.imageResources.layerComps.list.length : 0,
             lastApplied: Number.isFinite(psd.imageResources?.layerComps?.lastApplied) ? psd.imageResources.layerComps.lastApplied : null
           },
-          manualAlphaAudit: {
+          alphaLeaveOneOut,\n          manualAlphaAudit: {
             mismatchPixels: manualAlphaMismatchPixels,
             mismatchOver1Pixels: manualAlphaMismatchOver1Pixels,
             layerStackAlphaPixels: manualAlphaPixels,
