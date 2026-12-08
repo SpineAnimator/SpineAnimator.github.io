@@ -1587,15 +1587,32 @@ jobs:
             });
             await timeoutPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             await timeoutPage.locator('#generate').click();
-            await timeoutPage.waitForFunction(()=>(
-              document.getElementById('status')?.textContent || ''
-            ).startsWith('Generation failed [AI planning]:'),null,{timeout:90000});
+            try {
+              await timeoutPage.waitForFunction(()=>{
+                const status=document.getElementById('status')?.textContent || '';
+                return status.startsWith('Generation failed [') || status.includes('ZIP ready');
+              },null,{timeout:30000});
+            } catch(error) {
+              const diagnostic=await timeoutPage.evaluate(()=>({
+                status:document.getElementById('status')?.textContent || '',
+                layers:Number(document.getElementById('layer-count')?.textContent || 0),
+                sourceName:document.getElementById('source-name')?.textContent || '',
+                sourceSize:document.getElementById('source-size')?.textContent || '',
+                previewHidden:!!document.getElementById('source-preview')?.hidden,
+                generateDisabled:!!document.getElementById('generate')?.disabled,
+                fileName:document.getElementById('source-file')?.files?.[0]?.name || '',
+                downloadHidden:!!document.getElementById('download')?.hidden
+              }));
+              record('ai-timeout-no-terminal-state',{diagnostic,error:error.message});
+              throw new Error('PSD timeout scenario never reached a terminal state: '+JSON.stringify(diagnostic)+'; '+error.message);
+            }
             const timeoutState=await timeoutPage.evaluate(()=>({
               status:document.getElementById('status')?.textContent || '',
               layers:Number(document.getElementById('layer-count')?.textContent || 0),
               downloadHidden:!!document.getElementById('download')?.hidden,
               downloadHref:document.getElementById('download')?.getAttribute('href') || ''
             }));
+            record('ai-timeout-terminal-state',timeoutState);
             assert.equal(timeoutState.layers,38,'timeout regression must use the real 38-layer PSD');
             assert.match(timeoutState.status,/AI planning failed closed/);
             assert.match(timeoutState.status,/No technical fallback ZIP was created/);
