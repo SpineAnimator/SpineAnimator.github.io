@@ -354,6 +354,24 @@ try {
         hideSmartObjects(psd.children);
         window.__saHiddenSmartObjectCount = hiddenSmartObjectCount;
       }
+      if (new URL(location.href).searchParams.get('sa-hide-out-of-bounds-layer') === '1') {
+        let hiddenOutOfBoundsLayerCount = 0;
+        const hideOutOfBoundsLayers = layers => {
+          for (const layer of layers || []) {
+            const left = Number(layer.left || 0), top = Number(layer.top || 0);
+            const right = Number(layer.right), bottom = Number(layer.bottom);
+            if (left < 0 || top < 0 ||
+                (Number.isFinite(right) && right > psd.width) ||
+                (Number.isFinite(bottom) && bottom > psd.height)) {
+              layer.hidden = true;
+              hiddenOutOfBoundsLayerCount++;
+            }
+            if (Array.isArray(layer.children)) hideOutOfBoundsLayers(layer.children);
+          }
+        };
+        hideOutOfBoundsLayers(psd.children);
+        window.__saHiddenOutOfBoundsLayerCount = hiddenOutOfBoundsLayerCount;
+      }
       return psd;
     };
   });
@@ -448,6 +466,33 @@ try {
     'counterfactual must hide exactly four Smart Objects with raster previews');
   assert.ok(Number.isFinite(smartObjectAblation.audit?.visualMismatchOver2Ratio),
     'Smart Object ablation must report aggregate visual composition parity');
+  await page.evaluate(() => history.replaceState({}, '', '/spine-scripts/?sa-hide-out-of-bounds-layer=1'));
+  await page.locator('#reset').click();
+  await page.locator('#sourceFile').setInputFiles({ name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
+  await page.locator('#prepare').click();
+  await page.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 90000 });
+  const boundsAblation = await page.evaluate(() => ({
+    hiddenOutOfBoundsLayerCount: window.__saHiddenOutOfBoundsLayerCount ?? 0,
+    audit: window.__saPsdAudit || null,
+    warning: document.getElementById('layerWarning')?.textContent || ''
+  }));
+  console.log('PSD_OUT_OF_BOUNDS_LAYER_ABLATION_DIAGNOSTIC', JSON.stringify({
+    hiddenOutOfBoundsLayerCount: boundsAblation.hiddenOutOfBoundsLayerCount,
+    status: boundsAblation.audit?.status ?? null,
+    mismatchRatio: boundsAblation.audit?.mismatchRatio ?? null,
+    visualMismatchOver2Ratio: boundsAblation.audit?.visualMismatchOver2Ratio ?? null,
+    forward: boundsAblation.audit?.candidates?.forward ? {
+      originalAlphaPixels: boundsAblation.audit.candidates.forward.originalAlphaPixels,
+      rebuiltAlphaPixels: boundsAblation.audit.candidates.forward.rebuiltAlphaPixels,
+      alphaMismatchPixels: boundsAblation.audit.candidates.forward.alphaMismatchPixels,
+      channelMismatchPixels: boundsAblation.audit.candidates.forward.channelMismatchPixels
+    } : null,
+    warning: boundsAblation.warning
+  }));
+  assert.equal(boundsAblation.hiddenOutOfBoundsLayerCount, 1,
+    'counterfactual must hide exactly the single layer extending beyond the canvas');
+  assert.ok(Number.isFinite(boundsAblation.audit?.visualMismatchOver2Ratio),
+    'out-of-bounds layer ablation must report aggregate visual composition parity');
   await page.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects,
     null, { timeout: 30000 });
