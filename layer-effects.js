@@ -60,22 +60,40 @@
     if(!['pixel','pixels','px'].includes(units))throw new Error(label+' unit '+units+' is not supported');
     return value.value*scale;
   }
+  function boxBlur(input,width,height,radius){
+    if(radius<1)return new Float32Array(input);
+    const horizontal=new Float32Array(input.length),output=new Float32Array(input.length),span=radius*2+1;
+    for(let y=0;y<height;y++){
+      let sum=0;for(let x=0;x<=Math.min(width-1,radius);x++)sum+=input[y*width+x];
+      for(let x=0;x<width;x++){
+        horizontal[y*width+x]=sum/span;
+        const remove=x-radius,add=x+radius+1;
+        if(remove>=0)sum-=input[y*width+remove];
+        if(add<width)sum+=input[y*width+add];
+      }
+    }
+    for(let x=0;x<width;x++){
+      let sum=0;for(let y=0;y<=Math.min(height-1,radius);y++)sum+=horizontal[y*width+x];
+      for(let y=0;y<height;y++){
+        output[y*width+x]=sum/span;
+        const remove=y-radius,add=y+radius+1;
+        if(remove>=0)sum-=horizontal[remove*width+x];
+        if(add<height)sum+=horizontal[add*width+x];
+      }
+    }
+    return output;
+  }
   function gaussianBlur(mask,width,height,radius){
     if(!(radius>0))return new Float32Array(mask);
-    const sigma=Math.max(0.35,radius/2),reach=Math.max(1,Math.ceil(sigma*3));
-    const kernel=new Float32Array(reach*2+1);let sum=0;
-    for(let i=-reach;i<=reach;i++){const value=Math.exp(-(i*i)/(2*sigma*sigma));kernel[i+reach]=value;sum+=value;}
-    for(let i=0;i<kernel.length;i++)kernel[i]/=sum;
-    const tmp=new Float32Array(mask.length),out=new Float32Array(mask.length);
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      let value=0;for(let k=-reach;k<=reach;k++){const xx=x+k;if(xx>=0&&xx<width)value+=mask[y*width+xx]*kernel[k+reach];}
-      tmp[y*width+x]=value;
-    }
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      let value=0;for(let k=-reach;k<=reach;k++){const yy=y+k;if(yy>=0&&yy<height)value+=tmp[yy*width+x]*kernel[k+reach];}
-      out[y*width+x]=value;
-    }
-    return out;
+    if(radius>128)throw new Error('dropShadow blur exceeds 128 pixels');
+    const sigma=Math.max(0.35,radius/2),n=3,ideal=Math.sqrt(12*sigma*sigma/n+1);
+    let lower=Math.floor(ideal);if(lower%2===0)lower--;
+    lower=Math.max(1,lower);
+    const upper=lower+2;
+    const count=Math.round((12*sigma*sigma-n*lower*lower-4*n*lower-3*n)/(-4*lower-4));
+    let result=new Float32Array(mask);
+    for(let i=0;i<n;i++)result=boxBlur(result,width,height,Math.floor(((i<count?lower:upper)-1)/2));
+    return result;
   }
   function spreadAlpha(mask,width,height,choke){
     const radius=Math.ceil(Math.abs(choke));
