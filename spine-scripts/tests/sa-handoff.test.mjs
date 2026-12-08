@@ -114,10 +114,10 @@ test('real PSD fixture drop-shadow scale is interpreted as a normalized ag-psd f
  }});
  assert.deepEqual(result.unsupported,[]);
  assert.deepEqual(result.applied,['dropShadow']);
- assert.deepEqual(result.offset,{x:-9,y:-9});
- assert.equal(result.width,19);
- assert.equal(result.height,19);
- const source=(9*result.width+9)*4;
+ assert.deepEqual(result.offset,{x:-8,y:-8});
+ assert.equal(result.width,17);
+ assert.equal(result.height,17);
+ const source=(8*result.width+8)*4;
  assert.deepEqual(Array.from(result.data.slice(source,source+4)),[255,255,255,255]);
 });
 test('drop shadow uses document global light angle when enabled',()=>{
@@ -135,6 +135,36 @@ test('drop shadow uses document global light angle when enabled',()=>{
  assert.ok(alphaAt(5,8)>0,'global 90-degree light angle must move the shadow vertically');
  assert.equal(alphaAt(8,5),0,'local 0-degree angle must not override enabled global light');
 });
+test('drop shadow spread is a percentage of size and blur uses the remaining radius',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({width:1,height:1,data,effects:{dropShadow:[{
+  enabled:true,size:{value:10,units:'Pixels'},distance:{value:0,units:'Pixels'},
+  choke:{value:50,units:'Pixels'},angle:0,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'
+ }]}});
+ assert.deepEqual(result.unsupported,[]);
+ assert.deepEqual(result.offset,{x:-12,y:-12});
+ assert.equal(result.width,25);
+ const pad=-result.offset.x;
+ const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
+ assert.ok(alphaAt(pad+10,pad)>0,'spread plus the remaining blur reaches the full size');
+ assert.equal(alphaAt(pad+11,pad),0,'shadow coverage is truncated at the configured size');
+});
+test('global light 133-degree angle casts the shadow down and to the right',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({
+  width:1,height:1,data,globalAngle:133,
+  effects:{dropShadow:[{
+   enabled:true,size:{value:0,units:'Pixels'},distance:{value:3,units:'Pixels'},
+   choke:{value:0,units:'Pixels'},angle:0,useGlobalLight:true,opacity:1,
+   color:{r:0,g:0,b:0},blendMode:'normal'
+  }]}
+ });
+ assert.deepEqual(result.unsupported,[]);
+ const pad=-result.offset.x;
+ const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
+ assert.ok(alphaAt(pad+2,pad+2)>0,'global light from 133 degrees must cast the shadow down-right');
+ assert.equal(alphaAt(pad-2,pad+2),0,'the shadow must not be cast down-left');
+});
 test('pixel-unit drop shadows are not double-scaled by document resolution',()=>{
  const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
  const result=rasterizeLayerEffects({
@@ -147,9 +177,9 @@ test('pixel-unit drop shadows are not double-scaled by document resolution',()=>
  });
  assert.deepEqual(result.unsupported,[]);
  assert.deepEqual(result.applied,['dropShadow']);
- assert.deepEqual(result.offset,{x:-8,y:-8});
- assert.equal(result.width,17);
- assert.equal(result.height,17);
+ assert.deepEqual(result.offset,{x:-7,y:-7});
+ assert.equal(result.width,15);
+ assert.equal(result.height,15);
 });
 test('unitless drop-shadow measurements can use document-resolution fallback',()=>{
  const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
@@ -161,9 +191,9 @@ test('unitless drop-shadow measurements can use document-resolution fallback',()
   }]}
  });
  assert.deepEqual(result.unsupported,[]);
- assert.deepEqual(result.offset,{x:-27,y:-27});
- assert.equal(result.width,55);
- assert.equal(result.height,55);
+ assert.deepEqual(result.offset,{x:-23,y:-23});
+ assert.equal(result.width,47);
+ assert.equal(result.height,47);
 });
 test('real PSD drop-shadow bounds expand all four fixture layer sizes by 9 pixels per edge',()=>{
  const dimensions=[[132,133],[110,136],[75,121],[122,137]];
@@ -178,9 +208,9 @@ test('real PSD drop-shadow bounds expand all four fixture layer sizes by 9 pixel
    }]
   }});
   assert.deepEqual(result.unsupported,[]);
-  assert.deepEqual(result.offset,{x:-9,y:-9});
-  assert.equal(result.width,width+18);
-  assert.equal(result.height,height+18);
+  assert.deepEqual(result.offset,{x:-8,y:-8});
+  assert.equal(result.width,width+16);
+  assert.equal(result.height,height+16);
  }
 });
 test('disabled drop shadow leaves source dimensions and pixels unchanged',()=>{
