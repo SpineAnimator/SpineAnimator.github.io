@@ -205,8 +205,15 @@
         let mismatchOver1=0,mismatchOver2=0,mismatchOver4=0,mismatchOver8=0,totalChannelDelta=0;
         let visualMismatchPixels=0,visualMismatchOver2=0,visualMismatchOver4=0,visualMismatchOver8=0,visualMismatchOver16=0,visualMismatchOver32=0,visualMismatchOver64=0,visualTotalChannelDelta=0,visualMaxChannelDelta=0;
         const channelMismatchPixels=[0,0,0,0],samples=[];
+        const regions=Array.from({length:9},(_,index)=>({index,originalAlphaPixels:0,rebuiltAlphaPixels:0,alphaMismatchPixels:0,visualMismatchOver2Pixels:0}));
+        let mismatchBounds={left:psd.width,top:psd.height,right:-1,bottom:-1};
         for(let p=0;p<original.length;p+=4){
           let changed=false,pixelDelta=0;
+          const pixel=p/4,x=pixel%psd.width,y=Math.floor(pixel/psd.width);
+          const region=regions[Math.min(2,Math.floor(y*3/psd.height))*3+Math.min(2,Math.floor(x*3/psd.width))];
+          if(original[p+3]>0)region.originalAlphaPixels++;
+          if(rebuilt[p+3]>0)region.rebuiltAlphaPixels++;
+          if(original[p+3]!==rebuilt[p+3])region.alphaMismatchPixels++;
           if(original[p+3]>0)originalAlphaPixels++;
           if(rebuilt[p+3]>0)rebuiltAlphaPixels++;
           for(let k=0;k<4;k++){
@@ -236,10 +243,15 @@
           if(visualPixelDelta>16)visualMismatchOver16++;
           if(visualPixelDelta>32)visualMismatchOver32++;
           if(visualPixelDelta>64)visualMismatchOver64++;
+          if(visualPixelDelta>2)region.visualMismatchOver2Pixels++;
           if(changed){
             mismatchPixels++;
-            if(samples.length<12){const pixel=p/4;samples.push({x:pixel%psd.width,y:Math.floor(pixel/psd.width),
-              original:Array.from(original.slice(p,p+4)),rebuilt:Array.from(rebuilt.slice(p,p+4))});}
+            mismatchBounds.left=Math.min(mismatchBounds.left,x);
+            mismatchBounds.top=Math.min(mismatchBounds.top,y);
+            mismatchBounds.right=Math.max(mismatchBounds.right,x);
+            mismatchBounds.bottom=Math.max(mismatchBounds.bottom,y);
+            if(samples.length<12)samples.push({x,y,
+              original:Array.from(original.slice(p,p+4)),rebuilt:Array.from(rebuilt.slice(p,p+4))});
           }
         }
         const totalPixels=psd.width*psd.height;
@@ -255,7 +267,8 @@
           visualMismatchOver16Ratio:visualMismatchOver16/totalPixels,visualMismatchOver32Ratio:visualMismatchOver32/totalPixels,
           visualMismatchOver64Ratio:visualMismatchOver64/totalPixels,
           visualMeanAbsoluteChannelDelta:visualTotalChannelDelta/(totalPixels*4),
-          visualMaxChannelDelta,alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,samples};
+          visualMaxChannelDelta,alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,
+          regions,mismatchBounds:mismatchPixels?mismatchBounds:{left:0,top:0,right:0,bottom:0},samples};
       };
       const forwardCanvas=renderLayerOrder(flat),reverseCanvas=renderLayerOrder(flat.slice().reverse());
       const forward=audit(forwardCanvas),reverse=audit(reverseCanvas);
