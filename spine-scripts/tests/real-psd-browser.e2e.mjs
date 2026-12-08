@@ -69,6 +69,14 @@ try {
           const raw = layer.effects?.dropShadow;
           const shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           if (shadows.length) rows.push({
+            effectsDisabled: layer.effects?.disabled === true,
+            effectContainerKeys: Object.keys(layer.effects || {}),
+            shadowStates: shadows.map(effect => ({
+              keys: Object.keys(effect || {}),
+              enabled: typeof effect?.enabled === 'boolean' ? effect.enabled : null,
+              present: typeof effect?.present === 'boolean' ? effect.present : null,
+              showInDialog: typeof effect?.showInDialog === 'boolean' ? effect.showInDialog : null
+            })),
             rasterAvailable: !!image,
             smartObjectMetadataAvailable: smart,
             bounds: {
