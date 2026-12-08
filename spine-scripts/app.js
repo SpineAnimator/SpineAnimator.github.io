@@ -200,7 +200,7 @@
         const rebuilt=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
         let mismatchPixels=0,maxChannelDelta=0,alphaMismatchPixels=0,originalAlphaPixels=0,rebuiltAlphaPixels=0;
         let mismatchOver1=0,mismatchOver2=0,mismatchOver4=0,mismatchOver8=0,totalChannelDelta=0;
-        let visualMismatchPixels=0,visualMismatchOver2=0,visualTotalChannelDelta=0,visualMaxChannelDelta=0;
+        let visualMismatchPixels=0,visualMismatchOver2=0,visualMismatchOver4=0,visualMismatchOver8=0,visualMismatchOver16=0,visualMismatchOver32=0,visualMismatchOver64=0,visualTotalChannelDelta=0,visualMaxChannelDelta=0;
         const channelMismatchPixels=[0,0,0,0],samples=[];
         for(let p=0;p<original.length;p+=4){
           let changed=false,pixelDelta=0;
@@ -228,6 +228,11 @@
           if(alphaDelta){visualChanged=true;if(alphaDelta>visualPixelDelta)visualPixelDelta=alphaDelta;}
           if(visualChanged)visualMismatchPixels++;
           if(visualPixelDelta>2)visualMismatchOver2++;
+          if(visualPixelDelta>4)visualMismatchOver4++;
+          if(visualPixelDelta>8)visualMismatchOver8++;
+          if(visualPixelDelta>16)visualMismatchOver16++;
+          if(visualPixelDelta>32)visualMismatchOver32++;
+          if(visualPixelDelta>64)visualMismatchOver64++;
           if(changed){
             mismatchPixels++;
             if(samples.length<12){const pixel=p/4;samples.push({x:pixel%psd.width,y:Math.floor(pixel/psd.width),
@@ -243,6 +248,9 @@
           meanAbsoluteChannelDelta:totalChannelDelta/(totalPixels*4),
           visualMismatchPixels,visualMismatchRatio:visualMismatchPixels/totalPixels,
           visualMismatchOver2,visualMismatchOver2Ratio:visualMismatchOver2/totalPixels,
+          visualMismatchOver4Ratio:visualMismatchOver4/totalPixels,visualMismatchOver8Ratio:visualMismatchOver8/totalPixels,
+          visualMismatchOver16Ratio:visualMismatchOver16/totalPixels,visualMismatchOver32Ratio:visualMismatchOver32/totalPixels,
+          visualMismatchOver64Ratio:visualMismatchOver64/totalPixels,
           visualMeanAbsoluteChannelDelta:visualTotalChannelDelta/(totalPixels*4),
           visualMaxChannelDelta,alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,samples};
       };
