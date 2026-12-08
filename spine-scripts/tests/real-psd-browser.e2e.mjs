@@ -722,6 +722,41 @@ try {
         x: groupLeft + spreadVariantEffect.offset.x, y: groupTop + spreadVariantEffect.offset.y
       });
     }
+    {
+      const calibratedEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item, size: { ...item.size, value: 65 / 3 },
+          choke: { ...item.choke, value: 24 },
+          opacity: 0.7, angle: 47, useGlobalLight: false
+        }))
+      };
+      const calibratedEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: calibratedEffects, resolutionScale, globalAngle: 47
+      });
+      const calibratedCanvas = document.createElement('canvas');
+      calibratedCanvas.width = calibratedEffect.width; calibratedCanvas.height = calibratedEffect.height;
+      calibratedCanvas.getContext('2d').putImageData(
+        new ImageData(calibratedEffect.data, calibratedEffect.width, calibratedEffect.height), 0, 0);
+      const calibratedOrders = {
+        backgroundThenGroup: compare(true, calibratedCanvas, groupLeft + calibratedEffect.offset.x, groupTop + calibratedEffect.offset.y),
+        groupThenBackground: compare(false, calibratedCanvas, groupLeft + calibratedEffect.offset.x, groupTop + calibratedEffect.offset.y)
+      };
+      const calibratedBest = calibratedOrders.backgroundThenGroup.mismatchRatio <= calibratedOrders.groupThenBackground.mismatchRatio
+        ? calibratedOrders.backgroundThenGroup : calibratedOrders.groupThenBackground;
+      variants.push({
+        variant: 'calibrated-size-21.67-choke-24-opacity-0.70-angle-47',
+        size: 65 / 3, choke: 24, opacity: 0.7, globalAngle: 47,
+        offset: calibratedEffect.offset, unsupported: calibratedEffect.unsupported,
+        orders: calibratedOrders, best: calibratedBest
+      });
+      variantMaskCandidates.push({
+        variant: 'calibrated-size-21.67-choke-24-opacity-0.70-angle-47',
+        canvas: calibratedCanvas, x: groupLeft + calibratedEffect.offset.x, y: groupTop + calibratedEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
