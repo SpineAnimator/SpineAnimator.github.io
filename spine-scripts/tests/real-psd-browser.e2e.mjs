@@ -587,6 +587,28 @@ try {
       variant: 'negative-choke', globalAngle, offset: negativeChokeEffect.offset,
       unsupported: negativeChokeEffect.unsupported, orders: negativeChokeOrders, best: negativeChokeBest
     });
+    for (const candidateAngle of [(180 - globalAngle + 360) % 360, (360 - globalAngle) % 360, (globalAngle + 180) % 360]) {
+      const candidateEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: { ...negativeChokeEffects, dropShadow: negativeChokeEffects.dropShadow.map(item => ({ ...item, angle: candidateAngle, useGlobalLight: false })) },
+        resolutionScale, globalAngle: candidateAngle
+      });
+      const candidateCanvas = document.createElement('canvas');
+      candidateCanvas.width = candidateEffect.width; candidateCanvas.height = candidateEffect.height;
+      candidateCanvas.getContext('2d').putImageData(new ImageData(candidateEffect.data, candidateEffect.width, candidateEffect.height), 0, 0);
+      const candidateOrders = {
+        backgroundThenGroup: compare(true, candidateCanvas, groupLeft + candidateEffect.offset.x, groupTop + candidateEffect.offset.y),
+        groupThenBackground: compare(false, candidateCanvas, groupLeft + candidateEffect.offset.x, groupTop + candidateEffect.offset.y)
+      };
+      const candidateBest = candidateOrders.backgroundThenGroup.mismatchRatio <= candidateOrders.groupThenBackground.mismatchRatio
+        ? candidateOrders.backgroundThenGroup : candidateOrders.groupThenBackground;
+      variants.push({
+        variant: 'negative-choke-angle', globalAngle: candidateAngle, offset: candidateEffect.offset,
+        unsupported: candidateEffect.unsupported, orders: candidateOrders, best: candidateBest,
+        shadowMask: shadowMaskMetrics(candidateCanvas, groupLeft + candidateEffect.offset.x, groupTop + candidateEffect.offset.y)
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
@@ -656,6 +678,7 @@ try {
       applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
       baselineOnly: backgroundOnly, backgroundSourceParity, layerSourceParity,
       baselineOrders, baselineBest, orders, best, variants, bestOverall,
+      negativeChokeShadowMask: shadowMaskMetrics(negativeChokeCanvas, groupLeft + negativeChokeEffect.offset.x, groupTop + negativeChokeEffect.offset.y),
       expectedShadowMask: { pixels: expectedShadowPixels, bounds: expectedShadowPixels ? { left: expectedLeft, top: expectedTop, right: expectedRight, bottom: expectedBottom } : null },
       actualShadowMask: shadowMaskMetrics(effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y)
     };
