@@ -672,6 +672,32 @@ try {
     const variantShadowMasks = variantMaskCandidates.map(candidate => ({
       variant: candidate.variant, ...shadowMaskMetrics(candidate.canvas, candidate.x, candidate.y)
     }));
+    const variantColorMetrics = variantMaskCandidates.map(candidate => {
+      const actual = makeComposite(candidate.canvas, candidate.x, candidate.y);
+      let expectedMaskPixels = 0, mismatchPixels = 0, absoluteDelta = 0;
+      const channelDelta = [0, 0, 0], signedChannelDelta = [0, 0, 0];
+      for (let index = 0; index < expectedMask.length; index++) {
+        if (!expectedMask[index]) continue;
+        expectedMaskPixels++;
+        const p = index * 4;
+        let pixelDelta = 0;
+        for (let channel = 0; channel < 3; channel++) {
+          const delta = actual[p + channel] - referenceData[p + channel];
+          channelDelta[channel] += Math.abs(delta);
+          signedChannelDelta[channel] += delta;
+          pixelDelta = Math.max(pixelDelta, Math.abs(delta));
+          absoluteDelta += Math.abs(delta);
+        }
+        if (pixelDelta > 2) mismatchPixels++;
+      }
+      return {
+        variant: candidate.variant, expectedMaskPixels, mismatchPixels,
+        mismatchRatio: expectedMaskPixels ? mismatchPixels / expectedMaskPixels : 0,
+        meanAbsoluteChannelDelta: expectedMaskPixels ? absoluteDelta / (expectedMaskPixels * 3) : 0,
+        meanAbsoluteRgbDelta: channelDelta.map(value => expectedMaskPixels ? value / expectedMaskPixels : 0),
+        meanSignedRgbDelta: signedChannelDelta.map(value => expectedMaskPixels ? value / expectedMaskPixels : 0)
+      };
+    });
     const activeShadowCount = (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow])
       .filter(item => item?.enabled === true).length;
     return {
@@ -685,7 +711,7 @@ try {
       })),
       applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
       baselineOnly: backgroundOnly, backgroundSourceParity, layerSourceParity,
-      baselineOrders, baselineBest, orders, best, variants, bestOverall, variantShadowMasks,
+      baselineOrders, baselineBest, orders, best, variants, bestOverall, variantShadowMasks, variantColorMetrics,
       negativeChokeShadowMask: shadowMaskMetrics(negativeChokeCanvas, groupLeft + negativeChokeEffect.offset.x, groupTop + negativeChokeEffect.offset.y),
       expectedShadowMask: { pixels: expectedShadowPixels, bounds: expectedShadowPixels ? { left: expectedLeft, top: expectedTop, right: expectedRight, bottom: expectedBottom } : null },
       actualShadowMask: shadowMaskMetrics(effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y)
