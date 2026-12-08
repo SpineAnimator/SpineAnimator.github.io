@@ -109,6 +109,7 @@ try {
             hidden: layer.hidden === true,
             opacity: Number.isFinite(layer.opacity) ? layer.opacity : null,
             smartObject: smart,
+            effectKeys: Object.keys(layer.effects || {}),
             clipping: layer.clipping === true
           });
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
