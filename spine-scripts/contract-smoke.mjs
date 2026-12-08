@@ -13,7 +13,7 @@ const inputTag=id=>{
   return match[0];
 };
 
-assert.ok(html.includes('ag-psd@14.5.2'),'browser parser version must be pinned');
+assert.ok(html.includes('ag-psd@34.2.4'),'browser parser version must be pinned');
 assert.ok(html.includes('Parser provenance:'),'visible parser provenance note is required');
 assert.ok(html.includes('no external image editor is invoked'),'UI must not imply external editor execution');
 assert.ok(html.includes('Pixel-level equivalence is not certified'),'pixel-level parity must remain unclaimed');
