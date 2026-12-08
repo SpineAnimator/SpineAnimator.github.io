@@ -113,7 +113,9 @@ try {
     warningVisible: document.getElementById('layerWarning')?.classList.contains('show') || false,
     animateDisabled: !!document.getElementById('animate')?.disabled,
     previewVisible: !document.getElementById('previewCanvas')?.hidden,
-    dropShadowDiagnostic: window.__saDropShadowSafeDiag || null
+    dropShadowDiagnostic: window.__saDropShadowSafeDiag || null,
+    compositeAudit: window.__saPsdAudit || null,
+    unsupported: window.__saPsdUnsupported || []
   }));
   if (process.env.PSD_DIAGNOSTIC_ONLY === '1') {
     assert.ok(state.dropShadowDiagnostic, 'sanitized PSD drop-shadow diagnostic must be captured');
