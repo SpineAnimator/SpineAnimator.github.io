@@ -14,7 +14,7 @@ test('enabled drop shadow expands attachment bounds and retains original pixels'
   const input = {
     width: 1,
     height: 1,
-    data: rgba(1, 1, [[[0, 0, 0, 255]][0]]),
+    data: rgba(1, 1, [[0, 0, [0, 0, 0, 255]]]),
     effects: {
       dropShadow: [{
         enabled: true,
