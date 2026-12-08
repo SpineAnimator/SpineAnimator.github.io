@@ -191,12 +191,13 @@ try {
         }
       }
       let effectAwareMismatchPixels = 0, effectAwareMismatchOver1Pixels = 0;
-      let effectAwareAlphaPixels = 0, effectAwareDeltaSum = 0, effectAwareMaxDelta = 0;
+      let effectAwareAlphaPixels = 0, effectMergedAlphaPixels = 0, effectAwareDeltaSum = 0, effectAwareMaxDelta = 0;
       const effectMergedAlpha = psd.imageData?.data || null;
       if (effectMergedAlpha) for (let index = 0; index < alphaPixelCount; index++) {
         const p = index * 4;
         const delta = Math.abs(effectMergedAlpha[p + 3] - effectAwareAlpha[index]);
         if (effectAwareAlpha[index] > 0) effectAwareAlphaPixels++;
+        if (effectMergedAlpha[p + 3] > 0) effectMergedAlphaPixels++;
         if (delta > 0) effectAwareMismatchPixels++;
         if (delta > 1) effectAwareMismatchOver1Pixels++;
         effectAwareDeltaSum += delta;
@@ -211,7 +212,7 @@ try {
         effectsAppliedLayerCount, effectsUnsupportedCount, effectRasterizationErrorCount,
         effectUnionChangedPixels, effectAddedCoveragePixels, effectAddedAlphaSum,
         layerStackAlphaPixels: effectAwareAlphaPixels,
-        mergedCompositeAlphaPixels: mergedAlphaPixels,
+        mergedCompositeAlphaPixels: effectMergedAlphaPixels,
         mismatchPixels: effectAwareMismatchPixels,
         mismatchOver1Pixels: effectAwareMismatchOver1Pixels,
         meanAbsoluteAlphaDelta: effectMergedAlpha ? effectAwareDeltaSum / alphaPixelCount : null,
