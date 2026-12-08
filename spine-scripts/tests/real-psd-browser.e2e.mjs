@@ -711,19 +711,28 @@ try {
     const variantColorMetrics = variantMaskCandidates.map(candidate => {
       const actual = makeComposite(candidate.canvas, candidate.x, candidate.y);
       let expectedMaskPixels = 0, mismatchPixels = 0, absoluteDelta = 0;
+      let expectedAlphaSum = 0, actualAlphaSum = 0;
+      const effectColor = group.effects.dropShadow[0].color;
       const channelDelta = [0, 0, 0], signedChannelDelta = [0, 0, 0];
       for (let index = 0; index < expectedMask.length; index++) {
         if (!expectedMask[index]) continue;
         expectedMaskPixels++;
         const p = index * 4;
-        let pixelDelta = 0;
+        let pixelDelta = 0, expectedAlpha = 0, actualAlpha = 0;
         for (let channel = 0; channel < 3; channel++) {
           const delta = actual[p + channel] - referenceData[p + channel];
           channelDelta[channel] += Math.abs(delta);
           signedChannelDelta[channel] += delta;
           pixelDelta = Math.max(pixelDelta, Math.abs(delta));
           absoluteDelta += Math.abs(delta);
+          const denominator = 255 - effectColor[['r', 'g', 'b'][channel]];
+          if (denominator > 0) {
+            expectedAlpha += (255 - referenceData[p + channel]) / denominator;
+            actualAlpha += (255 - actual[p + channel]) / denominator;
+          }
         }
+        expectedAlphaSum += expectedAlpha / 3;
+        actualAlphaSum += actualAlpha / 3;
         if (pixelDelta > 2) mismatchPixels++;
       }
       return {
@@ -731,7 +740,9 @@ try {
         mismatchRatio: expectedMaskPixels ? mismatchPixels / expectedMaskPixels : 0,
         meanAbsoluteChannelDelta: expectedMaskPixels ? absoluteDelta / (expectedMaskPixels * 3) : 0,
         meanAbsoluteRgbDelta: channelDelta.map(value => expectedMaskPixels ? value / expectedMaskPixels : 0),
-        meanSignedRgbDelta: signedChannelDelta.map(value => expectedMaskPixels ? value / expectedMaskPixels : 0)
+        meanSignedRgbDelta: signedChannelDelta.map(value => expectedMaskPixels ? value / expectedMaskPixels : 0),
+        meanExpectedShadowAlpha: expectedMaskPixels ? expectedAlphaSum / expectedMaskPixels : 0,
+        meanActualShadowAlpha: expectedMaskPixels ? actualAlphaSum / expectedMaskPixels : 0
       };
     });
     const activeShadowCount = (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow])
