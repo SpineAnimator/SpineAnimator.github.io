@@ -93,7 +93,7 @@
   }
   function gaussianBlur(mask,width,height,radius){
     if(!(radius>0))return new Float32Array(mask);
-    if(radius>128)throw new Error('dropShadow blur exceeds 128 pixels');
+    if(radius>512)throw new Error('dropShadow blur exceeds 512 pixels');
     const sigma=Math.max(0.5,radius),n=3,ideal=Math.sqrt(12*sigma*sigma/n+1);
     let lower=Math.floor(ideal);if(lower%2===0)lower--;
     lower=Math.max(1,lower);
@@ -136,7 +136,7 @@
     }
     const reach=Math.max(0,...specs.map(s=>Math.abs(s.dx)+Math.abs(s.dy)+s.size*1.5+Math.abs(s.choke)));
     const pad=Math.ceil(reach+2),outWidth=width+pad*2,outHeight=height+pad*2;
-    if(pad>512)throw new Error('dropShadow expansion exceeds 512 pixels');
+    if(pad>1024)throw new Error('dropShadow expansion exceeds 1024 pixels');
     if(outWidth*outHeight>25000000)throw new Error('dropShadow-expanded layer exceeds 25 megapixels');
     const backdrop=new Uint8ClampedArray(outWidth*outHeight*4);
     for(const spec of specs){
@@ -224,7 +224,10 @@
     }
     if(shadows.length){
       try{
-        const result=applyDropShadows(data,outWidth,outHeight,shadows,finite(effects.scale,1));
+        const resolutionScale=finite(input.resolutionScale,1);
+        const effectScale=finite(effects.scale,resolutionScale);
+        if(!(effectScale>0))throw new Error('dropShadow resolution scale must be positive');
+        const result=applyDropShadows(data,outWidth,outHeight,shadows,effectScale);
         data=result.data;outWidth=result.width;outHeight=result.height;offset=result.offset;applied.push('dropShadow');
       }catch(error){unsupported.push('dropShadow: '+String(error.message||error));}
     }
