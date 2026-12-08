@@ -41,7 +41,10 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.match(app, /effectOffset\.x\+attachment\.offset\.x/);
   assert.match(app, /effectOffset\.y\+attachment\.offset\.y/);
   assert.match(app, /const children=group\.children\|\|\[\]/);
-  assert.match(app, /for\(const layer of flat\.slice\(\)\.reverse\(\)\)/);
+  assert.match(app, /const renderLayerOrder=items=>/);
+  assert.match(app, /for\(const layer of items\)if\(layer\.visible\)context\.drawImage/);
+  assert.match(app, /const forwardCanvas=renderLayerOrder\(flat\),reverseCanvas=renderLayerOrder\(flat\.slice\(\)\.reverse\(\)\)/);
+  assert.match(app, /if\(best\.mismatchPixels\)addUnsupported\('PSD composite'/);
   assert.match(app, /rasterizedFromSmartObject/);
   assert.match(app, /Smart Object does not expose rasterized pixel content/);
   assert.doesNotMatch(app, /hasData\(layer\.smartObject\).*addUnsupported/);
