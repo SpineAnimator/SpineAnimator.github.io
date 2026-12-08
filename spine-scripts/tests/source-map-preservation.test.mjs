@@ -29,3 +29,13 @@ test('ignored and Background groups preserve descendants without animating them'
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'background-layer'\)/);
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'hidden-layer'\)/);
 });
+
+
+test('priority browser PSD parser rasterizes supported layer effects and preserves expanded offsets',()=>{
+  assert.match(page, /..\/layer-effects\.js/);
+  assert.match(app, /window\.SpineLayerEffects/);
+  assert.match(app, /rasterizeLayerEffects\(/);
+  assert.match(app, /effectOffset\.x\+attachment\.offset\.x/);
+  assert.match(app, /effectOffset\.y\+attachment\.offset\.y/);
+  assert.doesNotMatch(app, /hasData\(layer\.effects\)\)addUnsupported\(name,'layer effects and filter masks are not supported'\)/);
+});
