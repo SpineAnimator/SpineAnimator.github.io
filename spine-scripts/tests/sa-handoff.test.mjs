@@ -91,9 +91,9 @@ test('drop shadow rasterization expands attachment bounds and retains source pix
  assert.ok(result.offset.x<0&&result.offset.y<0);
  const sx=-result.offset.x,sy=-result.offset.y,source=(sy*result.width+sx)*4;
  assert.deepEqual(Array.from(result.data.slice(source,source+4)),[0,0,0,255]);
- const shadow=(sy*result.width+sx+3)*4;
- assert.ok(result.data[shadow+3]>0,'shadow extends beyond original source alpha');
- const leftShadow=(sy*result.width+sx+2)*4,rightShadow=(sy*result.width+sx+4)*4;
+ const shadow=(sy*result.width+sx-3)*4;
+ assert.ok(result.data[shadow+3]>0,'shadow extends beyond original source alpha in the direction opposite the light');
+ const leftShadow=(sy*result.width+sx-4)*4,rightShadow=(sy*result.width+sx-2)*4;
  assert.ok(result.data[leftShadow+3]>0&&result.data[rightShadow+3]>0,'blur must extend on both sides of the shadow offset');
  assert.equal(result.data[leftShadow+3],result.data[rightShadow+3],'blur kernel must be symmetric around the offset shadow');
 });
