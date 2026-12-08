@@ -63,7 +63,8 @@ try {
           for (const [effectName, effectValue] of Object.entries(layer.effects || {})) {
             if (effectName !== 'scale' && effectValue && typeof effectValue === 'object' && effectValue.enabled === true)
               summary.enabledEffectCounts[effectName] = (summary.enabledEffectCounts[effectName] || 0) + 1;
-          }\n          const image = layer.imageData || layer.canvas || null;
+          }
+          const image = layer.imageData || layer.canvas || null;
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
           if (smart) {
             summary.smartObjectCount++;
@@ -135,7 +136,8 @@ try {
     for (const reason of ['unsupported Photoshop effects:', 'layer masks are not supported', 'vector layers or vector masks are not supported', 'clipping masks are not supported', 'adjustment layers are not supported', 'blend mode ', 'fill opacity other than 100% is not supported', 'effective group/layer opacity is outside 0..1']) {
       if (value.includes(reason)) { unsupportedReasonCounts[reason] = (unsupportedReasonCounts[reason] || 0) + 1; break; }
     }
-  }\n  console.log('PSD_COMPOSITE_RAW_DIAGNOSTIC', JSON.stringify({unsupportedReasonCounts,status:state.compositeAudit?.status,rawCandidates:state.compositeAudit?.rawCandidates,visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,warning:state.warning}));
+  }
+  console.log('PSD_COMPOSITE_RAW_DIAGNOSTIC', JSON.stringify({unsupportedReasonCounts,status:state.compositeAudit?.status,rawCandidates:state.compositeAudit?.rawCandidates,visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,warning:state.warning}));
     assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
   assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
