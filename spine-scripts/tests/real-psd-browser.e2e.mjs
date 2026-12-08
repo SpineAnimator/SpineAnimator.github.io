@@ -63,6 +63,7 @@ try {
           summary.layerCount++;
           const isGroup = Array.isArray(layer.children) && layer.children.length > 0;
           if (isGroup) summary.groupCount++;
+          const image = layer.imageData || layer.canvas || null;
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
           if (smart) { summary.smartObjectCount++; if (layer.imageData || layer.canvas) summary.smartObjectRasterCount++; }
           if (layer.mask || layer.userMask || layer.realMask || layer.layerMask || layer.vectorMask) summary.maskCount++;
@@ -93,7 +94,6 @@ try {
             clipping: layer.clipping === true
           });
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
-          const image = layer.imageData || layer.canvas || null;
           if (shadows.length) rows.push({
             rasterAvailable: !!image,
             smartObjectMetadataAvailable: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
