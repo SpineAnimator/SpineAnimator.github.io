@@ -106,6 +106,16 @@ try {
             blendMode: typeof layer.blendMode === 'string' ? layer.blendMode : 'normal',
             clipping: layer.clipping === true,
             hasMask: !!(layer.mask || layer.userMask || layer.realMask || layer.layerMask),
+            hasFilterMask: !!layer.filterMask,
+            blendClippendElements: layer.blendClippendElements === true,
+            blendInteriorElements: layer.blendInteriorElements === true,
+            transparencyShapesLayer: layer.transparencyShapesLayer === true,
+            transparencyProtected: layer.transparencyProtected === true,
+            protectedComposite: layer.protected?.composite === true,
+            protectedPosition: layer.protected?.position === true,
+            layerMaskAsGlobalMask: layer.layerMaskAsGlobalMask === true,
+            vectorMaskAsGlobalMask: layer.vectorMaskAsGlobalMask === true,
+            channelBlendingRestrictionCount: Array.isArray(layer.channelBlendingRestrictions) ? layer.channelBlendingRestrictions.length : 0,
             smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer)
           });
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
@@ -203,7 +213,9 @@ try {
   assert.equal(state.dropShadowDiagnostic?.layerInventory?.length, 38, 'numeric layer inventory must cover every source layer');
   assert.ok(state.dropShadowDiagnostic.layerInventory.every(layer => Number.isInteger(layer.alphaPixels) &&
     Number.isInteger(layer.opaquePixels) && Number.isInteger(layer.partialAlphaPixels) &&
-    Number.isInteger(layer.pixelBufferLength)), 'layer inventory must contain alpha aggregates only');
+    Number.isInteger(layer.pixelBufferLength) && typeof layer.transparencyShapesLayer === 'boolean' &&
+    typeof layer.blendClippendElements === 'boolean' && typeof layer.blendInteriorElements === 'boolean'),
+    'layer inventory must contain numeric alpha aggregates and safe compositing flags only');
   assert.equal(state.dropShadowDiagnostic?.summary?.smartObjectCount, 4, 'four Smart Object layers must be identified');
   assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four drop-shadow records must be discovered');
   assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
