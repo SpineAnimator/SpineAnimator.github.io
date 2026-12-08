@@ -515,12 +515,15 @@
           data: context.getImageData(0, 0, canvas.width, canvas.height).data,
           effects: layer.effects
         });
-        context.putImageData(new ImageData(effectResult.data, canvas.width, canvas.height), 0, 0);
+        canvas.width = effectResult.width || canvas.width;
+        canvas.height = effectResult.height || canvas.height;
+        const bakedContext = canvas.getContext('2d');
+        bakedContext.putImageData(new ImageData(effectResult.data, canvas.width, canvas.height), 0, 0);
         let id = String(layer.name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
         const base = id; let suffix = 1;
         while (names.has(id)) id = base + '_' + suffix++;
         names.add(id);
-        const bounds = { x: Number(layer.left || 0), y: Number(layer.top || 0), width: canvas.width, height: canvas.height };
+        const bounds = { x: Number(layer.left || 0) + Number(effectResult.offset?.x || 0), y: Number(layer.top || 0) + Number(effectResult.offset?.y || 0), width: canvas.width, height: canvas.height };
         layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
         const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
