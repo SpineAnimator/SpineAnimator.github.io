@@ -50,10 +50,12 @@
   function applyOpacity(source,opacity){
     if(!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('PSD layer opacity must resolve to 0..1.');
     if(opacity===1)return source;
+    const rasterizer=window.SpineLayerEffects;
+    if(!rasterizer?.applyLayerOpacity)throw Error('PSD layer-opacity rasterizer failed to load.');
+    const pixels=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,source.width,source.height);
+    const data=rasterizer.applyLayerOpacity(pixels.data,source.width,source.height,opacity*255);
     const out=document.createElement('canvas');out.width=source.width;out.height=source.height;
-    const context=out.getContext('2d'),pixels=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,source.width,source.height);
-    for(let p=3;p<pixels.data.length;p+=4)pixels.data[p]=Math.round(pixels.data[p]*opacity);
-    context.putImageData(pixels,0,0);
+    out.getContext('2d').putImageData(new ImageData(data,source.width,source.height),0,0);
     return out;
   }
   function makeAttachment(source,scale,padding,trim){
