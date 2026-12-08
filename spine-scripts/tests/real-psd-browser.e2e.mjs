@@ -521,7 +521,7 @@ try {
       ? orders.backgroundThenGroup : orders.groupThenBackground;
     const variants = [];
     const globalAngle = Number.isFinite(reference.imageResources?.globalAngle) ? reference.imageResources.globalAngle : 90;
-    for (const globalAngleVariant of [globalAngle, (globalAngle + 180) % 360, 90, 270]) {
+    for (const globalAngleVariant of [(globalAngle + 180) % 360]) {
       const variantEffect = window.SpineLayerEffects.rasterizeLayerEffects({
         width: groupCanvas.width, height: groupCanvas.height,
         data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
