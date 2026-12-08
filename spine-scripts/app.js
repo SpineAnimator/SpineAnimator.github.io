@@ -71,9 +71,6 @@
     if(sig.length!==4||String.fromCharCode(...sig)!=='8BPS')throw Error('Invalid PSD / PSB header.');
     const parser=window.agPsd||window['ag-psd'];if(!parser?.readPsd)throw Error('PSD parser failed to load.');
     const psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
-    const disableDropShadows=new URLSearchParams(window.location.search).get('sa-disable-drop-shadows')==='1';
-    let disabledDropShadowCount=0;
-    window.__saShadowAblationCount=0;
     if(!Number.isInteger(psd.width)||!Number.isInteger(psd.height)||psd.width<1||psd.height<1||psd.width*psd.height>25000000)throw Error('Unsupported PSD canvas dimensions.');
     const candidates=[psd.imageData,psd.canvas,psd].map(canvasOf).filter(Boolean);
     const composite=candidates.find(c=>c.width===psd.width&&c.height===psd.height);
@@ -164,17 +161,10 @@
         if(hasData(layer.effects)){
           const rasterizer=window.SpineLayerEffects;
           if(!rasterizer?.rasterizeLayerEffects)throw Error('PSD layer-effect rasterizer failed to load.');
-          let effectsForRasterizer=layer.effects;
-          if(disableDropShadows&&Array.isArray(layer.effects.dropShadow)){
-            const enabledShadows=layer.effects.dropShadow.filter(effect=>effect&&effect.enabled===true);
-            disabledDropShadowCount+=enabledShadows.length;
-            if(enabledShadows.length)effectsForRasterizer={...layer.effects,
-              dropShadow:layer.effects.dropShadow.map(effect=>({...effect,enabled:false}))};
-          }
           const effectResult=rasterizer.rasterizeLayerEffects({
             width:attachmentSource.width,height:attachmentSource.height,
             data:attachmentSource.getContext('2d',{willReadFrequently:true}).getImageData(0,0,attachmentSource.width,attachmentSource.height).data,
-            effects:effectsForRasterizer
+            effects:layer.effects
           });
           if(effectResult.unsupported.length)addUnsupported(sourceName,'unsupported Photoshop effects: '+effectResult.unsupported.join(', '));
           effectOffset=effectResult.offset||effectOffset;
@@ -195,7 +185,6 @@
       }
     }
     walk(psd);
-    if(disableDropShadows)window.__saShadowAblationCount=disabledDropShadowCount;
     if(!flat.length)throw Error('No supported raster layers found.');
     if(flat.length>250)throw Error('This web pipeline currently accepts up to 250 raster layers.');
     const outWidth=Math.round(psd.width*scale),outHeight=Math.round(psd.height*scale);
