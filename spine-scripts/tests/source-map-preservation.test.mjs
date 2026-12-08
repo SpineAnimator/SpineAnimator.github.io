@@ -11,14 +11,14 @@ test('hidden PSD layers remain in the complete source map when excluded from ani
   assert.match(app, /record\.excludedReason\s*=\s*['"]hidden-layer['"]/);
   assert.match(app, /selected:visible,sourceBounds/);
   assert.match(app, /record\.selected=visible/);
-  assert.ok(app.includes("if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName]);"));
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],\x27hidden-layer\x27\)/);
   assert.match(page, /Exclude hidden layers from animation/);
 });
 
 test('background PSD layers remain in the source map when excluded from animation', () => {
   assert.doesNotMatch(app, /if\s*\(ignoreBg\s*&&[\s\S]{0,120}?\)\s*continue/);
   assert.match(app, /record\.excludedReason\s*=\s*['"]background-layer['"]/);
-  assert.ok(app.includes("if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName]);"));
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],\x27background-layer\x27\)/);
   assert.match(page, /Exclude Background layer from animation/);
 });
 
