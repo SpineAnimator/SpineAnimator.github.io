@@ -60,6 +60,17 @@ try {
       const walk = container => {
         for (const layer of container.children || []) {
           summary.layerCount++;
+          const isGroup = Array.isArray(layer.children) && layer.children.length > 0;
+          if (isGroup) summary.groupCount++;
+          if (layer.mask || layer.userMask || layer.realMask || layer.layerMask) summary.maskedLayerCount++;
+          if (layer.vectorMask || layer.vectorFill || layer.shape) summary.vectorMaskedLayerCount++;
+          if (layer.clipping) summary.clippingLayerCount++;
+          if (layer.opacity !== undefined && Number(layer.opacity) !== 255 && Number(layer.opacity) !== 1) summary.nonDefaultOpacityLayerCount++;
+          if (layer.fillOpacity !== undefined && Number(layer.fillOpacity) !== 255 && Number(layer.fillOpacity) !== 1) summary.nonDefaultFillOpacityLayerCount++;
+          const blendMode = String(layer.blendMode || 'normal').toLowerCase();
+          summary.blendModeCounts[blendMode] = (summary.blendModeCounts[blendMode] || 0) + 1;
+          if (isGroup && !['pass through', 'passthrough'].includes(blendMode)) summary.nonPassThroughGroupCount++;
+          if (isGroup && layer.opacity !== undefined && Number(layer.opacity) !== 255 && Number(layer.opacity) !== 1) summary.groupOpacityCount++;
           for (const [effectName, effectValue] of Object.entries(layer.effects || {})) {
             if (effectName !== 'scale' && effectValue && typeof effectValue === 'object' && effectValue.enabled === true)
               summary.enabledEffectCounts[effectName] = (summary.enabledEffectCounts[effectName] || 0) + 1;
