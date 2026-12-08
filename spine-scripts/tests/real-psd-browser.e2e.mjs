@@ -60,7 +60,7 @@ try {
       const walk = container => {
         for (const layer of container.children || []) {
           summary.layerCount++;
-          const isGroup = Array.isArray(layer.children) && layer.children.length > 0;
+          const isGroup = Array.isArray(layer.children);
           if (isGroup) summary.groupCount++;
           if (layer.mask || layer.userMask || layer.realMask || layer.layerMask) summary.maskedLayerCount++;
           if (layer.vectorMask || layer.vectorFill || layer.shape) summary.vectorMaskedLayerCount++;
@@ -76,7 +76,6 @@ try {
               summary.enabledEffectCounts[effectName] = (summary.enabledEffectCounts[effectName] || 0) + 1;
           }
           const image = layer.imageData || layer.canvas || null;
-          if (isGroup) walk(layer);
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
           if (smart) {
             summary.smartObjectCount++;
