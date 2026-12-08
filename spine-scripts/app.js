@@ -198,13 +198,25 @@
       const original=composite.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
       const audit=canvas=>{
         const rebuilt=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
-        let mismatchPixels=0,maxChannelDelta=0;
+        let mismatchPixels=0,maxChannelDelta=0,alphaMismatchPixels=0,originalAlphaPixels=0,rebuiltAlphaPixels=0;
+        const channelMismatchPixels=[0,0,0,0],samples=[];
         for(let p=0;p<original.length;p+=4){
           let changed=false;
-          for(let k=0;k<4;k++){const delta=Math.abs(original[p+k]-rebuilt[p+k]);if(delta){changed=true;if(delta>maxChannelDelta)maxChannelDelta=delta;}}
-          if(changed)mismatchPixels++;
+          if(original[p+3]>0)originalAlphaPixels++;
+          if(rebuilt[p+3]>0)rebuiltAlphaPixels++;
+          for(let k=0;k<4;k++){
+            const delta=Math.abs(original[p+k]-rebuilt[p+k]);
+            if(delta){changed=true;channelMismatchPixels[k]++;if(delta>maxChannelDelta)maxChannelDelta=delta;}
+          }
+          if(original[p+3]!==rebuilt[p+3])alphaMismatchPixels++;
+          if(changed){
+            mismatchPixels++;
+            if(samples.length<12){const pixel=p/4;samples.push({x:pixel%psd.width,y:Math.floor(pixel/psd.width),
+              original:Array.from(original.slice(p,p+4)),rebuilt:Array.from(rebuilt.slice(p,p+4))});}
+          }
         }
-        return {mismatchPixels,mismatchRatio:mismatchPixels/(psd.width*psd.height),maxChannelDelta};
+        return {mismatchPixels,mismatchRatio:mismatchPixels/(psd.width*psd.height),maxChannelDelta,
+          alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,samples};
       };
       const forwardCanvas=renderLayerOrder(flat),reverseCanvas=renderLayerOrder(flat.slice().reverse());
       const forward=audit(forwardCanvas),reverse=audit(reverseCanvas);
