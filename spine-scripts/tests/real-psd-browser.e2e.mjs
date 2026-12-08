@@ -300,6 +300,22 @@ try {
         layerInventory,
         layers: rows
       };
+      if (new URL(location.href).searchParams.get('sa-disable-drop-shadows') === '1') {
+        let disabledShadowCount = 0;
+        const disableDropShadows = layers => {
+          for (const layer of layers || []) {
+            const raw = layer.effects?.dropShadow;
+            const shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
+            for (const effect of shadows) if (effect?.enabled === true) {
+              effect.enabled = false;
+              disabledShadowCount++;
+            }
+            if (Array.isArray(layer.children)) disableDropShadows(layer.children);
+          }
+        };
+        disableDropShadows(psd.children);
+        window.__saShadowAblationCount = disabledShadowCount;
+      }
       return psd;
     };
   });
