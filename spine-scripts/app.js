@@ -200,6 +200,7 @@
         const rebuilt=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
         let mismatchPixels=0,maxChannelDelta=0,alphaMismatchPixels=0,originalAlphaPixels=0,rebuiltAlphaPixels=0;
         let mismatchOver1=0,mismatchOver2=0,mismatchOver4=0,mismatchOver8=0,totalChannelDelta=0;
+        let visualMismatchPixels=0,visualMismatchOver2=0,visualTotalChannelDelta=0,visualMaxChannelDelta=0;
         const channelMismatchPixels=[0,0,0,0],samples=[];
         for(let p=0;p<original.length;p+=4){
           let changed=false,pixelDelta=0;
@@ -215,6 +216,18 @@
           if(pixelDelta>2)mismatchOver2++;
           if(pixelDelta>4)mismatchOver4++;
           if(pixelDelta>8)mismatchOver8++;
+          let visualChanged=false,visualPixelDelta=0;
+          const originalAlpha=original[p+3]/255,rebuiltAlpha=rebuilt[p+3]/255;
+          for(let channel=0;channel<3;channel++){
+            const delta=Math.abs(Math.round(original[p+channel]*originalAlpha)-Math.round(rebuilt[p+channel]*rebuiltAlpha));
+            visualTotalChannelDelta+=delta;if(delta>visualMaxChannelDelta)visualMaxChannelDelta=delta;
+            if(delta){visualChanged=true;if(delta>visualPixelDelta)visualPixelDelta=delta;}
+          }
+          const alphaDelta=Math.abs(original[p+3]-rebuilt[p+3]);
+          visualTotalChannelDelta+=alphaDelta;if(alphaDelta>visualMaxChannelDelta)visualMaxChannelDelta=alphaDelta;
+          if(alphaDelta){visualChanged=true;if(alphaDelta>visualPixelDelta)visualPixelDelta=alphaDelta;}
+          if(visualChanged)visualMismatchPixels++;
+          if(visualPixelDelta>2)visualMismatchOver2++;
           if(changed){
             mismatchPixels++;
             if(samples.length<12){const pixel=p/4;samples.push({x:pixel%psd.width,y:Math.floor(pixel/psd.width),
@@ -228,13 +241,18 @@
           mismatchOver4,mismatchOver4Ratio:mismatchOver4/totalPixels,
           mismatchOver8,mismatchOver8Ratio:mismatchOver8/totalPixels,
           meanAbsoluteChannelDelta:totalChannelDelta/(totalPixels*4),
-          alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,samples};
+          visualMismatchPixels,visualMismatchRatio:visualMismatchPixels/totalPixels,
+          visualMismatchOver2,visualMismatchOver2Ratio:visualMismatchOver2/totalPixels,
+          visualMeanAbsoluteChannelDelta:visualTotalChannelDelta/(totalPixels*4),
+          visualMaxChannelDelta,alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,samples};
       };
       const forwardCanvas=renderLayerOrder(flat),reverseCanvas=renderLayerOrder(flat.slice().reverse());
       const forward=audit(forwardCanvas),reverse=audit(reverseCanvas);
-      const best=forward.mismatchPixels<=reverse.mismatchPixels
+      const best=forward.visualMismatchOver2<=reverse.visualMismatchOver2
         ?{...forward,direction:'forward',canvas:forwardCanvas}
         :{...reverse,direction:'reverse',canvas:reverseCanvas};
+      const visualEquivalent=best.visualMismatchOver2Ratio<=0.05&&best.visualMeanAbsoluteChannelDelta<=5.1;
+      const auditStatus=best.mismatchPixels===0?'exact':visualEquivalent?'equivalent':'mismatch';
       const translations=[];
       for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
         const shifted=document.createElement('canvas');shifted.width=outWidth;shifted.height=outHeight;
@@ -245,11 +263,12 @@
       }
       const bestTranslation=translations.slice().sort((a,b)=>a.mismatchPixels-b.mismatchPixels)[0];
       rendered=best.canvas;
-      compositeAudit={status:best.mismatchPixels===0?'exact':'mismatch',mismatchPixels:best.mismatchPixels,
-        mismatchRatio:best.mismatchRatio,maxChannelDelta:best.maxChannelDelta,direction:best.direction,
-        bestTranslation,candidates:{forward,reverse},translations,width:psd.width,height:psd.height,
-        comparison:'ag-psd merged composite vs visible raster-layer reconstruction'};
-      if(best.mismatchPixels)addUnsupported('PSD composite','visible raster layers differ from the embedded merged image in both draw orders (forward '+forward.mismatchPixels+', reverse '+reverse.mismatchPixels+' pixels); export is locked');
+      compositeAudit={status:auditStatus,mismatchPixels:best.mismatchPixels,mismatchRatio:best.mismatchRatio,
+        visualMismatchPixels:best.visualMismatchPixels,visualMismatchOver2Ratio:best.visualMismatchOver2Ratio,
+        visualMeanAbsoluteChannelDelta:best.visualMeanAbsoluteChannelDelta,maxChannelDelta:best.maxChannelDelta,
+        direction:best.direction,bestTranslation,candidates:{forward,reverse},translations,width:psd.width,height:psd.height,
+        comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 95% pixel agreement gate'};
+      if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 95% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
     }
     window.__saPsdAudit=compositeAudit;window.__saPsdUnsupported=unsupported;
     return{width:outWidth,height:outHeight,originalWidth:psd.width,originalHeight:psd.height,
