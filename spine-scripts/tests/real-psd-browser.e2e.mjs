@@ -232,6 +232,90 @@ try {
         layersWithRealUserMaskChannel, layersWithExtraChannelIds,
         channelsWithoutData: rawChannelsWithoutData
       };
+      const rawAlphaDecodeParity = {
+        layersCompared: 0, alphaMismatchPixels: 0, maxAlphaDelta: 0,
+        decodeErrorCount: 0, compressionCounts: {}
+      };
+      const sourceView = args[0] instanceof ArrayBuffer
+        ? new DataView(args[0])
+        : ArrayBuffer.isView(args[0])
+          ? new DataView(args[0].buffer, args[0].byteOffset, args[0].byteLength)
+          : null;
+      const psdVersion = sourceView?.byteLength >= 6 ? sourceView.getUint16(4) : 1;
+      const rowCountBytes = psdVersion === 2 ? 4 : 2;
+      const decodeRawAlphaChannel = (channel, width, height) => {
+        const data = channel?.data;
+        if (!data) throw new Error('missing raw transparency channel data');
+        if (channel.compression === 0) {
+          if (data.length !== width * height) throw new Error('raw transparency channel length mismatch');
+          return data;
+        }
+        if (channel.compression !== 1) throw new Error('unsupported transparency channel compression');
+        const rowTableLength = height * rowCountBytes;
+        if (data.length < rowTableLength) throw new Error('truncated transparency row-length table');
+        const rowLengths = new Uint32Array(height);
+        let offset = 0;
+        for (let y = 0; y < height; y++) {
+          if (rowCountBytes === 2) {
+            rowLengths[y] = (data[offset] << 8) | data[offset + 1];
+          } else {
+            rowLengths[y] = ((data[offset] * 0x1000000) + (data[offset + 1] << 16) +
+              (data[offset + 2] << 8) + data[offset + 3]) >>> 0;
+          }
+          offset += rowCountBytes;
+        }
+        const decoded = new Uint8Array(width * height);
+        for (let y = 0; y < height; y++) {
+          const rowEnd = offset + rowLengths[y];
+          if (rowEnd > data.length) throw new Error('truncated transparency RLE row');
+          let x = 0;
+          while (offset < rowEnd) {
+            const control = data[offset++];
+            if (control <= 127) {
+              const count = control + 1;
+              if (offset + count > rowEnd || x + count > width) throw new Error('invalid transparency RLE literal run');
+              decoded.set(data.subarray(offset, offset + count), y * width + x);
+              offset += count;
+              x += count;
+            } else if (control !== 128) {
+              const count = 257 - control;
+              if (offset >= rowEnd || x + count > width) throw new Error('invalid transparency RLE repeat run');
+              decoded.fill(data[offset++], y * width + x, y * width + x + count);
+              x += count;
+            }
+          }
+          if (x !== width) throw new Error('transparency RLE row width mismatch');
+          if (offset !== rowEnd) throw new Error('transparency RLE row boundary mismatch');
+        }
+        if (offset !== data.length) throw new Error('trailing transparency RLE bytes');
+        return decoded;
+      };
+      const rawLayers = rawChannelPsd.children || [], decodedLayers = psd.children || [];
+      for (let index = 0; index < rawLayers.length; index++) {
+        const rawLayer = rawLayers[index], decodedLayer = decodedLayers[index];
+        const width = Math.max(0, (rawLayer.right || 0) - (rawLayer.left || 0));
+        const height = Math.max(0, (rawLayer.bottom || 0) - (rawLayer.top || 0));
+        const image = decodedLayer?.imageData;
+        const alphaChannel = rawLayer.rawData?.channels?.find(channel => Number(channel.id) === -1);
+        if (!width || !height || !image?.data || image.width !== width || image.height !== height || !alphaChannel) {
+          rawAlphaDecodeParity.decodeErrorCount++;
+          continue;
+        }
+        try {
+          const decodedAlpha = decodeRawAlphaChannel(alphaChannel, width, height);
+          rawAlphaDecodeParity.layersCompared++;
+          const compression = String(alphaChannel.compression);
+          rawAlphaDecodeParity.compressionCounts[compression] =
+            (rawAlphaDecodeParity.compressionCounts[compression] || 0) + 1;
+          for (let pixel = 0; pixel < width * height; pixel++) {
+            const delta = Math.abs(decodedAlpha[pixel] - image.data[pixel * 4 + 3]);
+            if (delta) rawAlphaDecodeParity.alphaMismatchPixels++;
+            if (delta > rawAlphaDecodeParity.maxAlphaDelta) rawAlphaDecodeParity.maxAlphaDelta = delta;
+          }
+        } catch {
+          rawAlphaDecodeParity.decodeErrorCount++;
+        }
+      }
       const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
       const bufferView = args[0] instanceof ArrayBuffer
         ? new DataView(args[0])
@@ -466,7 +550,8 @@ try {
             maxChannelDelta: compositeDecodeMaxChannelDelta
           },
           layerCompositeDecodeParity: layerCompositeDecodeParity,
-          rawLayerChannelInventory
+          rawLayerChannelInventory,
+          rawAlphaDecodeParity
         },
         summary,
         layerInventory,
