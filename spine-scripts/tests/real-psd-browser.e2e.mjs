@@ -791,6 +791,41 @@ try {
         canvas: parsedChokeCanvas, x: groupLeft + parsedChokeEffect.offset.x, y: groupTop + parsedChokeEffect.offset.y
       });
     }
+    for (const opacityValue of [0.9, 1]) {
+      const opacityVariantEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item, size: { ...item.size, value: 65 / 3 },
+          choke: { ...item.choke, value: 16 }, opacity: opacityValue,
+          angle: 47, useGlobalLight: false
+        }))
+      };
+      const opacityVariantEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: opacityVariantEffects, resolutionScale, globalAngle: 47
+      });
+      const opacityVariantCanvas = document.createElement('canvas');
+      opacityVariantCanvas.width = opacityVariantEffect.width; opacityVariantCanvas.height = opacityVariantEffect.height;
+      opacityVariantCanvas.getContext('2d').putImageData(
+        new ImageData(opacityVariantEffect.data, opacityVariantEffect.width, opacityVariantEffect.height), 0, 0);
+      const opacityVariantOrders = {
+        backgroundThenGroup: compare(true, opacityVariantCanvas, groupLeft + opacityVariantEffect.offset.x, groupTop + opacityVariantEffect.offset.y),
+        groupThenBackground: compare(false, opacityVariantCanvas, groupLeft + opacityVariantEffect.offset.x, groupTop + opacityVariantEffect.offset.y)
+      };
+      const opacityVariantBest = opacityVariantOrders.backgroundThenGroup.mismatchRatio <= opacityVariantOrders.groupThenBackground.mismatchRatio
+        ? opacityVariantOrders.backgroundThenGroup : opacityVariantOrders.groupThenBackground;
+      const candidateName = 'blur-21.67-choke-16-opacity-' + opacityValue + '-angle-47';
+      variants.push({
+        variant: candidateName, size: 65 / 3, choke: 16, opacity: opacityValue, globalAngle: 47,
+        offset: opacityVariantEffect.offset, unsupported: opacityVariantEffect.unsupported,
+        orders: opacityVariantOrders, best: opacityVariantBest
+      });
+      variantMaskCandidates.push({
+        variant: candidateName, canvas: opacityVariantCanvas,
+        x: groupLeft + opacityVariantEffect.offset.x, y: groupTop + opacityVariantEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
