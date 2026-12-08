@@ -1582,9 +1582,33 @@ jobs:
             });
             await timeoutPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             await timeoutPage.locator('#generate').click();
+            const timeoutClickState=await timeoutPage.evaluate(()=>({
+              status:document.getElementById('status')?.textContent || '',
+              disabled:!!document.getElementById('generate')?.disabled,
+              fileSize:document.getElementById('source-file')?.files?.[0]?.size || 0,
+              events:window.__saEventLog || [],
+              parserReady:!!window.agPsd?.readPsd
+            }));
+            record('ai-timeout-after-click',timeoutClickState);
             await timeoutPage.waitForFunction(()=>(
               document.getElementById('status')?.textContent || ''
-            ).startsWith('Generation failed [AI planning]:'),null,{timeout:90000});
+            ).startsWith('Generation failed [AI planning]:'),null,{timeout:90000}).catch(async error=>{
+              const diagnostic=await timeoutPage.evaluate(()=>({
+                status:document.getElementById('status')?.textContent || '',
+                layers:document.getElementById('layer-count')?.textContent || '',
+                dimensions:document.getElementById('source-size')?.textContent || '',
+                sourceName:document.getElementById('source-name')?.textContent || '',
+                previewVisible:!!document.getElementById('source-preview') &&
+                  !document.getElementById('source-preview').hidden,
+                disabled:!!document.getElementById('generate')?.disabled,
+                events:window.__saEventLog || []
+              }));
+              record('ai-timeout-flow-timeout',{diagnostic,sourceRequests,planRequests,
+                pageErrors:errors,console:consoleMessages,failedRequests,cause:error.message});
+              throw new Error('AI timeout flow did not reach the expected planner failure: '+
+                JSON.stringify(diagnostic)+'; planRequests='+JSON.stringify(planRequests)+
+                '; cause='+error.message);
+            });
             const timeoutState=await timeoutPage.evaluate(()=>({
               status:document.getElementById('status')?.textContent || '',
               layers:Number(document.getElementById('layer-count')?.textContent || 0),
