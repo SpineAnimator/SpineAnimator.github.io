@@ -467,8 +467,8 @@ jobs:
           mkdir -p dist/Spine-Mask-Tool dist/spine-scripts
           cp index.html app.js planner-client.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
-          cp spine-scripts/index.html spine-scripts/app.js dist/spine-scripts/
-          test "$(find dist -type f | wc -l)" -eq 12
+          cp spine-scripts/index.html spine-scripts/app.js spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md dist/spine-scripts/
+          test "$(find dist -type f | wc -l)" -eq 14
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.
@@ -527,6 +527,11 @@ jobs:
             grep -Fq 'Pixel-level equivalence is not certified' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'Real PSB compatibility remains experimental' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Eq 'src="\./app\.js\?v=[0-9]{8}[a-z]+"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'src="./sa-handoff.js?v=20261206b"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/sa-handoff.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-handoff.js" || return 1
+            node --check "$RUNNER_TEMP/published-sa-handoff.js" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/SA_SOURCE_CONTRACT.md?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-source-contract.md" || return 1
+            grep -Fq 'symbiotyc.sa.source.v1' "$RUNNER_TEMP/published-sa-source-contract.md" || return 1
             grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta property="og:title"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta name="twitter:card"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
