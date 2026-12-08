@@ -39,7 +39,7 @@ assert.ok(app.includes('compositeAudit={status:best.mismatchPixels===0?\'exact\'
 assert.ok(app.includes('if(best.mismatchPixels)addUnsupported(\'PSD composite\''),'any nonzero composite mismatch must remain fail-closed');
 for(const feature of ['layer.adjustment','layer.text','layer.smartObject','layer.mask','layer.vectorMask','layer.effects','layer.clipping','layer.blendMode','layer.opacity'])
   assert.ok(app.includes(feature),'unsupported PSD feature must fail closed: '+feature);
-assert.ok(app.includes('if(layer.visible)renderContext.drawImage'),'hidden source layers must not be painted into the visible composite');
+assert.ok(app.includes('for(const layer of items)if(layer.visible)context.drawImage'),'hidden source layers must not be painted into either visible draw order');
 assert.ok(app.includes('API.exporter')&&app.includes('spine-generator.spine-animator-f8692224.workers.dev'),'export must use the selected generator Worker');
 assert.ok(app.includes('API.planner')&&app.includes('spine-plan-api.spine-animator-f8692224.workers.dev'),'planning must use the selected planner Worker');
 assert.ok(app.includes('Not release-ready'),'UI must not claim production completion');
