@@ -56,7 +56,7 @@ try {
           if (Number.isFinite(value[key])) out[key] = value[key];
         return out;
       };
-      const summary = { layerCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0 };
+      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskedLayerCount: 0, vectorMaskedLayerCount: 0, clippingLayerCount: 0, nonDefaultOpacityLayerCount: 0, nonDefaultFillOpacityLayerCount: 0, nonPassThroughGroupCount: 0, groupOpacityCount: 0, blendModeCounts: {} };
       const walk = container => {
         for (const layer of container.children || []) {
           summary.layerCount++;
@@ -101,7 +101,7 @@ try {
       };
       walk(psd);
       window.__saDropShadowSafeDiag = {
-        schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
+        schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v2',
         document: {
           width: Number.isFinite(psd.width) ? psd.width : null,
           height: Number.isFinite(psd.height) ? psd.height : null
