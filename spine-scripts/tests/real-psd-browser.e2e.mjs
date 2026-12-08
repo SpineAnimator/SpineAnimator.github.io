@@ -127,7 +127,7 @@ try {
   } else {
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
-  assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers: ' + JSON.stringify(state));
+  assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
   assert.equal(state.dropShadowDiagnostic?.summary?.smartObjectCount, 4, 'four Smart Object layers must be identified');
   assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four enabled drop shadows must be discovered');
