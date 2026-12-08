@@ -193,6 +193,45 @@ try {
         if (delta > 0) manualAlphaMismatchPixels++;
         if (delta > 1) manualAlphaMismatchOver1Pixels++;
       }
+      const rawChannelPsd = readPsd(args[0], {
+        skipThumbnail: true, useRawData: true, skipCompositeImageData: true
+      });
+      const rawChannelIdCounts = {}, rawCompressionCounts = {};
+      let rawLayerCount = 0, rawChannelRecordCount = 0, rawChannelsWithoutData = 0;
+      let layersWithTransparencyChannel = 0, layersWithUserMaskChannel = 0;
+      let layersWithRealUserMaskChannel = 0, layersWithExtraChannelIds = 0;
+      const inventoryRawChannels = layers => {
+        for (const layer of layers || []) {
+          const channels = layer.rawData?.channels || [];
+          if (channels.length) {
+            rawLayerCount++;
+            rawChannelRecordCount += channels.length;
+            const ids = channels.map(channel => Number(channel.id));
+            if (ids.includes(-1)) layersWithTransparencyChannel++;
+            if (ids.includes(-2)) layersWithUserMaskChannel++;
+            if (ids.includes(-3)) layersWithRealUserMaskChannel++;
+            if (ids.some(id => ![-3, -2, -1, 0, 1, 2].includes(id))) layersWithExtraChannelIds++;
+            for (const channel of channels) {
+              const id = String(channel.id);
+              rawChannelIdCounts[id] = (rawChannelIdCounts[id] || 0) + 1;
+              const compression = String(channel.compression);
+              rawCompressionCounts[compression] = (rawCompressionCounts[compression] || 0) + 1;
+              if (!channel.data) rawChannelsWithoutData++;
+            }
+          }
+          if (Array.isArray(layer.children)) inventoryRawChannels(layer.children);
+        }
+      };
+      inventoryRawChannels(rawChannelPsd.children);
+      const rawLayerChannelInventory = {
+        layerCount: rawLayerCount,
+        channelRecordCount: rawChannelRecordCount,
+        channelIdCounts: rawChannelIdCounts,
+        compressionCounts: rawCompressionCounts,
+        layersWithTransparencyChannel, layersWithUserMaskChannel,
+        layersWithRealUserMaskChannel, layersWithExtraChannelIds,
+        channelsWithoutData: rawChannelsWithoutData
+      };
       const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
       const bufferView = args[0] instanceof ArrayBuffer
         ? new DataView(args[0])
@@ -426,7 +465,8 @@ try {
             opaqueRgbMismatchPixels,
             maxChannelDelta: compositeDecodeMaxChannelDelta
           },
-          layerCompositeDecodeParity: layerCompositeDecodeParity
+          layerCompositeDecodeParity: layerCompositeDecodeParity,
+          rawLayerChannelInventory
         },
         summary,
         layerInventory,
