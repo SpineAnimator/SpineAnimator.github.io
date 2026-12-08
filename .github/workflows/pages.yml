@@ -57,6 +57,11 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/mask-tool-e2e" --no-audit --no-fund playwright
       - name: Install Chromium for real UI E2E
         run: "$RUNNER_TEMP/mask-tool-e2e/node_modules/.bin/playwright install --with-deps chromium"
+      - name: Capture sanitized drop-shadow metadata from pinned PSD E2E fixture
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
+          PSD_DIAGNOSTIC_ONLY: '1'
+        run: node spine-scripts/tests/real-psd-browser.e2e.mjs
       - name: Exercise real Make Mask UI and project ZIP in Chromium
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
