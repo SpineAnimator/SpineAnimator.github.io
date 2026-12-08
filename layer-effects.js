@@ -70,40 +70,43 @@
     // effect/document scale again double-scales high-resolution PSDs.
     return value.value;
   }
-  function boxBlur(input,width,height,radius){
-    if(radius<1)return new Float32Array(input);
-    const horizontal=new Float32Array(input.length),output=new Float32Array(input.length),span=radius*2+1;
-    for(let y=0;y<height;y++){
-      let sum=0;for(let x=0;x<=Math.min(width-1,radius);x++)sum+=input[y*width+x];
-      for(let x=0;x<width;x++){
-        horizontal[y*width+x]=sum/span;
-        const remove=x-radius,add=x+radius+1;
-        if(remove>=0)sum-=input[y*width+remove];
-        if(add<width)sum+=input[y*width+add];
-      }
-    }
-    for(let x=0;x<width;x++){
-      let sum=0;for(let y=0;y<=Math.min(height-1,radius);y++)sum+=horizontal[y*width+x];
-      for(let y=0;y<height;y++){
-        output[y*width+x]=sum/span;
-        const remove=y-radius,add=y+radius+1;
-        if(remove>=0)sum-=horizontal[remove*width+x];
-        if(add<height)sum+=horizontal[add*width+x];
-      }
-    }
-    return output;
-  }
-  function gaussianBlur(mask,width,height,radius){
-    if(!(radius>0))return new Float32Array(mask);
+  function gaussianBlur(mask,width,height,sigma,truncateRadius){
+    if(!(sigma>0)||!(truncateRadius>0))return new Float32Array(mask);
+    const radius=Math.round(truncateRadius);
     if(radius>512)throw new Error('dropShadow blur exceeds 512 pixels');
-    const sigma=Math.max(0.5,radius),n=3,ideal=Math.sqrt(12*sigma*sigma/n+1);
-    let lower=Math.floor(ideal);if(lower%2===0)lower--;
-    lower=Math.max(1,lower);
-    const upper=lower+2;
-    const count=Math.round((12*sigma*sigma-n*lower*lower-4*n*lower-3*n)/(-4*lower-4));
-    let result=new Float32Array(mask);
-    for(let i=0;i<n;i++)result=boxBlur(result,width,height,Math.floor(((i<count?lower:upper)-1)/2));
-    return result;
+    const taps=radius*2+1,work=width*height*taps*2;
+    if(work>200000000)throw new Error('dropShadow Gaussian blur exceeds the 200 million sample work budget');
+    const weights=new Float64Array(taps);
+    let weightSum=0;
+    for(let i=-radius;i<=radius;i++){
+      const weight=Math.exp(-(i*i)/(2*sigma*sigma));
+      weights[i+radius]=weight;weightSum+=weight;
+    }
+    for(let i=0;i<taps;i++)weights[i]/=weightSum;
+    const horizontal=new Float32Array(mask.length),out=new Float32Array(mask.length);
+    for(let y=0;y<height;y++){
+      const row=y*width;
+      for(let x=0;x<width;x++){
+        let sum=0;
+        for(let k=-radius;k<=radius;k++){
+          const xx=x+k;
+          if(xx>=0&&xx<width)sum+=mask[row+xx]*weights[k+radius];
+        }
+        horizontal[row+x]=sum;
+      }
+    }
+    for(let y=0;y<height;y++){
+      const row=y*width;
+      for(let x=0;x<width;x++){
+        let sum=0;
+        for(let k=-radius;k<=radius;k++){
+          const yy=y+k;
+          if(yy>=0&&yy<height)sum+=horizontal[yy*width+x]*weights[k+radius];
+        }
+        out[row+x]=sum;
+      }
+    }
+    return out;
   }
   function filterAlphaRow(mask,width,row,radius,dilate,out,deque){
     const rowOffset=row*width;
@@ -124,29 +127,24 @@
       }
     }
   }
-  function spreadAlpha(mask,width,height,choke){
-    const radius=Math.ceil(Math.abs(choke));
-    if(!radius)return new Float32Array(mask);
-    if(radius>64)throw new Error('dropShadow spread exceeds 64 pixels');
-    const dilate=choke>0,out=new Float32Array(mask.length);
-    if(!dilate)out.fill(1);
+  function spreadAlpha(mask,width,height,amount){
+    if(!(amount>0))return new Float32Array(mask);
+    const radius=Math.ceil(amount);
+    if(radius>512)throw new Error('dropShadow spread exceeds 512 pixels');
+    const boosted=new Float32Array(mask.length);
+    for(let i=0;i<mask.length;i++)boosted[i]=Math.min(1,mask[i]*128);
+    const out=new Float32Array(mask.length);
     const row=new Float32Array(width),deque=new Int32Array(width+radius*2+1);
+    const amountSquared=amount*amount;
     for(let dy=-radius;dy<=radius;dy++){
-      const horizontalRadius=Math.floor(Math.sqrt(radius*radius-dy*dy));
+      if(dy*dy>amountSquared)continue;
+      const horizontalRadius=Math.floor(Math.sqrt(amountSquared-dy*dy));
       const firstSourceY=Math.max(0,-dy),lastSourceY=Math.min(height,height-dy);
       for(let sourceY=firstSourceY;sourceY<lastSourceY;sourceY++){
-        filterAlphaRow(mask,width,sourceY,horizontalRadius,dilate,row,deque);
+        filterAlphaRow(boosted,width,sourceY,horizontalRadius,true,row,deque);
         const targetOffset=(sourceY+dy)*width;
-        if(dilate){
-          for(let x=0;x<width;x++)if(row[x]>out[targetOffset+x])out[targetOffset+x]=row[x];
-        }else{
-          for(let x=0;x<width;x++)if(row[x]<out[targetOffset+x])out[targetOffset+x]=row[x];
-        }
+        for(let x=0;x<width;x++)if(row[x]>out[targetOffset+x])out[targetOffset+x]=row[x];
       }
-    }
-    if(!dilate){
-      for(let y=0;y<Math.min(radius,height);y++)out.fill(0,y*width,(y+1)*width);
-      for(let y=Math.max(0,height-radius);y<height;y++)out.fill(0,y*width,(y+1)*width);
     }
     return out;
   }
@@ -155,18 +153,26 @@
     for(const effect of effects){
       const size=unitPixels(effect.size,'dropShadow.size',scale,0);
       const distance=unitPixels(effect.distance,'dropShadow.distance',scale,0);
-      const choke=unitPixels(effect.choke,'dropShadow.choke',scale,0);
+      const spreadPercent=unitPixels(effect.choke,'dropShadow.spread',1,0);
       const localAngle=finite(effect.angle,NaN);
       const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:localAngle;
       const opacity=finite(effect.opacity,1),color=effect.color;
-      if(!Number.isFinite(angle)||size<0||distance<0||!Number.isFinite(choke)||opacity<0||opacity>1||
+      if(!Number.isFinite(angle)||size<0||distance<0||!Number.isFinite(spreadPercent)||opacity<0||opacity>1||
         !color||![color.r,color.g,color.b].every(Number.isFinite))
         throw new Error('dropShadow requires a valid angle, pixel size/distance, 0..1 opacity and RGB color');
       if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('dropShadow blend mode '+effect.blendMode+' is not supported');
+      const spread=Math.max(0,Math.min(100,spreadPercent));
+      const grow=size*spread/100;
+      const blurRadius=size-grow;
+      const sigma=blurRadius*0.45;
       const radians=angle*Math.PI/180;
-      specs.push({size,distance,choke,dx:Math.cos(radians)*distance,dy:Math.sin(radians)*distance,opacity,color});
+      specs.push({
+        size,distance,spread,grow,blurRadius,sigma,
+        dx:-Math.cos(radians)*distance,dy:Math.sin(radians)*distance,
+        opacity,color
+      });
     }
-    const reach=Math.max(0,...specs.map(s=>Math.abs(s.dx)+Math.abs(s.dy)+s.size*1.5+Math.abs(s.choke)));
+    const reach=Math.max(0,...specs.map(s=>Math.abs(s.dx)+Math.abs(s.dy)+s.size));
     const pad=Math.ceil(reach+2),outWidth=width+pad*2,outHeight=height+pad*2;
     if(pad>1024)throw new Error('dropShadow expansion exceeds 1024 pixels');
     if(outWidth*outHeight>25000000)throw new Error('dropShadow-expanded layer exceeds 25 megapixels');
@@ -174,8 +180,8 @@
     for(const spec of specs){
       const alpha=new Float32Array(outWidth*outHeight);
       for(let y=0;y<height;y++)for(let x=0;x<width;x++)alpha[(y+pad)*outWidth+x+pad]=data[(y*width+x)*4+3]/255;
-      const spread=spreadAlpha(alpha,outWidth,outHeight,spec.choke);
-      const blurred=gaussianBlur(spread,outWidth,outHeight,spec.size);
+      const spread=spreadAlpha(alpha,outWidth,outHeight,spec.grow);
+      const blurred=gaussianBlur(spread,outWidth,outHeight,spec.sigma,spec.blurRadius);
       const cr=clamp(spec.color.r/255),cg=clamp(spec.color.g/255),cb=clamp(spec.color.b/255);
       for(let y=0;y<outHeight;y++)for(let x=0;x<outWidth;x++){
         const a=clamp(blurred[y*outWidth+x]*spec.opacity);
