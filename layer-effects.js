@@ -105,30 +105,60 @@
     for(let i=0;i<n;i++)result=boxBlur(result,width,height,Math.floor(((i<count?lower:upper)-1)/2));
     return result;
   }
+  function filterAlphaRow(mask,width,row,radius,dilate,out,deque){
+    const rowOffset=row*width;
+    let head=0,tail=0;
+    for(let x=-radius;x<width+radius;x++){
+      const value=x<0||x>=width?0:mask[rowOffset+x];
+      while(head<tail&&deque[head]<x-radius*2)head++;
+      while(head<tail){
+        const last=deque[tail-1],lastValue=last<0||last>=width?0:mask[rowOffset+last];
+        if(dilate?lastValue<=value:lastValue>=value)tail--;
+        else break;
+      }
+      deque[tail++]=x;
+      const outputX=x-radius;
+      if(outputX>=0&&outputX<width){
+        const best=deque[head];
+        out[outputX]=best<0||best>=width?0:mask[rowOffset+best];
+      }
+    }
+  }
   function spreadAlpha(mask,width,height,choke){
     const radius=Math.ceil(Math.abs(choke));
     if(!radius)return new Float32Array(mask);
     if(radius>64)throw new Error('dropShadow spread exceeds 64 pixels');
-    const out=new Float32Array(mask.length),dilate=choke>0;
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      let value=dilate?0:1;
-      for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
-        if(dx*dx+dy*dy>radius*radius)continue;
-        const xx=x+dx,yy=y+dy;
-        const sample=xx<0||yy<0||xx>=width||yy>=height?0:mask[yy*width+xx];
-        value=dilate?Math.max(value,sample):Math.min(value,sample);
+    const dilate=choke>0,out=new Float32Array(mask.length);
+    if(!dilate)out.fill(1);
+    const row=new Float32Array(width),deque=new Int32Array(width+radius*2+1);
+    for(let dy=-radius;dy<=radius;dy++){
+      const horizontalRadius=Math.floor(Math.sqrt(radius*radius-dy*dy));
+      const firstSourceY=Math.max(0,-dy),lastSourceY=Math.min(height,height-dy);
+      for(let sourceY=firstSourceY;sourceY<lastSourceY;sourceY++){
+        filterAlphaRow(mask,width,sourceY,horizontalRadius,dilate,row,deque);
+        const targetOffset=(sourceY+dy)*width;
+        if(dilate){
+          for(let x=0;x<width;x++)if(row[x]>out[targetOffset+x])out[targetOffset+x]=row[x];
+        }else{
+          for(let x=0;x<width;x++)if(row[x]<out[targetOffset+x])out[targetOffset+x]=row[x];
+        }
       }
-      out[y*width+x]=value;
+    }
+    if(!dilate){
+      for(let y=0;y<Math.min(radius,height);y++)out.fill(0,y*width,(y+1)*width);
+      for(let y=Math.max(0,height-radius);y<height;y++)out.fill(0,y*width,(y+1)*width);
     }
     return out;
   }
-  function applyDropShadows(data,width,height,effects,scale){
+  function applyDropShadows(data,width,height,effects,scale,globalAngle){
     const specs=[];
     for(const effect of effects){
       const size=unitPixels(effect.size,'dropShadow.size',scale,0);
       const distance=unitPixels(effect.distance,'dropShadow.distance',scale,0);
       const choke=unitPixels(effect.choke,'dropShadow.choke',scale,0);
-      const angle=finite(effect.angle,NaN),opacity=finite(effect.opacity,1),color=effect.color;
+      const localAngle=finite(effect.angle,NaN);
+      const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:localAngle;
+      const opacity=finite(effect.opacity,1),color=effect.color;
       if(!Number.isFinite(angle)||size<0||distance<0||!Number.isFinite(choke)||opacity<0||opacity>1||
         !color||![color.r,color.g,color.b].every(Number.isFinite))
         throw new Error('dropShadow requires a valid angle, pixel size/distance, 0..1 opacity and RGB color');
@@ -229,7 +259,7 @@
         const resolutionScale=finite(input.resolutionScale,1);
         const effectScale=finite(effects.scale,resolutionScale);
         if(!(effectScale>0))throw new Error('dropShadow resolution scale must be positive');
-        const result=applyDropShadows(data,outWidth,outHeight,shadows,effectScale);
+        const result=applyDropShadows(data,outWidth,outHeight,shadows,effectScale,input.globalAngle);
         data=result.data;outWidth=result.width;outHeight=result.height;offset=result.offset;applied.push('dropShadow');
       }catch(error){unsupported.push('dropShadow: '+String(error.message||error));}
     }
