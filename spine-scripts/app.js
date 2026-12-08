@@ -89,7 +89,7 @@
       if(layer.knockout)addUnsupported(name,'knockout compositing is not supported');
       return reasons;
     }
-    function walk(group,depth=0,parentVisible=true,groupPath=[]){
+    function walk(group,depth=0,parentVisible=true,groupPath=[],inheritedExcludedReason=null){
       const children=(group.children||[]).slice().reverse();
       for(const layer of children){
         const index=sourceIndex++;
@@ -115,7 +115,7 @@
         sourceLayers.push(record);
         if(!visible&&ignoreHidden){
           record.excludedReason='hidden-layer';
-          if(isGroup){rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});walk(layer,depth+1,visible,[...groupPath,sourceName]);}
+          if(isGroup){rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});walk(layer,depth+1,visible,[...groupPath,sourceName],'hidden-layer');}
           continue;
         }
         if(ignoreBg&&((sourceName||'').toLowerCase()==='background'||layer.isBackground)){
