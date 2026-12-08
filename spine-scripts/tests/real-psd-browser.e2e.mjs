@@ -538,6 +538,59 @@ try {
     }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
+    const makeComposite = (foregroundCanvas, x, y) => {
+      const output = document.createElement('canvas');
+      output.width = reference.width; output.height = reference.height;
+      const context = output.getContext('2d');
+      context.drawImage(backgroundCanvas, background.left || 0, background.top || 0);
+      context.drawImage(foregroundCanvas, x, y);
+      return context.getImageData(0, 0, output.width, output.height).data;
+    };
+    const baselineData = makeComposite(groupCanvas, 0, 0);
+    const referenceData = referenceCanvas.getContext('2d').getImageData(0, 0, reference.width, reference.height).data;
+    const sourceRects = group.children.filter(child => child.hidden !== true).map(child => ({
+      left: child.left || 0, top: child.top || 0, right: child.right, bottom: child.bottom
+    }));
+    const outsideSource = (x, y) => !sourceRects.some(rect => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom);
+    let expectedShadowPixels = 0, expectedLeft = reference.width, expectedTop = reference.height, expectedRight = -1, expectedBottom = -1;
+    const expectedMask = new Uint8Array(reference.width * reference.height);
+    for (let y = 0; y < reference.height; y++) for (let x = 0; x < reference.width; x++) {
+      if (!outsideSource(x, y)) continue;
+      const p = (y * reference.width + x) * 4;
+      const delta = Math.max(Math.abs(referenceData[p] - baselineData[p]),
+        Math.abs(referenceData[p + 1] - baselineData[p + 1]),
+        Math.abs(referenceData[p + 2] - baselineData[p + 2]));
+      if (delta > 2) {
+        expectedMask[y * reference.width + x] = 1;
+        expectedShadowPixels++;
+        expectedLeft = Math.min(expectedLeft, x); expectedTop = Math.min(expectedTop, y);
+        expectedRight = Math.max(expectedRight, x); expectedBottom = Math.max(expectedBottom, y);
+      }
+    }
+    const shadowMaskMetrics = (foregroundCanvas, x, y) => {
+      const actualData = makeComposite(foregroundCanvas, x, y);
+      let actualPixels = 0, intersection = 0, actualLeft = reference.width, actualTop = reference.height, actualRight = -1, actualBottom = -1;
+      for (let py = 0; py < reference.height; py++) for (let px = 0; px < reference.width; px++) {
+        if (!outsideSource(px, py)) continue;
+        const index = py * reference.width + px, p = index * 4;
+        const delta = Math.max(Math.abs(actualData[p] - baselineData[p]),
+          Math.abs(actualData[p + 1] - baselineData[p + 1]),
+          Math.abs(actualData[p + 2] - baselineData[p + 2]));
+        if (delta > 2) {
+          actualPixels++;
+          if (expectedMask[index]) intersection++;
+          actualLeft = Math.min(actualLeft, px); actualTop = Math.min(actualTop, py);
+          actualRight = Math.max(actualRight, px); actualBottom = Math.max(actualBottom, py);
+        }
+      }
+      const union = expectedShadowPixels + actualPixels - intersection;
+      return {
+        expectedPixels: expectedShadowPixels, actualPixels, intersection, union,
+        intersectionOverUnion: union ? intersection / union : 1,
+        expectedBounds: expectedShadowPixels ? { left: expectedLeft, top: expectedTop, right: expectedRight, bottom: expectedBottom } : null,
+        actualBounds: actualPixels ? { left: actualLeft, top: actualTop, right: actualRight, bottom: actualBottom } : null
+      };
+    };
     const activeShadowCount = (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow])
       .filter(item => item?.enabled === true).length;
     return {
@@ -548,7 +601,9 @@ try {
         opacity: item.opacity, blendMode: item.blendMode, color: item.color
       })),
       applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
-      baselineOrders, baselineBest, orders, best, variants, bestOverall
+      baselineOrders, baselineBest, orders, best, variants, bestOverall,
+      expectedShadowMask: { pixels: expectedShadowPixels, bounds: expectedShadowPixels ? { left: expectedLeft, top: expectedTop, right: expectedRight, bottom: expectedBottom } : null },
+      actualShadowMask: shadowMaskMetrics(effectCanvas, effect.offset.x, effect.offset.y)
     };
   }, { base64: referencePsd.toString('base64'), assets: referenceAssets });
   console.log('INDEPENDENT_REAL_PSD_DROP_SHADOW_PARITY', JSON.stringify(referenceShadowParity));
