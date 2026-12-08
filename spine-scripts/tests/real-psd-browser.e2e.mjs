@@ -335,7 +335,29 @@ try {
     visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,
     warning:state.warning
   }));
-    assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
+  const ablationResponse = await page.goto('http://127.0.0.1:4173/spine-scripts/?sa-disable-drop-shadows=1', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  assert.equal(ablationResponse.status(), 200, 'drop-shadow ablation diagnostic route must load');
+  await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects, null, { timeout: 30000 });
+  await page.locator('#sourceFile').setInputFiles({ name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
+  await page.locator('#prepare').click();
+  await page.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 90000 });
+  const shadowAblation = await page.evaluate(() => ({
+    disabledShadowCount: window.__saShadowAblationCount ?? 0,
+    audit: window.__saPsdAudit || null,
+    warning: document.getElementById('layerWarning')?.textContent || ''
+  }));
+  console.log('PSD_DROP_SHADOW_ABLATION_DIAGNOSTIC', JSON.stringify({
+    disabledShadowCount: shadowAblation.disabledShadowCount,
+    status: shadowAblation.audit?.status ?? null,
+    mismatchRatio: shadowAblation.audit?.mismatchRatio ?? null,
+    visualMismatchOver2Ratio: shadowAblation.audit?.visualMismatchOver2Ratio ?? null,
+    warning: shadowAblation.warning
+  }));
+  assert.equal(shadowAblation.disabledShadowCount, 4, 'counterfactual must disable exactly four active drop shadows');
+  assert.ok(Number.isFinite(shadowAblation.audit?.visualMismatchOver2Ratio),
+    'drop-shadow ablation must report aggregate visual composition parity');
+  await page.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
   assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
   assert.equal(state.dropShadowDiagnostic?.layerInventory?.length, 38, 'numeric layer inventory must cover every source layer');
