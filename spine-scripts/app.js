@@ -261,24 +261,15 @@
         :{...reverse,direction:'reverse',canvas:reverseCanvas};
       const visualEquivalent=best.visualMismatchOver2Ratio<=0.05&&best.visualMeanAbsoluteChannelDelta<=5.1;
       const auditStatus=best.mismatchPixels===0?'exact':visualEquivalent?'equivalent':'mismatch';
-      const translations=[];
-      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
-        const shifted=document.createElement('canvas');shifted.width=outWidth;shifted.height=outHeight;
-        shifted.getContext('2d').drawImage(best.canvas,dx,dy);
-        const metrics=audit(shifted);
-        translations.push({dx,dy,mismatchPixels:metrics.mismatchPixels,mismatchRatio:metrics.mismatchRatio,
-          mismatchOver2Ratio:metrics.mismatchOver2Ratio,meanAbsoluteChannelDelta:metrics.meanAbsoluteChannelDelta});
-      }
-      const bestTranslation=translations.slice().sort((a,b)=>a.mismatchPixels-b.mismatchPixels)[0];
       rendered=best.canvas;
       compositeAudit={status:auditStatus,mismatchPixels:best.mismatchPixels,mismatchRatio:best.mismatchRatio,
         visualMismatchPixels:best.visualMismatchPixels,visualMismatchOver2Ratio:best.visualMismatchOver2Ratio,
         visualMeanAbsoluteChannelDelta:best.visualMeanAbsoluteChannelDelta,maxChannelDelta:best.maxChannelDelta,
-        direction:best.direction,bestTranslation,candidates:{forward,reverse},translations,width:psd.width,height:psd.height,
+        direction:best.direction,candidates:{forward,reverse},width:psd.width,height:psd.height,
         comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 95% pixel agreement gate'};
       if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 95% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
     }
-    window.__saPsdAudit=compositeAudit;window.__saPsdUnsupported=unsupported;
+    if(window.__SA_DEBUG_PSD__===true){window.__saPsdAudit=compositeAudit;window.__saPsdUnsupported=unsupported;}
     return{width:outWidth,height:outHeight,originalWidth:psd.width,originalHeight:psd.height,
       composite:rendered,layers:flat,rows,sourceLayers,compositeAudit,unsupported};
   }
