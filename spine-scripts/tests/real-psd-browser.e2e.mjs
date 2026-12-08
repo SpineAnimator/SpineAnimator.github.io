@@ -221,6 +221,12 @@ try {
   assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
     layer.dropShadow.every(effect => typeof effect.enabled === 'boolean')),
     'safe diagnostic must capture effect-level enabled flags and layer-level disabled state');
+  const forwardAudit = state.compositeAudit?.candidates?.forward;
+  assert.ok(Array.isArray(forwardAudit?.regions) && forwardAudit.regions.length === 9,
+    'composition audit must report a 3×3 numeric mismatch map');
+  assert.ok(forwardAudit?.mismatchBounds && ['left','top','right','bottom'].every(key =>
+    Number.isInteger(forwardAudit.mismatchBounds[key])),
+    'composition audit must report numeric mismatch bounds without pixel samples');
   if (state.compositeAudit?.status === 'exact' || state.compositeAudit?.status === 'equivalent') {
     assert.equal(state.warningVisible, false, 'a source that passes visual parity must have no export warning: ' + state.warning);
     assert.equal(state.animateDisabled, false, 'a source that passes visual parity must enable animation handoff');
