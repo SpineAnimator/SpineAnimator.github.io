@@ -51,3 +51,9 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.match(app, /mismatchRatio:mismatchPixels\/totalPixels/);
   assert.doesNotMatch(app, /hasData\(layer\.effects\)\)addUnsupported\(name,'layer effects and filter masks are not supported'\)/);
 });
+
+test('priority ag-psd parser keeps decoded pixel buffers as ImageData to avoid canvas premultiplied-alpha loss',()=>{
+  assert.match(app,/readPsd\(buffer,\{skipThumbnail:true,useImageData:true\}\)/);
+  assert.match(app,/image\.data&&Number\.isFinite\(image\.width\)&&Number\.isFinite\(image\.height\)/);
+  assert.match(app,/new ImageData\(new Uint8ClampedArray\(image\.data\),image\.width,image\.height\)/);
+});
