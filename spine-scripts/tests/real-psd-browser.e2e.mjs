@@ -719,36 +719,7 @@ try {
     console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
-    console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify({
-      ...state.dropShadowDiagnostic,
-      document: {
-        ...state.dropShadowDiagnostic.document,
-        colorMode: psd.colorMode ?? null,
-        bitsPerChannel: psd.bitsPerChannel ?? null,
-        channels: psd.channels ?? null,
-        compositorUsed: psd.compositorUsed ? {
-          engine: psd.compositorUsed.engine ?? null,
-          version: psd.compositorUsed.version ?? null,
-          photoshopVersion: psd.compositorUsed.photoshopVersion ?? null,
-          enableCompCore: psd.compositorUsed.enableCompCore ?? null,
-          enableCompCoreGPU: psd.compositorUsed.enableCompCoreGPU ?? null,
-          enableCompCoreThreads: psd.compositorUsed.enableCompCoreThreads ?? null,
-          compCoreSupport: psd.compositorUsed.compCoreSupport ?? null,
-          compCoreGPUSupport: psd.compositorUsed.compCoreGPUSupport ?? null
-        } : null,
-        imageResources: psd.imageResources ? {
-          versionInfo: psd.imageResources.versionInfo ? {
-            writerName: psd.imageResources.versionInfo.writerName ?? null,
-            readerName: psd.imageResources.versionInfo.readerName ?? null,
-            fileVersion: psd.imageResources.versionInfo.fileVersion ?? null,
-            hasRealMergedData: psd.imageResources.versionInfo.hasRealMergedData ?? null
-          } : null,
-          globalAngle: psd.imageResources.globalAngle ?? null,
-          globalAltitude: psd.imageResources.globalAltitude ?? null,
-          alphaChannelNames: psd.imageResources.alphaChannelNames ?? null
-        } : null
-      }
-    }));
+    console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     const unsupportedReasonCounts = {};
   for (const item of state.unsupported) {
     const value = String(item);
