@@ -66,7 +66,9 @@
     if(typeof value!=='object'||!Number.isFinite(value.value))throw new Error(label+' must be a pixel measurement');
     const units=String(value.units||'Pixels').toLowerCase();
     if(!['pixel','pixels','px'].includes(units))throw new Error(label+' unit '+units+' is not supported');
-    return value.value*scale;
+    // ag-psd already normalizes explicit pixel-unit values. Applying the
+    // effect/document scale again double-scales high-resolution PSDs.
+    return value.value;
   }
   function boxBlur(input,width,height,radius){
     if(radius<1)return new Float32Array(input);
