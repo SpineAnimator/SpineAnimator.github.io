@@ -55,8 +55,19 @@ try {
           if (Number.isFinite(value[key])) out[key] = value[key];
         return out;
       };
+      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskCount: 0, opacityHistogram: {}, fillOpacityHistogram: {}, blendModes: {} };
+      const bump = (map, key) => { const label = String(key); map[label] = (map[label] || 0) + 1; };
       const walk = container => {
         for (const layer of container.children || []) {
+          summary.layerCount++;
+          const isGroup = Array.isArray(layer.children) && layer.children.length > 0;
+          if (isGroup) summary.groupCount++;
+          const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
+          if (smart) { summary.smartObjectCount++; if (layer.imageData || layer.canvas) summary.smartObjectRasterCount++; }
+          if (layer.mask || layer.userMask || layer.realMask || layer.layerMask || layer.vectorMask) summary.maskCount++;
+          bump(summary.opacityHistogram, Number.isFinite(layer.opacity) ? layer.opacity : 255);
+          bump(summary.fillOpacityHistogram, Number.isFinite(layer.fillOpacity) ? layer.fillOpacity : 255);
+          bump(summary.blendModes, layer.blendMode || 'normal');
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           const image = layer.imageData || layer.canvas || null;
           if (shadows.length) rows.push({
@@ -86,6 +97,7 @@ try {
       window.__saDropShadowSafeDiag = {
         schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
         document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null },
+        summary,
         layers: rows
       };
       return psd;
