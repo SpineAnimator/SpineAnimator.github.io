@@ -1641,6 +1641,9 @@ jobs:
             });
             await timeoutPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             await timeoutPage.locator('#generate').click();
+            await timeoutPage.waitForFunction(()=>!!window.__saDropShadowSafeDiag,null,{timeout:30000});
+            const dropShadowDiagnostic=await timeoutPage.evaluate(()=>window.__saDropShadowSafeDiag);
+            record('drop-shadow-safe-diagnostic',dropShadowDiagnostic);
             const timeoutClickState=await timeoutPage.evaluate(()=>({
               status:document.getElementById('status')?.textContent || '',
               disabled:!!document.getElementById('generate')?.disabled,
