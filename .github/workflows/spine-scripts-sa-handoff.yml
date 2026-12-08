@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'spine-scripts/**'
+      - 'layer-effects.js'
+      - 'app.js'
+      - 'source-composition.js'
       - '.github/workflows/spine-scripts-sa-handoff.yml'
   push:
     branches:
