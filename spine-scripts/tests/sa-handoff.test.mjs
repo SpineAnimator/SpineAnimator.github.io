@@ -149,6 +149,17 @@ test('drop shadow spread is a percentage of size and blur uses the remaining rad
  assert.ok(alphaAt(pad+10,pad)>0,'spread plus the remaining blur reaches the full size');
  assert.equal(alphaAt(pad+11,pad),0,'shadow coverage is truncated at the configured size');
 });
+test('fractional drop shadow spread retains antialiased edge coverage',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({width:1,height:1,data,effects:{dropShadow:[{
+  enabled:true,size:{value:10,units:'Pixels'},distance:{value:0,units:'Pixels'},
+  choke:{value:95,units:'Pixels'},angle:0,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'
+ }]}});
+ assert.deepEqual(result.unsupported,[]);
+ const pad=-result.offset.x;
+ const edgeAlpha=result.data[(pad*result.width+pad+10)*4+3];
+ assert.ok(Math.abs(edgeAlpha-128)<=1,'fractional spread fringe should be antialiased at approximately 50 percent coverage');
+});
 test('global light 133-degree angle casts the shadow down and to the right',()=>{
  const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
  const result=rasterizeLayerEffects({
