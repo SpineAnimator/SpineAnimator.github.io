@@ -1003,6 +1003,10 @@ try {
     'independent raw-channel alpha decoding must match the ag-psd layer alpha bitmap');
   assert.equal(state.dropShadowDiagnostic?.document?.rawAlphaDecodeParity?.decodeErrorCount, 0,
     'independent raw-channel alpha decoding must consume every encoded row without errors');
+  assert.equal(state.dropShadowDiagnostic?.document?.rawCompositeAlphaDecodeParity?.alphaMismatchPixels, 0,
+    'independent raw merged-composite alpha decoding must match ag-psd composite alpha');
+  assert.equal(state.dropShadowDiagnostic?.document?.rawCompositeAlphaDecodeParity?.decodeErrorCount, 0,
+    'independent raw merged-composite alpha decoding must consume the encoded alpha plane');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.transparentRgbMismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.partialAlphaRgbMismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.opaqueRgbMismatchPixels),
