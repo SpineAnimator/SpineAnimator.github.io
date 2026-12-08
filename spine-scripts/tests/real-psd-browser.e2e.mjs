@@ -1140,10 +1140,16 @@ try {
     'alpha leave-one-out audit must report aggregate-only per-layer omission results');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.count) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.alphaChannelNameCount) &&
-    typeof state.dropShadowDiagnostic?.document?.compositeChannels?.firstAlphaChannelIsTransparency === 'boolean' &&
-    typeof state.dropShadowDiagnostic?.document?.compositeChannels?.headerGlobalAlphaFlag === 'boolean' &&
-    Number.isInteger(state.dropShadowDiagnostic.document.compositeChannels.signedLayerCount),
-    'safe document diagnostic must describe PSD composite alpha-channel semantics from the layer-info header');
+    typeof state.dropShadowDiagnostic?.document?.compositeChannels?.firstNamedAlphaChannelIsTransparency === 'boolean' &&
+    state.dropShadowDiagnostic?.document?.compositeChannels?.mergedAlphaSemantics === 'first-merged-alpha-channel-is-transparency' &&
+    state.dropShadowDiagnostic?.document?.compositeChannels?.headerGlobalAlphaFlag === true &&
+    Number.isInteger(state.dropShadowDiagnostic.document.compositeChannels.signedLayerCount) &&
+    state.dropShadowDiagnostic.document.compositeChannels.signedLayerCount < 0,
+    'merged alpha semantics must follow the signed layer-count flag, not the alpha channel name');
+  assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.effectAwareAlphaAudit?.effectsAppliedLayerCount) &&
+    Number.isInteger(state.dropShadowDiagnostic.document.effectAwareAlphaAudit.mismatchPixels) &&
+    Number.isInteger(state.dropShadowDiagnostic.document.effectAwareAlphaAudit.effectUnionChangedPixels),
+    'effect-aware alpha audit must report numeric aggregate-only parity');
   assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.alphaMismatchPixels, 0,
     'ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
   assert.equal(state.dropShadowDiagnostic?.document?.layerCompositeDecodeParity?.comparedLayerCount, 38,
