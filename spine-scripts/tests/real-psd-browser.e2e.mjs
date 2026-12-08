@@ -55,20 +55,11 @@ try {
           if (Number.isFinite(value[key])) out[key] = value[key];
         return out;
       };
-      const walk = (container, groupPath = []) => {
+      const walk = container => {
         for (const layer of container.children || []) {
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           const image = layer.imageData || layer.canvas || null;
-          rows.push({
-            name: typeof layer.name === 'string' ? layer.name : null,
-            groupPath,
-            group: Array.isArray(layer.children) && layer.children.length > 0,
-            visible: layer.hidden !== true,
-            opacity: Number.isFinite(layer.opacity) ? layer.opacity : null,
-            fillOpacity: Number.isFinite(layer.fillOpacity) ? layer.fillOpacity : null,
-            blendMode: typeof layer.blendMode === 'string' ? layer.blendMode : null,
-            smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
-            hasRaster: !!image,
+          if (shadows.length) rows.push({
             bounds: {
               left: Number.isFinite(layer.left) ? layer.left : null,
               top: Number.isFinite(layer.top) ? layer.top : null,
@@ -77,23 +68,21 @@ try {
               width: Number.isFinite(image?.width) ? image.width : null,
               height: Number.isFinite(image?.height) ? image.height : null
             },
-            effectsDisabled: layer.effects?.disabled === true,
             scale: Number.isFinite(layer.effects?.scale) ? layer.effects.scale : null,
             dropShadow: shadows.map(effect => ({
-              enabled: effect?.enabled === true, size: unit(effect?.size), distance: unit(effect?.distance),
+              size: unit(effect?.size), distance: unit(effect?.distance),
               choke: unit(effect?.choke), angle: Number.isFinite(effect?.angle) ? effect.angle : null,
-              opacity: Number.isFinite(effect?.opacity) ? effect.opacity : null, color: color(effect?.color),
-              blendMode: typeof effect?.blendMode === 'string' ? effect.blendMode : null,
-              useGlobalLight: effect?.useGlobalLight === true, antialiased: effect?.antialiased === true,
-              layerConceals: effect?.layerConceals === true
+              opacity: Number.isFinite(effect?.opacity) ? effect.opacity : null,
+              color: color(effect?.color),
+              blendMode: typeof effect?.blendMode === 'string' ? effect.blendMode : null
             }))
           });
-          if (layer.children?.length) walk(layer, [...groupPath, layer.name || '']);
+          if (layer.children?.length) walk(layer);
         }
       };
       walk(psd);
       window.__saDropShadowSafeDiag = {
-        schema: 'symbiotyc.sa.psd-layer-diagnostic.v1',
+        schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
         document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null },
         layers: rows
       };
