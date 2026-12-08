@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { readFileSync, statSync } from 'node:fs';
+import { extname, resolve, sep } from 'node:path';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = resolve(process.cwd());
+const fixtureUrl = 'https://files.catbox.moe/clgb71.psd';
+const expected = { bytes: 4485543, sha256: '7adee866547a3b3cc9838b655cf70865980c5dba00313373cbf903fed776c7b2' };
+const response = await fetch(fixtureUrl, { redirect: 'error', signal: AbortSignal.timeout(30000) });
+assert.equal(response.status, 200, 'pinned real PSD fixture must be reachable');
+const psd = Buffer.from(await response.arrayBuffer());
+assert.equal(psd.length, expected.bytes, 'real PSD fixture byte length changed');
+assert.equal(createHash('sha256').update(psd).digest('hex'), expected.sha256, 'real PSD fixture SHA-256 changed');
+assert.deepEqual([...psd.subarray(0, 6)], [0x38, 0x42, 0x50, 0x53, 0, 1], 'real PSD header is invalid');
+
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.xml': 'application/xml' };
+const server = createServer((req, res) => {
+  try {
+    const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+    let file = resolve(root, '.' + pathname);
+    if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+    if (statSync(file).isDirectory()) file = resolve(file, 'index.html');
+    const body = readFileSync(file);
+    res.writeHead(200, { 'content-type': mime[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(body);
+  } catch { res.writeHead(404).end('Not found'); }
+});
+await new Promise((resolveListen, reject) => { server.once('error', reject); server.listen(4173, '127.0.0.1', resolveListen); });
+
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [], failedRequests = [];
+  page.on('pageerror', error => errors.push(String(error.message || error)));
+  page.on('requestfailed', request => failedRequests.push({ url: request.url(), error: request.failure()?.errorText || 'failed' }));
+  const responsePage = await page.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  assert.equal(responsePage.status(), 200, 'priority browser PSD route must load');
+  await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects, null, { timeout: 30000 });
+  await page.locator('#sourceFile').setInputFiles({ name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
+  await page.locator('#prepare').click();
+  await page.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 90000 });
+  const state = await page.evaluate(() => ({
+    status: document.getElementById('leftStatus')?.textContent || '',
+    layers: document.getElementById('layerCount')?.textContent || '',
+    warning: document.getElementById('layerWarning')?.textContent || '',
+    warningVisible: document.getElementById('layerWarning')?.classList.contains('show') || false,
+    animateDisabled: !!document.getElementById('animate')?.disabled,
+    previewVisible: !document.getElementById('previewCanvas')?.hidden
+  }));
+  assert.match(state.status, /Browser parser reconstructed/, 'real PSD must be parsed into independent raster layers: ' + JSON.stringify(state));
+  assert.match(state.status, /Composite audit: exact|Composite audit: equivalent/, 'effect-baked layers must pass composition parity: ' + JSON.stringify(state));
+  assert.equal(state.warningVisible, false, 'real PSD must not retain unsupported-effect warnings: ' + state.warning);
+  assert.equal(state.animateDisabled, false, 'successful PSD preparation must enable animation handoff');
+  assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
+  assert.deepEqual(errors, [], 'browser runtime errors must remain empty');
+  assert.deepEqual(failedRequests, [], 'browser requests must not fail');
+  console.log('REAL_PSD_DROP_SHADOW_BROWSER_PASS', JSON.stringify(state));
+} finally {
+  await browser.close();
+  await new Promise(resolveClose => server.close(resolveClose));
+}
