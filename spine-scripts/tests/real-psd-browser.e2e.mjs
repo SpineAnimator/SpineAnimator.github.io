@@ -56,7 +56,7 @@ try {
           if (Number.isFinite(value[key])) out[key] = value[key];
         return out;
       };
-      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskedLayerCount: 0, vectorMaskedLayerCount: 0, clippingLayerCount: 0, nonDefaultOpacityLayerCount: 0, nonDefaultFillOpacityLayerCount: 0, nonPassThroughGroupCount: 0, groupOpacityCount: 0, blendModeCounts: {}, enabledEffectCounts: {} };
+      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskedLayerCount: 0, vectorMaskedLayerCount: 0, clippingLayerCount: 0, nonDefaultOpacityLayerCount: 0, nonDefaultFillOpacityLayerCount: 0, nonPassThroughGroupCount: 0, groupOpacityCount: 0, disabledEffectLayerCount: 0, blendModeCounts: {}, enabledEffectCounts: {} };
       const walk = container => {
         for (const layer of container.children || []) {
           summary.layerCount++;
@@ -71,9 +71,12 @@ try {
           summary.blendModeCounts[blendMode] = (summary.blendModeCounts[blendMode] || 0) + 1;
           if (isGroup && !['pass through', 'passthrough'].includes(blendMode)) summary.nonPassThroughGroupCount++;
           if (isGroup && layer.opacity !== undefined && Number(layer.opacity) !== 255 && Number(layer.opacity) !== 1) summary.groupOpacityCount++;
+          if (layer.effects?.disabled === true) summary.disabledEffectLayerCount++;
           for (const [effectName, effectValue] of Object.entries(layer.effects || {})) {
-            if (effectName !== 'scale' && effectValue && typeof effectValue === 'object' && effectValue.enabled === true)
-              summary.enabledEffectCounts[effectName] = (summary.enabledEffectCounts[effectName] || 0) + 1;
+            if (effectName === 'scale' || effectName === 'disabled') continue;
+            const effectItems = Array.isArray(effectValue) ? effectValue : [effectValue];
+            const enabledCount = effectItems.filter(effect => effect && typeof effect === 'object' && effect.enabled === true).length;
+            if (enabledCount) summary.enabledEffectCounts[effectName] = (summary.enabledEffectCounts[effectName] || 0) + enabledCount;
           }
           const image = layer.imageData || layer.canvas || null;
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
@@ -95,7 +98,11 @@ try {
               height: Number.isFinite(image?.height) ? image.height : null
             },
             scale: Number.isFinite(layer.effects?.scale) ? layer.effects.scale : null,
+            effectsDisabled: layer.effects?.disabled === true,
             dropShadow: shadows.map(effect => ({
+              enabled: typeof effect?.enabled === 'boolean' ? effect.enabled : null,
+              present: typeof effect?.present === 'boolean' ? effect.present : null,
+              showInDialog: typeof effect?.showInDialog === 'boolean' ? effect.showInDialog : null,
               size: unit(effect?.size), distance: unit(effect?.distance),
               choke: unit(effect?.choke), angle: Number.isFinite(effect?.angle) ? effect.angle : null,
               opacity: Number.isFinite(effect?.opacity) ? effect.opacity : null,
@@ -153,7 +160,10 @@ try {
   assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
   assert.equal(state.dropShadowDiagnostic?.summary?.smartObjectCount, 4, 'four Smart Object layers must be identified');
-  assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four enabled drop shadows must be discovered');
+  assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four drop-shadow records must be discovered');
+  assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
+    layer.dropShadow.every(effect => typeof effect.enabled === 'boolean')),
+    'safe diagnostic must capture effect-level enabled flags and layer-level disabled state');
   if (state.compositeAudit?.status === 'exact' || state.compositeAudit?.status === 'equivalent') {
     assert.equal(state.warningVisible, false, 'a source that passes visual parity must have no export warning: ' + state.warning);
     assert.equal(state.animateDisabled, false, 'a source that passes visual parity must enable animation handoff');
