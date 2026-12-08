@@ -47,6 +47,7 @@ try {
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
       const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
+      const rawModePsd = readPsd(args[0], { skipThumbnail: true, skipLayerImageData: true, useRawData: true });
       const imageDataPixels = psd.imageData?.data || null;
       const canvasModePixels = canvasModePsd.canvas?.getContext('2d', { willReadFrequently: true })
         .getImageData(0, 0, psd.width, psd.height).data;
@@ -203,6 +204,13 @@ try {
             count: Array.isArray(psd.imageResources?.layerComps?.list) ? psd.imageResources.layerComps.list.length : 0,
             lastApplied: Number.isFinite(psd.imageResources?.layerComps?.lastApplied) ? psd.imageResources.layerComps.lastApplied : null
           },
+          compositeChannels: {
+            count: Number.isFinite(psd.channels) ? psd.channels : null,
+            alphaChannelNameCount: Array.isArray(psd.imageResources?.alphaChannelNames) ? psd.imageResources.alphaChannelNames.length : 0,
+            firstAlphaChannelIsTransparency: psd.imageResources?.alphaChannelNames?.[0] === 'Transparency',
+            rawGlobalAlpha: typeof rawModePsd.rawCompositeDataInfo?.globalAlpha === 'boolean' ? rawModePsd.rawCompositeDataInfo.globalAlpha : null,
+            rawLayersInGlobalInfo: typeof rawModePsd.rawCompositeDataInfo?.layersInGlobalInfo === 'boolean' ? rawModePsd.rawCompositeDataInfo.layersInGlobalInfo : null
+          },
           compositeDecodeParity: {
             mismatchPixels: compositeDecodeMismatchPixels,
             alphaMismatchPixels: compositeDecodeAlphaMismatchPixels,
@@ -278,6 +286,10 @@ try {
     'safe document diagnostic must report global layer mask presence');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.layerComps?.count),
     'safe document diagnostic must report layer-composition count');
+  assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.count) &&
+    Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.alphaChannelNameCount) &&
+    typeof state.dropShadowDiagnostic?.document?.compositeChannels?.firstAlphaChannelIsTransparency === 'boolean',
+    'safe document diagnostic must describe composite alpha-channel semantics');
   assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.alphaMismatchPixels, 0,
     'ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.transparentRgbMismatchPixels) &&
