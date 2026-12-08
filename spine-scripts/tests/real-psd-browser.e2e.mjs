@@ -110,6 +110,7 @@ try {
             opacity: Number.isFinite(layer.opacity) ? layer.opacity : null,
             smartObject: smart,
             effectKeys: Object.keys(layer.effects || {}),
+            effectEnabled: Object.fromEntries(Object.entries(layer.effects || {}).filter(([key]) => key !== 'scale' && key !== 'disabled').map(([key, value]) => [key, Array.isArray(value) ? value.map(item => item?.enabled === true) : value?.enabled === true])),
             clipping: layer.clipping === true
           });
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
