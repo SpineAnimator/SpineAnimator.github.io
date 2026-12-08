@@ -151,6 +151,7 @@
           walk(layer,depth+1,visible,[...groupPath,sourceName],null,effectiveOpacity);continue;
         }
         if(!rawCanvas){
+          if(hasSmartSource)addUnsupported(sourceName,'Smart Object does not expose rasterized pixel content');
           if(layer.adjustment||hasData(layer.text)||hasSmartSource||hasData(layer.vectorMask))record.kind='unsupported';
           else record.kind='empty';
           continue;
@@ -198,10 +199,11 @@
         for(let k=0;k<4;k++){const delta=Math.abs(original[p+k]-rebuilt[p+k]);if(delta){changed=true;if(delta>maxChannelDelta)maxChannelDelta=delta;}}
         if(changed)mismatchPixels++;
       }
-      compositeAudit={status:mismatchPixels===0?'exact':'mismatch',mismatchPixels,maxChannelDelta,
+      compositeAudit={status:mismatchPixels===0?'exact':'mismatch',mismatchPixels,mismatchRatio:mismatchPixels/(psd.width*psd.height),maxChannelDelta,
         width:psd.width,height:psd.height,comparison:'ag-psd merged composite vs visible raster-layer reconstruction'};
       if(mismatchPixels)addUnsupported('PSD composite','visible raster layers differ from the embedded merged image at '+mismatchPixels+' pixels; export is locked');
     }
+    window.__saPsdAudit=compositeAudit;window.__saPsdUnsupported=unsupported;
     return{width:outWidth,height:outHeight,originalWidth:psd.width,originalHeight:psd.height,
       composite:rendered,layers:flat,rows,sourceLayers,compositeAudit,unsupported};
   }
