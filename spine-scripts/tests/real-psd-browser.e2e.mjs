@@ -55,17 +55,27 @@ try {
           if (Number.isFinite(value[key])) out[key] = value[key];
         return out;
       };
-      const walk = container => {
+      const walk = (container, groupPath = []) => {
         for (const layer of container.children || []) {
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
-          if (shadows.length) rows.push({
-            layer: {
+          const image = layer.imageData || layer.canvas || null;
+          rows.push({
+            name: typeof layer.name === 'string' ? layer.name : null,
+            groupPath,
+            group: Array.isArray(layer.children) && layer.children.length > 0,
+            visible: layer.hidden !== true,
+            opacity: Number.isFinite(layer.opacity) ? layer.opacity : null,
+            fillOpacity: Number.isFinite(layer.fillOpacity) ? layer.fillOpacity : null,
+            blendMode: typeof layer.blendMode === 'string' ? layer.blendMode : null,
+            smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
+            hasRaster: !!image,
+            bounds: {
               left: Number.isFinite(layer.left) ? layer.left : null,
               top: Number.isFinite(layer.top) ? layer.top : null,
               right: Number.isFinite(layer.right) ? layer.right : null,
               bottom: Number.isFinite(layer.bottom) ? layer.bottom : null,
-              width: Number.isFinite(layer.imageData?.width) ? layer.imageData.width : Number.isFinite(layer.canvas?.width) ? layer.canvas.width : Number.isFinite(layer.width) ? layer.width : null,
-              height: Number.isFinite(layer.imageData?.height) ? layer.imageData.height : Number.isFinite(layer.canvas?.height) ? layer.canvas.height : Number.isFinite(layer.height) ? layer.height : null
+              width: Number.isFinite(image?.width) ? image.width : null,
+              height: Number.isFinite(image?.height) ? image.height : null
             },
             effectsDisabled: layer.effects?.disabled === true,
             scale: Number.isFinite(layer.effects?.scale) ? layer.effects.scale : null,
@@ -78,12 +88,12 @@ try {
               layerConceals: effect?.layerConceals === true
             }))
           });
-          if (layer.children?.length) walk(layer);
+          if (layer.children?.length) walk(layer, [...groupPath, layer.name || '']);
         }
       };
       walk(psd);
       window.__saDropShadowSafeDiag = {
-        schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
+        schema: 'symbiotyc.sa.psd-layer-diagnostic.v1',
         document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null },
         layers: rows
       };
@@ -102,7 +112,7 @@ try {
     previewVisible: !document.getElementById('previewCanvas')?.hidden,
     dropShadowDiagnostic: window.__saDropShadowSafeDiag || null
   }));
-  console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
+  console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
   assert.match(state.status, /Browser parser reconstructed/, 'real PSD must be parsed into independent raster layers: ' + JSON.stringify(state));
   assert.match(state.status, /Composite audit: exact|Composite audit: equivalent/, 'effect-baked layers must pass composition parity: ' + JSON.stringify(state));
   assert.equal(state.warningVisible, false, 'real PSD must not retain unsupported-effect warnings: ' + state.warning);
