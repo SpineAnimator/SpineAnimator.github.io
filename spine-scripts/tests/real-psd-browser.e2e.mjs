@@ -56,73 +56,21 @@ try {
           if (Number.isFinite(value[key])) out[key] = value[key];
         return out;
       };
-      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskCount: 0, opacityHistogram: {}, fillOpacityHistogram: {}, blendModes: {} };
-      const inventory = [];
-      const samplePoints = [{x:270,y:0},{x:500,y:300},{x:850,y:400},{x:100,y:500}];
-      const pointLayers = [];
-      const bump = (map, key) => { const label = String(key); map[label] = (map[label] || 0) + 1; };
+      const summary = { layerCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0 };
       const walk = container => {
         for (const layer of container.children || []) {
           summary.layerCount++;
-          const isGroup = Array.isArray(layer.children) && layer.children.length > 0;
-          if (isGroup) summary.groupCount++;
           const image = layer.imageData || layer.canvas || null;
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
-          if (smart) { summary.smartObjectCount++; if (layer.imageData || layer.canvas) summary.smartObjectRasterCount++; }
-          if (layer.mask || layer.userMask || layer.realMask || layer.layerMask || layer.vectorMask) summary.maskCount++;
-          bump(summary.opacityHistogram, Number.isFinite(layer.opacity) ? layer.opacity : 255);
-          bump(summary.fillOpacityHistogram, Number.isFinite(layer.fillOpacity) ? layer.fillOpacity : 255);
-          bump(summary.blendModes, layer.blendMode || 'normal');
-          const pixelData = image?.data;
-          let alphaPixels = null;
-          if (pixelData && Number.isFinite(image?.width) && Number.isFinite(image?.height) && pixelData.length === image.width * image.height * 4) {
-            alphaPixels = 0;
-            for (let p = 3; p < pixelData.length; p += 4) if (pixelData[p] > 0) alphaPixels++;
+          if (smart) {
+            summary.smartObjectCount++;
+            if (image) summary.smartObjectRasterCount++;
           }
-          const pointSamples = [];
-          for (const point of samplePoints) {
-            const localX = point.x - (Number.isFinite(layer.left) ? layer.left : 0);
-            const localY = point.y - (Number.isFinite(layer.top) ? layer.top : 0);
-            if (image && localX >= 0 && localY >= 0 && localX < image.width && localY < image.height) {
-              let rgba = null;
-              if (image.data && image.data.length === image.width * image.height * 4) {
-                const offset = (localY * image.width + localX) * 4;
-                rgba = Array.from(image.data.slice(offset, offset + 4));
-              } else if (image.getContext) {
-                rgba = Array.from(image.getContext('2d').getImageData(localX, localY, 1, 1).data);
-              }
-              if (rgba && rgba[3] > 0) pointSamples.push({point, rgba});
-            }
-          }
-          if (pointSamples.length) pointLayers.push({index: summary.layerCount - 1, pointSamples});
-          inventory.push({
-            index: summary.layerCount - 1,
-            left: Number.isFinite(layer.left) ? layer.left : null,
-            top: Number.isFinite(layer.top) ? layer.top : null,
-            right: Number.isFinite(layer.right) ? layer.right : null,
-            bottom: Number.isFinite(layer.bottom) ? layer.bottom : null,
-            width: Number.isFinite(image?.width) ? image.width : null,
-            height: Number.isFinite(image?.height) ? image.height : null,
-            hasCanvas: !!layer.canvas,
-            hasImageData: !!layer.imageData,
-            dataType: pixelData?.constructor?.name || null,
-            alphaPixels,
-            hidden: layer.hidden === true,
-            opacity: Number.isFinite(layer.opacity) ? layer.opacity : null,
-            smartObject: smart,
-            effectKeys: Object.keys(layer.effects || {}),
-            effectEnabled: Object.fromEntries(Object.entries(layer.effects || {}).filter(([key]) => key !== 'scale' && key !== 'disabled').map(([key, value]) => [key, Array.isArray(value) ? value.map(item => item?.enabled === true) : value?.enabled === true])),
-            clipping: layer.clipping === true,
-            propertyKeys: Object.keys(layer),
-            blendRangeKeys: Object.keys(layer.blendRange || layer.blendRanges || {}),
-            blendOptions: layer.blendOptions ? Object.fromEntries(Object.entries(layer.blendOptions).filter(([key,value]) => typeof value !== 'object' && typeof value !== 'function')) : null,
-            knockout: layer.knockout || null,
-            transparencyProtected: layer.transparencyProtected === true
-          });
-          const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
+          const raw = layer.effects?.dropShadow;
+          const shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           if (shadows.length) rows.push({
             rasterAvailable: !!image,
-            smartObjectMetadataAvailable: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
+            smartObjectMetadataAvailable: smart,
             bounds: {
               left: Number.isFinite(layer.left) ? layer.left : null,
               top: Number.isFinite(layer.top) ? layer.top : null,
@@ -144,18 +92,13 @@ try {
         }
       };
       walk(psd);
-      const compositeSource = psd.canvas || (psd.imageData ? null : null);
-      const compositePoints = samplePoints.map(point => {
-        const rgba = compositeSource?.getContext ? Array.from(compositeSource.getContext('2d').getImageData(point.x, point.y, 1, 1).data) : null;
-        return {point, rgba};
-      });
       window.__saDropShadowSafeDiag = {
         schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
-        document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null, bitsPerChannel: Number.isFinite(psd.bitsPerChannel) ? psd.bitsPerChannel : null, colorMode: Number.isFinite(psd.colorMode) ? psd.colorMode : null, channels: Number.isFinite(psd.channels) ? psd.channels : null, compositeDataType: psd.imageData?.data?.constructor?.name || null, imageResourceKeys: Object.keys(psd.imageResources || {}), colorProfileKeys: Object.keys(psd.imageResources || {}).filter(key => /profile|color/i.test(key)), layerState: psd.imageResources?.layerState ?? null, layerGroupsEnabledId: psd.imageResources?.layerGroupsEnabledId ?? null, layerSelectionIds: Array.isArray(psd.imageResources?.layerSelectionIds) ? psd.imageResources.layerSelectionIds.length : null, layerCompCount: Array.isArray(psd.layerComps) ? psd.layerComps.length : null, activeLayerComp: psd.activeLayerComp ?? null, hasRealMergedData: psd.hasRealMergedData ?? null, versionInfo: psd.imageResources?.versionInfo ?? null },
+        document: {
+          width: Number.isFinite(psd.width) ? psd.width : null,
+          height: Number.isFinite(psd.height) ? psd.height : null
+        },
         summary,
-        inventory,
-        pointLayers,
-        compositePoints,
         layers: rows
       };
       return psd;
@@ -198,7 +141,17 @@ try {
   }
   assert.deepEqual(errors, [], 'browser runtime errors must remain empty');
   assert.deepEqual(failedRequests, [], 'browser requests must not fail');
-  console.log('REAL_PSD_BROWSER_FAIL_CLOSED_REGRESSION_PASS', JSON.stringify(state));
+  console.log('REAL_PSD_BROWSER_FAIL_CLOSED_REGRESSION_PASS', JSON.stringify({
+    status: state.compositeAudit?.status || 'missing',
+    layerCount: state.dropShadowDiagnostic?.summary?.layerCount ?? null,
+    smartObjectCount: state.dropShadowDiagnostic?.summary?.smartObjectCount ?? null,
+    smartObjectRasterCount: state.dropShadowDiagnostic?.summary?.smartObjectRasterCount ?? null,
+    shadowLayerCount: state.dropShadowDiagnostic?.layers?.length ?? null,
+    mismatchRatio: state.compositeAudit?.mismatchRatio ?? null,
+    visualMismatchOver2Ratio: state.compositeAudit?.visualMismatchOver2Ratio ?? null,
+    warningVisible: state.warningVisible,
+    animateDisabled: state.animateDisabled
+  }));
   }
 } finally {
   await browser.close();
