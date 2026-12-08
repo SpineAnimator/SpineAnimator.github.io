@@ -480,6 +480,15 @@
     else return null;
     return c;
   }
+  function readCanvasPixels(context, width, height, stage) {
+    if (!context || typeof context.getImageData !== 'function') {
+      const methods = context ? Object.keys(context).sort().join(',') : 'null';
+      throw Error('PSD canvas context lacks getImageData at ' + stage +
+        ' (context=' + (context === null ? 'null' : typeof context) +
+        ', methods=' + methods + ')');
+    }
+    return context.getImageData(0, 0, width, height).data;
+  }
   function parse(buffer) {
     const signature = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4));
     if (signature.length !== 4 || String.fromCharCode(...signature) !== '8BPS')
@@ -512,7 +521,7 @@
         if (!effectRasterizer?.rasterizeLayerEffects) throw Error('PSD layer-effect rasterizer failed to load');
         const effectResult = effectRasterizer.rasterizeLayerEffects({
           width: canvas.width, height: canvas.height,
-          data: context.getImageData(0, 0, canvas.width, canvas.height).data,
+          data: readCanvasPixels(context, canvas.width, canvas.height, 'layer effects rasterization'),
           effects: layer.effects
         });
         context.putImageData(new ImageData(effectResult.data, canvas.width, canvas.height), 0, 0);
@@ -529,13 +538,13 @@
     }
     walk(psd);
     if (!layers.length || layers.length > 250) throw Error('PSD needs 1..250 visible raster layers');
-    const sourcePixels = composite.getContext('2d').getImageData(0, 0, psd.width, psd.height).data;
+    const sourcePixels = readCanvasPixels(composite.getContext('2d'), psd.width, psd.height, 'PSD composite audit');
     function renderLayerOrder(items) {
       const canvas = document.createElement('canvas');
       canvas.width = psd.width; canvas.height = psd.height;
       const context = canvas.getContext('2d');
       for (const item of items) context.drawImage(item.canvas, item.bounds.x, item.bounds.y);
-      return context.getImageData(0, 0, psd.width, psd.height).data;
+      return readCanvasPixels(context, psd.width, psd.height, 'reconstructed layer composition');
     }
     const composition = window.SpineSourceComposition;
     if (!composition?.compareRGBA) throw Error('PSD composition validator failed to load');
