@@ -433,15 +433,15 @@ try {
     const effectCanvas = document.createElement('canvas');
     effectCanvas.width = effect.width; effectCanvas.height = effect.height;
     effectCanvas.getContext('2d').putImageData(new ImageData(effect.data, effect.width, effect.height), 0, 0);
-    const compare = drawBackgroundFirst => {
+    const compare = (drawBackgroundFirst, foregroundCanvas, foregroundX, foregroundY) => {
       const output = document.createElement('canvas');
       output.width = reference.width; output.height = reference.height;
       const context = output.getContext('2d');
       if (drawBackgroundFirst) {
         context.drawImage(backgroundCanvas, background.left || 0, background.top || 0);
-        context.drawImage(effectCanvas, effect.offset.x, effect.offset.y);
+        context.drawImage(foregroundCanvas, foregroundX, foregroundY);
       } else {
-        context.drawImage(effectCanvas, effect.offset.x, effect.offset.y);
+        context.drawImage(foregroundCanvas, foregroundX, foregroundY);
         context.drawImage(backgroundCanvas, background.left || 0, background.top || 0);
       }
       const actual = context.getImageData(0, 0, output.width, output.height).data;
@@ -465,7 +465,16 @@ try {
         maxChannelDelta
       };
     };
-    const orders = { backgroundThenGroup: compare(true), groupThenBackground: compare(false) };
+    const baselineOrders = {
+      backgroundThenGroup: compare(true, groupCanvas, 0, 0),
+      groupThenBackground: compare(false, groupCanvas, 0, 0)
+    };
+    const baselineBest = baselineOrders.backgroundThenGroup.mismatchRatio <= baselineOrders.groupThenBackground.mismatchRatio
+      ? baselineOrders.backgroundThenGroup : baselineOrders.groupThenBackground;
+    const orders = {
+      backgroundThenGroup: compare(true, effectCanvas, effect.offset.x, effect.offset.y),
+      groupThenBackground: compare(false, effectCanvas, effect.offset.x, effect.offset.y)
+    };
     const best = orders.backgroundThenGroup.mismatchRatio <= orders.groupThenBackground.mismatchRatio
       ? orders.backgroundThenGroup : orders.groupThenBackground;
     const activeShadowCount = (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow])
@@ -473,13 +482,15 @@ try {
     return {
       width: reference.width, height: reference.height, childCount: group.children.length,
       activeShadowCount, applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
-      orders, best
+      baselineOrders, baselineBest, orders, best
     };
   }, { base64: referencePsd.toString('base64') });
   console.log('INDEPENDENT_REAL_PSD_DROP_SHADOW_PARITY', JSON.stringify(referenceShadowParity));
   assert.equal(referenceShadowParity.activeShadowCount, 1, 'independent PSD fixture must contain one enabled Drop Shadow');
   assert.ok(referenceShadowParity.applied.includes('dropShadow'), 'Drop Shadow rasterizer must apply the independent PSD effect');
   assert.deepEqual(referenceShadowParity.unsupported, [], 'independent PSD Drop Shadow parameters must be supported');
+  assert.ok(referenceShadowParity.baselineBest.matchRatio >= 0.95,
+    'independent PSD fixture layers without effects must match the embedded composite before testing the shadow');
   assert.ok(referenceShadowParity.best.matchRatio >= 0.95,
     'real PSD Drop Shadow render must reach at least 95 percent composite parity; observed ' + referenceShadowParity.best.matchRatio);
   assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
