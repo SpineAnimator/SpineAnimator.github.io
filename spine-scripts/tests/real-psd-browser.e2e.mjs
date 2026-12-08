@@ -103,8 +103,15 @@ try {
     previewVisible: !document.getElementById('previewCanvas')?.hidden,
     dropShadowDiagnostic: window.__saDropShadowSafeDiag || null
   }));
-  console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
-  assert.match(state.status, /Browser parser reconstructed/, 'real PSD must be parsed into independent raster layers: ' + JSON.stringify(state));
+  if (process.env.PSD_DIAGNOSTIC_ONLY === '1') {
+    assert.ok(state.dropShadowDiagnostic, 'sanitized PSD drop-shadow diagnostic must be captured');
+    assert.ok(Array.isArray(state.dropShadowDiagnostic.layers), 'diagnostic layer inventory must be an array');
+    assert.ok(state.dropShadowDiagnostic.layers.length > 0, 'pinned PSD fixture must contain drop-shadow metadata');
+    console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
+    console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
+  } else {
+    console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
+    assert.match(state.status, /Browser parser reconstructed/, 'real PSD must be parsed into independent raster layers: ' + JSON.stringify(state));
   assert.match(state.status, /Composite audit: exact|Composite audit: equivalent/, 'effect-baked layers must pass composition parity: ' + JSON.stringify(state));
   assert.equal(state.warningVisible, false, 'real PSD must not retain unsupported-effect warnings: ' + state.warning);
   assert.equal(state.animateDisabled, false, 'successful PSD preparation must enable animation handoff');
@@ -112,6 +119,7 @@ try {
   assert.deepEqual(errors, [], 'browser runtime errors must remain empty');
   assert.deepEqual(failedRequests, [], 'browser requests must not fail');
   console.log('REAL_PSD_DROP_SHADOW_BROWSER_PASS', JSON.stringify(state));
+  }
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
