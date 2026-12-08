@@ -47,6 +47,15 @@
     if(x1<0)return{x:0,y:0,width:w,height:h};
     return{x:x0,y:y0,width:x1-x0+1,height:y1-y0+1};
   }
+  function applyOpacity(source,opacity){
+    if(!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('PSD layer opacity must resolve to 0..1.');
+    if(opacity===1)return source;
+    const out=document.createElement('canvas');out.width=source.width;out.height=source.height;
+    const context=out.getContext('2d'),pixels=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,source.width,source.height);
+    for(let p=3;p<pixels.data.length;p+=4)pixels.data[p]=Math.round(pixels.data[p]*opacity);
+    context.putImageData(pixels,0,0);
+    return out;
+  }
   function makeAttachment(source,scale,padding,trim){
     const bounds=trim?alphaBounds(source):{x:0,y:0,width:source.width,height:source.height};
     const pad=Math.max(0,Math.round(padding*scale)),w=Math.max(1,Math.round(bounds.width*scale)+pad*2),h=Math.max(1,Math.round(bounds.height*scale)+pad*2);
@@ -83,13 +92,13 @@
       if(layer.clipping)addUnsupported(name,'clipping masks are not supported');
       if(blend&&!['normal','pass through','passthrough'].includes(blend))addUnsupported(name,'blend mode '+blend+' is not supported');
       const opacity=layer.opacity===undefined?255:Number(layer.opacity);
-      if(!Number.isFinite(opacity)||opacity!==255)addUnsupported(name,'layer opacity other than 100% is not supported');
+      if(!Number.isFinite(opacity)||opacity<0||opacity>255)addUnsupported(name,'layer opacity outside 0..255 is not supported');
       const fillOpacity=layer.fillOpacity===undefined?255:Number(layer.fillOpacity);
       if(!Number.isFinite(fillOpacity)||fillOpacity!==255)addUnsupported(name,'fill opacity other than 100% is not supported');
       if(layer.knockout)addUnsupported(name,'knockout compositing is not supported');
       return reasons;
     }
-    function walk(group,depth=0,parentVisible=true,groupPath=[],inheritedExcludedReason=null){
+    function walk(group,depth=0,parentVisible=true,groupPath=[],inheritedExcludedReason=null,parentOpacity=1){
       const children=(group.children||[]).slice().reverse();
       for(const layer of children){
         const index=sourceIndex++;
@@ -101,6 +110,9 @@
         names.add(id);
         const sourceRecordId=layer.layerId??layer.id??null;
         const opacity=layer.opacity===undefined?255:Number(layer.opacity);
+        const ownOpacity=opacity>1?opacity/255:opacity;
+        const effectiveOpacity=parentOpacity*ownOpacity;
+        if(!Number.isFinite(effectiveOpacity)||effectiveOpacity<0||effectiveOpacity>1)addUnsupported(sourceName,'effective group/layer opacity is outside 0..1');
         const isGroup=Array.isArray(layer.children)&&layer.children.length>0;
         const left=Number(layer.left||0),top=Number(layer.top||0);
         const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer);
@@ -109,23 +121,23 @@
           kind:isGroup?'group':'raster',visible,opacity,depth,groupPath:[...groupPath],bounds:sourceBounds,selected:false};
         if(inheritedExcludedReason){
           record.excludedReason=inheritedExcludedReason;sourceLayers.push(record);
-          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],inheritedExcludedReason);
+          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],inheritedExcludedReason,effectiveOpacity);
           continue;
         }
         if(/\[ignore\]/i.test(sourceName)){
           record.kind='ignored';record.excludedReason='ignore-tag';sourceLayers.push(record);
-          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],'ignore-tag');
+          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],'ignore-tag',effectiveOpacity);
           continue;
         }
         sourceLayers.push(record);
         if(!visible&&ignoreHidden){
           record.excludedReason='hidden-layer';
-          if(isGroup){rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});walk(layer,depth+1,visible,[...groupPath,sourceName],'hidden-layer');}
+          if(isGroup){rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});walk(layer,depth+1,visible,[...groupPath,sourceName],'hidden-layer',effectiveOpacity);}
           continue;
         }
         if(ignoreBg&&((sourceName||'').toLowerCase()==='background'||layer.isBackground)){
           record.excludedReason='background-layer';
-          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],'background-layer');
+          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],'background-layer',effectiveOpacity);
           continue;
         }
         const tagMatch=sourceName.match(/\[(bone|slot|skin|mesh|linkedmesh|clip|overlay|merge|draworder|event)\]/i);
@@ -134,28 +146,29 @@
         if(isGroup){
           if(hasData(layer.effects))addUnsupported(sourceName,'group layer effects are not supported by the raster attachment renderer');
           rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});
-          walk(layer,depth+1,visible,[...groupPath,sourceName]);continue;
+          walk(layer,depth+1,visible,[...groupPath,sourceName],null,effectiveOpacity);continue;
         }
         if(!rawCanvas){
           if(layer.adjustment||hasData(layer.text)||hasData(layer.smartObject)||hasData(layer.vectorMask))record.kind='unsupported';
           else record.kind='empty';
           continue;
         }
-        let attachmentSource=rawCanvas,effectOffset={x:0,y:0};
+        let attachmentSource=applyOpacity(rawCanvas,Math.max(0,Math.min(1,effectiveOpacity))),effectOffset={x:0,y:0};
         if(hasData(layer.effects)){
           const rasterizer=window.SpineLayerEffects;
           if(!rasterizer?.rasterizeLayerEffects)throw Error('PSD layer-effect rasterizer failed to load.');
           const effectResult=rasterizer.rasterizeLayerEffects({
-            width:rawCanvas.width,height:rawCanvas.height,
-            data:rawCanvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,rawCanvas.width,rawCanvas.height).data,
+            width:attachmentSource.width,height:attachmentSource.height,
+            data:attachmentSource.getContext('2d',{willReadFrequently:true}).getImageData(0,0,attachmentSource.width,attachmentSource.height).data,
             effects:layer.effects
           });
           if(effectResult.unsupported.length)addUnsupported(sourceName,'unsupported Photoshop effects: '+effectResult.unsupported.join(', '));
           effectOffset=effectResult.offset||effectOffset;
-          attachmentSource=document.createElement('canvas');
-          attachmentSource.width=effectResult.width||rawCanvas.width;
-          attachmentSource.height=effectResult.height||rawCanvas.height;
-          attachmentSource.getContext('2d').putImageData(new ImageData(effectResult.data,attachmentSource.width,attachmentSource.height),0,0);
+          const baked=document.createElement('canvas');
+          baked.width=effectResult.width||attachmentSource.width;
+          baked.height=effectResult.height||attachmentSource.height;
+          baked.getContext('2d').putImageData(new ImageData(effectResult.data,baked.width,baked.height),0,0);
+          attachmentSource=baked;
         }
         const attachment=makeAttachment(attachmentSource,scale,padding,trim);
         const x=left+effectOffset.x+attachment.offset.x,y=top+effectOffset.y+attachment.offset.y;
