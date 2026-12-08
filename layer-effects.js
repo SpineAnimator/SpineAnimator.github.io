@@ -52,6 +52,14 @@
     if(effect.reverse===true)t=1-t;
     return clamp(t);
   }
+  function applyLayerOpacity(input,width,height,opacity){
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
+      !input||input.length!==width*height*4)throw new TypeError('Layer pixel buffer dimensions are invalid');
+    if(!Number.isFinite(opacity)||opacity<0||opacity>255)throw new RangeError('Layer opacity must be within the ag-psd 0..255 range');
+    const factor=opacity/255,data=new Uint8ClampedArray(input);
+    if(factor!==1)for(let p=3;p<data.length;p+=4)data[p]=Math.round(data[p]*factor);
+    return data;
+  }
   function unitPixels(value,label,scale=1,defaultValue=0){
     if(value===undefined||value===null)return defaultValue;
     if(typeof value==='number')return value*scale;
@@ -222,7 +230,7 @@
     }
     return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
   }
-  const api={rasterizeLayerEffects};
+  const api={rasterizeLayerEffects,applyLayerOpacity};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.SpineLayerEffects=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
