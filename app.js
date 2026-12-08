@@ -613,7 +613,6 @@
       $('download').hidden = false;
       message('ZIP ready. Check animations in Spine Editor 4.3 before production.');
     } catch (error) {
-      if (window.__SA_TEST_MODE__ === true && error?.stack) console.error('SA_TEST_ERROR_STACK', error.stack);
       const detail = error?.name === 'AbortError' ? '15-second network timeout' :
         (error?.message || String(error));
       message('Generation failed [' + stage + ']: ' + detail);
