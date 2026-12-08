@@ -912,6 +912,12 @@ try {
   assert.ok(state.dropShadowDiagnostic?.document?.rawLayerChannelInventory?.channelIdCounts &&
     Object.keys(state.dropShadowDiagnostic.document.rawLayerChannelInventory.channelIdCounts).length > 0,
     'raw PSD channel inventory must report channel identifiers as aggregate counts');
+  assert.equal(state.dropShadowDiagnostic?.document?.rawAlphaDecodeParity?.layersCompared, 38,
+    'independent raw-channel alpha decoder must cover all 38 layer transparency channels');
+  assert.equal(state.dropShadowDiagnostic?.document?.rawAlphaDecodeParity?.alphaMismatchPixels, 0,
+    'independent raw-channel alpha decoding must match the ag-psd layer alpha bitmap');
+  assert.equal(state.dropShadowDiagnostic?.document?.rawAlphaDecodeParity?.decodeErrorCount, 0,
+    'independent raw-channel alpha decoding must consume every encoded row without errors');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.transparentRgbMismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.partialAlphaRgbMismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.opaqueRgbMismatchPixels),
