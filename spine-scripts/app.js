@@ -79,7 +79,7 @@
       if(hasData(layer.smartObject)||hasData(layer.placedLayer)||hasData(layer.linkedLayer))addUnsupported(name,'smart or linked objects are not supported');
       if(hasData(layer.mask)||hasData(layer.userMask)||hasData(layer.realMask)||hasData(layer.layerMask))addUnsupported(name,'layer masks are not supported');
       if(hasData(layer.vectorMask)||hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(name,'vector layers or vector masks are not supported');
-      if(hasData(layer.effects)||hasData(layer.layerEffects)||hasData(layer.filterMask))addUnsupported(name,'layer effects and filter masks are not supported');
+      if(hasData(layer.layerEffects)||hasData(layer.filterMask))addUnsupported(name,'legacy layer effects and filter masks are not supported');
       if(layer.clipping)addUnsupported(name,'clipping masks are not supported');
       if(blend&&!['normal','pass through','passthrough'].includes(blend))addUnsupported(name,'blend mode '+blend+' is not supported');
       const opacity=layer.opacity===undefined?255:Number(layer.opacity);
@@ -132,6 +132,7 @@
         if(tagMatch)addUnsupported(sourceName,'Legacy layer-export tag ['+tagMatch[1]+'] is not mapped by the browser exporter');
         inspectFeatures(layer,sourceName);
         if(isGroup){
+          if(hasData(layer.effects))addUnsupported(sourceName,'group layer effects are not supported by the raster attachment renderer');
           rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});
           walk(layer,depth+1,visible,[...groupPath,sourceName]);continue;
         }
@@ -140,8 +141,24 @@
           else record.kind='empty';
           continue;
         }
-        const attachment=makeAttachment(rawCanvas,scale,padding,trim);
-        const x=left+attachment.offset.x,y=top+attachment.offset.y;
+        let attachmentSource=rawCanvas,effectOffset={x:0,y:0};
+        if(hasData(layer.effects)){
+          const rasterizer=window.SpineLayerEffects;
+          if(!rasterizer?.rasterizeLayerEffects)throw Error('PSD layer-effect rasterizer failed to load.');
+          const effectResult=rasterizer.rasterizeLayerEffects({
+            width:rawCanvas.width,height:rawCanvas.height,
+            data:rawCanvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,rawCanvas.width,rawCanvas.height).data,
+            effects:layer.effects
+          });
+          if(effectResult.unsupported.length)addUnsupported(sourceName,'unsupported Photoshop effects: '+effectResult.unsupported.join(', '));
+          effectOffset=effectResult.offset||effectOffset;
+          attachmentSource=document.createElement('canvas');
+          attachmentSource.width=effectResult.width||rawCanvas.width;
+          attachmentSource.height=effectResult.height||rawCanvas.height;
+          attachmentSource.getContext('2d').putImageData(new ImageData(effectResult.data,attachmentSource.width,attachmentSource.height),0,0);
+        }
+        const attachment=makeAttachment(attachmentSource,scale,padding,trim);
+        const x=left+effectOffset.x+attachment.offset.x,y=top+effectOffset.y+attachment.offset.y;
         const item={...record,canvas:attachment.canvas,selected:visible,sourceBounds,
           bounds:{x:Math.round(x*scale-padding*scale),y:Math.round(y*scale-padding*scale),
             width:attachment.bounds.width,height:attachment.bounds.height}};
