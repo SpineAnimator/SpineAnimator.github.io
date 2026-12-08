@@ -198,7 +198,7 @@ jobs:
               children:[{name:'smoke-layer',left:0,top:0,imageData:{width:2,height:2,data:rgba}}],
               imageData:{width:2,height:2,data:rgba},fetch:async(url,init)=>{
               requests.push({url,method:init?.method,body:init?.body,headers:init?.headers});
-              const plan={scene:{
+              const plan={analysis:{subject:{kind:'abstract',confidence:1},parts:[{id:'smoke-part',kind:'source-layer',confidence:1,motionRole:'primary',layerIds:['smoke-layer'],chains:[]}],warnings:[]},scene:{
                   nodes:[{id:'smoke-node',asset:'smoke-layer',transform:{x:0,y:0,z:0,rotation:0,scaleX:1,scaleY:1,opacity:1,depth:0}}],
                   drawOrder:['smoke-node'],
                   clips:[{id:'smoke',duration:1,tracks:[{target:'smoke-node',property:'y',keys:[{time:0,value:0},{time:1,value:12}]}]}]
