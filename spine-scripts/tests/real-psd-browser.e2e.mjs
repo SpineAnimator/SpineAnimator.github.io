@@ -22,7 +22,7 @@ const referenceResponse = await fetch(referencePsdUrl, { signal: AbortSignal.tim
 assert.equal(referenceResponse.status, 200, 'pinned independent Drop Shadow PSD reference must be reachable');
 const referencePsd = Buffer.from(await referenceResponse.arrayBuffer());
 assert.equal(referencePsd.length, 386078, 'independent Drop Shadow PSD fixture byte length changed');
-assert.equal(createHash('sha1').update(Buffer.from('blob 386078\\0')).update(referencePsd).digest('hex'),
+assert.equal(createHash('sha1').update(Buffer.concat([Buffer.from('blob 386078'), Buffer.from([0]), referencePsd])).digest('hex'),
   '417debbcd6e4a4ca9d57de95af0bae4f570c29b6', 'independent Drop Shadow PSD fixture Git blob SHA changed');
 
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.xml': 'application/xml' };
