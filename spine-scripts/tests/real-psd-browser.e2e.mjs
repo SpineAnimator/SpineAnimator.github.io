@@ -46,6 +46,27 @@ try {
     const readPsd = parser.readPsd.bind(parser);
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
+      const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
+      const imageDataPixels = psd.imageData?.data || null;
+      const canvasModePixels = canvasModePsd.canvas?.getContext('2d', { willReadFrequently: true })
+        .getImageData(0, 0, psd.width, psd.height).data;
+      let compositeDecodeMismatchPixels = 0, compositeDecodeAlphaMismatchPixels = 0, compositeDecodeMaxChannelDelta = 0;
+      if (imageDataPixels && imageDataPixels.length === canvasModePixels.length) {
+        for (let p = 0; p < imageDataPixels.length; p += 4) {
+          let pixelDelta = 0;
+          for (let channel = 0; channel < 4; channel++) {
+            const delta = Math.abs(imageDataPixels[p + channel] - canvasModePixels[p + channel]);
+            if (delta > pixelDelta) pixelDelta = delta;
+            if (delta > compositeDecodeMaxChannelDelta) compositeDecodeMaxChannelDelta = delta;
+          }
+          if (pixelDelta > 0) compositeDecodeMismatchPixels++;
+          if (imageDataPixels[p + 3] !== canvasModePixels[p + 3]) compositeDecodeAlphaMismatchPixels++;
+        }
+      } else {
+        compositeDecodeMismatchPixels = -1;
+        compositeDecodeAlphaMismatchPixels = -1;
+        compositeDecodeMaxChannelDelta = -1;
+      }
       const unit = value => value && typeof value === 'object'
         ? { value: Number.isFinite(value.value) ? value.value : null, units: typeof value.units === 'string' ? value.units : null }
         : { value: Number.isFinite(value) ? value : null, units: 'implicit' };
@@ -171,6 +192,11 @@ try {
           layerComps: {
             count: Array.isArray(psd.imageResources?.layerComps?.list) ? psd.imageResources.layerComps.list.length : 0,
             lastApplied: Number.isFinite(psd.imageResources?.layerComps?.lastApplied) ? psd.imageResources.layerComps.lastApplied : null
+          },
+          compositeDecodeParity: {
+            mismatchPixels: compositeDecodeMismatchPixels,
+            alphaMismatchPixels: compositeDecodeAlphaMismatchPixels,
+            maxChannelDelta: compositeDecodeMaxChannelDelta
           }
         },
         summary,
@@ -239,6 +265,10 @@ try {
     'safe document diagnostic must report global layer mask presence');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.layerComps?.count),
     'safe document diagnostic must report layer-composition count');
+  assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.mismatchPixels, 0,
+    'ag-psd ImageData and Canvas composite decode paths must produce identical pixels');
+  assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.alphaMismatchPixels, 0,
+    'ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
   assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four drop-shadow records must be discovered');
   assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
     layer.dropShadow.every(effect => typeof effect.enabled === 'boolean')),
