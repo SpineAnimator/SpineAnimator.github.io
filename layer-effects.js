@@ -228,21 +228,27 @@
       for(let y=0;y<height;y++)for(let x=0;x<width;x++)alpha[(y+pad)*outWidth+x+pad]=data[(y*width+x)*4+3]/255;
       const spread=spreadAlpha(alpha,outWidth,outHeight,spec.grow);
       const blurred=gaussianBlur(spread,outWidth,outHeight,spec.sigma,spec.blurRadius);
-      const cr=clamp(spec.color.r/255),cg=clamp(spec.color.g/255),cb=clamp(spec.color.b/255);
+      const shifted=new Float32Array(outWidth*outHeight);
       for(let y=0;y<outHeight;y++)for(let x=0;x<outWidth;x++){
-        const a=clamp(blurred[y*outWidth+x]*spec.opacity);
+        const a=blurred[y*outWidth+x];
         if(a<=0)continue;
         const tx=x+spec.dx,ty=y+spec.dy,x0=Math.floor(tx),y0=Math.floor(ty),fx=tx-x0,fy=ty-y0;
         for(const [ox,oy,w] of [[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]){
           if(w<=0)continue;
           const xx=x0+ox,yy=y0+oy;if(xx<0||yy<0||xx>=outWidth||yy>=outHeight)continue;
-          const p=(yy*outWidth+xx)*4,sa=a*w,da=backdrop[p+3]/255,oa=sa+da*(1-sa);
-          if(oa<=0)continue;
-          backdrop[p]=Math.round((cr*sa+backdrop[p]/255*da*(1-sa))/oa*255);
-          backdrop[p+1]=Math.round((cg*sa+backdrop[p+1]/255*da*(1-sa))/oa*255);
-          backdrop[p+2]=Math.round((cb*sa+backdrop[p+2]/255*da*(1-sa))/oa*255);
-          backdrop[p+3]=Math.round(oa*255);
+          shifted[yy*outWidth+xx]+=a*w;
         }
+      }
+      const cr=clamp(spec.color.r/255),cg=clamp(spec.color.g/255),cb=clamp(spec.color.b/255);
+      for(let i=0;i<shifted.length;i++){
+        const sa=clamp(shifted[i]*spec.opacity);
+        if(sa<=0)continue;
+        const p=i*4,da=backdrop[p+3]/255,oa=sa+da*(1-sa);
+        if(oa<=0)continue;
+        backdrop[p]=Math.round((cr*sa+backdrop[p]/255*da*(1-sa))/oa*255);
+        backdrop[p+1]=Math.round((cg*sa+backdrop[p+1]/255*da*(1-sa))/oa*255);
+        backdrop[p+2]=Math.round((cb*sa+backdrop[p+2]/255*da*(1-sa))/oa*255);
+        backdrop[p+3]=Math.round(oa*255);
       }
     }
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
