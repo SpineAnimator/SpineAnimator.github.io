@@ -740,6 +740,13 @@ try {
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.manualAlphaAudit?.mismatchPixels) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.manualAlphaAudit?.mismatchOver1Pixels),
     'independent layer alpha compositing audit must report aggregate-only parity');
+  assert.equal(state.dropShadowDiagnostic?.document?.alphaLeaveOneOut?.leafLayerCount, 38,
+    'alpha leave-one-out audit must evaluate every visible raster layer');
+  assert.ok(Array.isArray(state.dropShadowDiagnostic?.document?.alphaLeaveOneOut?.bestSingleLayerOmissions) &&
+    state.dropShadowDiagnostic.document.alphaLeaveOneOut.bestSingleLayerOmissions.length > 0 &&
+    state.dropShadowDiagnostic.document.alphaLeaveOneOut.bestSingleLayerOmissions.every(item =>
+      Number.isInteger(item.index) && Number.isInteger(item.mismatchPixels)),
+    'alpha leave-one-out audit must report aggregate-only per-layer omission results');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.count) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.alphaChannelNameCount) &&
     typeof state.dropShadowDiagnostic?.document?.compositeChannels?.firstAlphaChannelIsTransparency === 'boolean' &&
