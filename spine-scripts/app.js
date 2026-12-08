@@ -235,10 +235,19 @@
       const best=forward.mismatchPixels<=reverse.mismatchPixels
         ?{...forward,direction:'forward',canvas:forwardCanvas}
         :{...reverse,direction:'reverse',canvas:reverseCanvas};
+      const translations=[];
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+        const shifted=document.createElement('canvas');shifted.width=outWidth;shifted.height=outHeight;
+        shifted.getContext('2d').drawImage(best.canvas,dx,dy);
+        const metrics=audit(shifted);
+        translations.push({dx,dy,mismatchPixels:metrics.mismatchPixels,mismatchRatio:metrics.mismatchRatio,
+          mismatchOver2Ratio:metrics.mismatchOver2Ratio,meanAbsoluteChannelDelta:metrics.meanAbsoluteChannelDelta});
+      }
+      const bestTranslation=translations.slice().sort((a,b)=>a.mismatchPixels-b.mismatchPixels)[0];
       rendered=best.canvas;
       compositeAudit={status:best.mismatchPixels===0?'exact':'mismatch',mismatchPixels:best.mismatchPixels,
         mismatchRatio:best.mismatchRatio,maxChannelDelta:best.maxChannelDelta,direction:best.direction,
-        candidates:{forward,reverse},width:psd.width,height:psd.height,
+        bestTranslation,candidates:{forward,reverse},translations,width:psd.width,height:psd.height,
         comparison:'ag-psd merged composite vs visible raster-layer reconstruction'};
       if(best.mismatchPixels)addUnsupported('PSD composite','visible raster layers differ from the embedded merged image in both draw orders (forward '+forward.mismatchPixels+', reverse '+reverse.mismatchPixels+' pixels); export is locked');
     }
