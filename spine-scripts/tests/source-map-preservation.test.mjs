@@ -48,6 +48,6 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.match(app, /rasterizedFromSmartObject/);
   assert.match(app, /Smart Object does not expose rasterized pixel content/);
   assert.doesNotMatch(app, /hasData\(layer\.smartObject\).*addUnsupported/);
-  assert.match(app, /mismatchRatio:mismatchPixels\/\(psd\.width\*psd\.height\)/);
+  assert.match(app, /mismatchRatio:mismatchPixels\/totalPixels/);
   assert.doesNotMatch(app, /hasData\(layer\.effects\)\)addUnsupported\(name,'layer effects and filter masks are not supported'\)/);
 });
