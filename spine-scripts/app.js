@@ -195,6 +195,7 @@
       return canvas;
     };
     let rendered=renderLayerOrder(flat.slice().reverse());
+    let debugRawCandidates=null;
     let compositeAudit={status:'not-checked',reason:'Scaling, trimming or padding changes source geometry.'};
     if(scale===1&&!trim&&padding===0){
       const original=composite.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
@@ -270,17 +271,14 @@
         direction:best.direction,candidates:{forward,reverse},width:psd.width,height:psd.height,
         comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 95% pixel agreement gate'};
       if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 95% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
-    }
-    if(window.__SA_DEBUG_PSD__===true){
-      let rawCandidates=null;
-      if(scale===1&&!trim&&padding===0){
+      if(window.__SA_DEBUG_PSD__===true){
         const rawForward=renderLayerOrder(debugRawLayers),rawReverse=renderLayerOrder(debugRawLayers.slice().reverse());
         const rawForwardAudit=audit(rawForward),rawReverseAudit=audit(rawReverse);
-        rawCandidates={forward:{mismatchRatio:rawForwardAudit.mismatchRatio,visualMismatchOver2Ratio:rawForwardAudit.visualMismatchOver2Ratio,visualMeanAbsoluteChannelDelta:rawForwardAudit.visualMeanAbsoluteChannelDelta,alphaMismatchPixels:rawForwardAudit.alphaMismatchPixels},
+        debugRawCandidates={forward:{mismatchRatio:rawForwardAudit.mismatchRatio,visualMismatchOver2Ratio:rawForwardAudit.visualMismatchOver2Ratio,visualMeanAbsoluteChannelDelta:rawForwardAudit.visualMeanAbsoluteChannelDelta,alphaMismatchPixels:rawForwardAudit.alphaMismatchPixels},
           reverse:{mismatchRatio:rawReverseAudit.mismatchRatio,visualMismatchOver2Ratio:rawReverseAudit.visualMismatchOver2Ratio,visualMeanAbsoluteChannelDelta:rawReverseAudit.visualMeanAbsoluteChannelDelta,alphaMismatchPixels:rawReverseAudit.alphaMismatchPixels}};
       }
-      window.__saPsdAudit={...compositeAudit,rawCandidates};window.__saPsdUnsupported=unsupported;
     }
+    if(window.__SA_DEBUG_PSD__===true){window.__saPsdAudit={...compositeAudit,rawCandidates:debugRawCandidates};window.__saPsdUnsupported=unsupported;}
     return{width:outWidth,height:outHeight,originalWidth:psd.width,originalHeight:psd.height,
       composite:rendered,layers:flat,rows,sourceLayers,compositeAudit,unsupported};
   }
