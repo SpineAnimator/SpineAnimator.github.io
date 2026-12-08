@@ -441,8 +441,13 @@ try {
       pngCanvas(assets['layer-1.png']), pngCanvas(assets['layer-2.png'])
     ]);
     if (group.children.length !== 2) throw new Error('Independent Drop Shadow group must contain exactly two source layers');
+    const visibleChildren = group.children.filter(child => child.hidden !== true);
+    const groupLeft = Math.min(...visibleChildren.map(child => child.left || 0));
+    const groupTop = Math.min(...visibleChildren.map(child => child.top || 0));
+    const groupRight = Math.max(...visibleChildren.map(child => child.right));
+    const groupBottom = Math.max(...visibleChildren.map(child => child.bottom));
     const groupCanvas = document.createElement('canvas');
-    groupCanvas.width = reference.width; groupCanvas.height = reference.height;
+    groupCanvas.width = groupRight - groupLeft; groupCanvas.height = groupBottom - groupTop;
     const groupContext = groupCanvas.getContext('2d');
     const childCanvases = [childCanvas1, childCanvas2];
     for (let index = 0; index < group.children.length; index++) {
@@ -452,7 +457,7 @@ try {
       if (childCanvas.width !== child.right - child.left || childCanvas.height !== child.bottom - child.top)
         throw new Error('Pinned layer PNG dimensions do not match the parsed PSD layer bounds');
       groupContext.globalAlpha = Number.isFinite(child.opacity) ? child.opacity : 1;
-      groupContext.drawImage(childCanvas, child.left || 0, child.top || 0);
+      groupContext.drawImage(childCanvas, (child.left || 0) - groupLeft, (child.top || 0) - groupTop);
     }
     groupContext.globalAlpha = 1;
     const resolutionInfo = reference.imageResources?.resolutionInfo;
@@ -465,7 +470,7 @@ try {
     const effect = window.SpineLayerEffects.rasterizeLayerEffects({
       width: groupCanvas.width, height: groupCanvas.height,
       data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
-      effects: group.effects, resolutionScale
+      effects: group.effects, resolutionScale, globalAngle: reference.imageResources?.globalAngle
     });
     const effectCanvas = document.createElement('canvas');
     effectCanvas.width = effect.width; effectCanvas.height = effect.height;
@@ -503,38 +508,35 @@ try {
       };
     };
     const baselineOrders = {
-      backgroundThenGroup: compare(true, groupCanvas, 0, 0),
-      groupThenBackground: compare(false, groupCanvas, 0, 0)
+      backgroundThenGroup: compare(true, groupCanvas, groupLeft, groupTop),
+      groupThenBackground: compare(false, groupCanvas, groupLeft, groupTop)
     };
     const baselineBest = baselineOrders.backgroundThenGroup.mismatchRatio <= baselineOrders.groupThenBackground.mismatchRatio
       ? baselineOrders.backgroundThenGroup : baselineOrders.groupThenBackground;
     const orders = {
-      backgroundThenGroup: compare(true, effectCanvas, effect.offset.x, effect.offset.y),
-      groupThenBackground: compare(false, effectCanvas, effect.offset.x, effect.offset.y)
+      backgroundThenGroup: compare(true, effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y),
+      groupThenBackground: compare(false, effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y)
     };
     const best = orders.backgroundThenGroup.mismatchRatio <= orders.groupThenBackground.mismatchRatio
       ? orders.backgroundThenGroup : orders.groupThenBackground;
     const variants = [];
-    for (const scale of [1, resolutionScale]) for (const angle of [90, 270]) {
-      const variantEffects = {
-        ...group.effects, scale,
-        dropShadow: group.effects.dropShadow.map(item => ({ ...item, angle }))
-      };
+    const globalAngle = Number.isFinite(reference.imageResources?.globalAngle) ? reference.imageResources.globalAngle : 90;
+    for (const globalAngleVariant of [globalAngle, (globalAngle + 180) % 360, 90, 270]) {
       const variantEffect = window.SpineLayerEffects.rasterizeLayerEffects({
         width: groupCanvas.width, height: groupCanvas.height,
         data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
-        effects: variantEffects
+        effects: group.effects, resolutionScale, globalAngle: globalAngleVariant
       });
       const variantCanvas = document.createElement('canvas');
       variantCanvas.width = variantEffect.width; variantCanvas.height = variantEffect.height;
       variantCanvas.getContext('2d').putImageData(new ImageData(variantEffect.data, variantEffect.width, variantEffect.height), 0, 0);
       const variantOrders = {
-        backgroundThenGroup: compare(true, variantCanvas, variantEffect.offset.x, variantEffect.offset.y),
-        groupThenBackground: compare(false, variantCanvas, variantEffect.offset.x, variantEffect.offset.y)
+        backgroundThenGroup: compare(true, variantCanvas, groupLeft + variantEffect.offset.x, groupTop + variantEffect.offset.y),
+        groupThenBackground: compare(false, variantCanvas, groupLeft + variantEffect.offset.x, groupTop + variantEffect.offset.y)
       };
       const variantBest = variantOrders.backgroundThenGroup.mismatchRatio <= variantOrders.groupThenBackground.mismatchRatio
         ? variantOrders.backgroundThenGroup : variantOrders.groupThenBackground;
-      variants.push({ scale, angle, offset: variantEffect.offset, unsupported: variantEffect.unsupported, best: variantBest });
+      variants.push({ globalAngle: globalAngleVariant, offset: variantEffect.offset, unsupported: variantEffect.unsupported, best: variantBest });
     }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
@@ -546,7 +548,7 @@ try {
       context.drawImage(foregroundCanvas, x, y);
       return context.getImageData(0, 0, output.width, output.height).data;
     };
-    const baselineData = makeComposite(groupCanvas, 0, 0);
+    const baselineData = makeComposite(groupCanvas, groupLeft, groupTop);
     const referenceData = referenceCanvas.getContext('2d').getImageData(0, 0, reference.width, reference.height).data;
     const sourceRects = group.children.filter(child => child.hidden !== true).map(child => ({
       left: child.left || 0, top: child.top || 0, right: child.right, bottom: child.bottom
@@ -596,14 +598,16 @@ try {
     return {
       width: reference.width, height: reference.height, childCount: group.children.length,
       activeShadowCount, effectScale: group.effects?.scale ?? null, resolutionInfo, resolutionScale,
+      globalAngle: reference.imageResources?.globalAngle, globalAltitude: reference.imageResources?.globalAltitude,
       effectParameters: (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow]).filter(Boolean).map(item => ({
         size: item.size, distance: item.distance, choke: item.choke, angle: item.angle,
-        opacity: item.opacity, blendMode: item.blendMode, color: item.color
+        opacity: item.opacity, blendMode: item.blendMode, color: item.color,
+        choke: item.choke, useGlobalLight: item.useGlobalLight
       })),
       applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
       baselineOrders, baselineBest, orders, best, variants, bestOverall,
       expectedShadowMask: { pixels: expectedShadowPixels, bounds: expectedShadowPixels ? { left: expectedLeft, top: expectedTop, right: expectedRight, bottom: expectedBottom } : null },
-      actualShadowMask: shadowMaskMetrics(effectCanvas, effect.offset.x, effect.offset.y)
+      actualShadowMask: shadowMaskMetrics(effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y)
     };
   }, { base64: referencePsd.toString('base64'), assets: referenceAssets });
   console.log('INDEPENDENT_REAL_PSD_DROP_SHADOW_PARITY', JSON.stringify(referenceShadowParity));
