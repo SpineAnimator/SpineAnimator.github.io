@@ -56,6 +56,7 @@ try {
         return out;
       };
       const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskCount: 0, opacityHistogram: {}, fillOpacityHistogram: {}, blendModes: {} };
+      const inventory = [];
       const bump = (map, key) => { const label = String(key); map[label] = (map[label] || 0) + 1; };
       const walk = container => {
         for (const layer of container.children || []) {
@@ -68,6 +69,29 @@ try {
           bump(summary.opacityHistogram, Number.isFinite(layer.opacity) ? layer.opacity : 255);
           bump(summary.fillOpacityHistogram, Number.isFinite(layer.fillOpacity) ? layer.fillOpacity : 255);
           bump(summary.blendModes, layer.blendMode || 'normal');
+          const pixelData = image?.data;
+          let alphaPixels = null;
+          if (pixelData && Number.isFinite(image?.width) && Number.isFinite(image?.height) && pixelData.length === image.width * image.height * 4) {
+            alphaPixels = 0;
+            for (let p = 3; p < pixelData.length; p += 4) if (pixelData[p] > 0) alphaPixels++;
+          }
+          inventory.push({
+            index: summary.layerCount - 1,
+            left: Number.isFinite(layer.left) ? layer.left : null,
+            top: Number.isFinite(layer.top) ? layer.top : null,
+            right: Number.isFinite(layer.right) ? layer.right : null,
+            bottom: Number.isFinite(layer.bottom) ? layer.bottom : null,
+            width: Number.isFinite(image?.width) ? image.width : null,
+            height: Number.isFinite(image?.height) ? image.height : null,
+            hasCanvas: !!layer.canvas,
+            hasImageData: !!layer.imageData,
+            dataType: pixelData?.constructor?.name || null,
+            alphaPixels,
+            hidden: layer.hidden === true,
+            opacity: Number.isFinite(layer.opacity) ? layer.opacity : null,
+            smartObject: smart,
+            clipping: layer.clipping === true
+          });
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           const image = layer.imageData || layer.canvas || null;
           if (shadows.length) rows.push({
@@ -98,6 +122,7 @@ try {
         schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
         document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null, bitsPerChannel: Number.isFinite(psd.bitsPerChannel) ? psd.bitsPerChannel : null, colorMode: Number.isFinite(psd.colorMode) ? psd.colorMode : null, channels: Number.isFinite(psd.channels) ? psd.channels : null, compositeDataType: psd.imageData?.data?.constructor?.name || null },
         summary,
+        inventory,
         layers: rows
       };
       return psd;
