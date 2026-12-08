@@ -757,6 +757,40 @@ try {
         canvas: calibratedCanvas, x: groupLeft + calibratedEffect.offset.x, y: groupTop + calibratedEffect.offset.y
       });
     }
+    {
+      const parsedChokeEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item, size: { ...item.size, value: 65 / 3 },
+          angle: 47, useGlobalLight: false
+        }))
+      };
+      const parsedChokeEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: parsedChokeEffects, resolutionScale, globalAngle: 47
+      });
+      const parsedChokeCanvas = document.createElement('canvas');
+      parsedChokeCanvas.width = parsedChokeEffect.width; parsedChokeCanvas.height = parsedChokeEffect.height;
+      parsedChokeCanvas.getContext('2d').putImageData(
+        new ImageData(parsedChokeEffect.data, parsedChokeEffect.width, parsedChokeEffect.height), 0, 0);
+      const parsedChokeOrders = {
+        backgroundThenGroup: compare(true, parsedChokeCanvas, groupLeft + parsedChokeEffect.offset.x, groupTop + parsedChokeEffect.offset.y),
+        groupThenBackground: compare(false, parsedChokeCanvas, groupLeft + parsedChokeEffect.offset.x, groupTop + parsedChokeEffect.offset.y)
+      };
+      const parsedChokeBest = parsedChokeOrders.backgroundThenGroup.mismatchRatio <= parsedChokeOrders.groupThenBackground.mismatchRatio
+        ? parsedChokeOrders.backgroundThenGroup : parsedChokeOrders.groupThenBackground;
+      variants.push({
+        variant: 'blur-21.67-parsed-choke-64-angle-47',
+        size: 65 / 3, choke: group.effects.dropShadow[0].choke, globalAngle: 47,
+        offset: parsedChokeEffect.offset, unsupported: parsedChokeEffect.unsupported,
+        orders: parsedChokeOrders, best: parsedChokeBest
+      });
+      variantMaskCandidates.push({
+        variant: 'blur-21.67-parsed-choke-64-angle-47',
+        canvas: parsedChokeCanvas, x: groupLeft + parsedChokeEffect.offset.x, y: groupTop + parsedChokeEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
