@@ -70,6 +70,32 @@ try {
     const readPsd = parser.readPsd.bind(parser);
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
+      console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify({
+        width: psd.width, height: psd.height,
+        colorMode: psd.colorMode ?? null, bitsPerChannel: psd.bitsPerChannel ?? null,
+        channels: psd.channels ?? null,
+        compositorUsed: psd.compositorUsed ? {
+          engine: psd.compositorUsed.engine ?? null,
+          version: psd.compositorUsed.version ?? null,
+          photoshopVersion: psd.compositorUsed.photoshopVersion ?? null,
+          enableCompCore: psd.compositorUsed.enableCompCore ?? null,
+          enableCompCoreGPU: psd.compositorUsed.enableCompCoreGPU ?? null,
+          enableCompCoreThreads: psd.compositorUsed.enableCompCoreThreads ?? null,
+          compCoreSupport: psd.compositorUsed.compCoreSupport ?? null,
+          compCoreGPUSupport: psd.compositorUsed.compCoreGPUSupport ?? null
+        } : null,
+        imageResources: psd.imageResources ? {
+          versionInfo: psd.imageResources.versionInfo ? {
+            writerName: psd.imageResources.versionInfo.writerName ?? null,
+            readerName: psd.imageResources.versionInfo.readerName ?? null,
+            fileVersion: psd.imageResources.versionInfo.fileVersion ?? null,
+            hasRealMergedData: psd.imageResources.versionInfo.hasRealMergedData ?? null
+          } : null,
+          globalAngle: psd.imageResources.globalAngle ?? null,
+          globalAltitude: psd.imageResources.globalAltitude ?? null,
+          alphaChannelNames: psd.imageResources.alphaChannelNames ?? null
+        } : null
+      }));
       const manualAlpha = new Uint8ClampedArray(psd.width * psd.height);
       const compositeAlphaLayers = layers => {
         for (const layer of layers || []) {
