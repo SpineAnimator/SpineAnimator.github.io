@@ -60,7 +60,6 @@ try {
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           if (shadows.length) rows.push({
             layer: {
-              name: typeof layer.name === 'string' ? layer.name : '',
               left: Number.isFinite(layer.left) ? layer.left : null,
               top: Number.isFinite(layer.top) ? layer.top : null,
               right: Number.isFinite(layer.right) ? layer.right : null,
