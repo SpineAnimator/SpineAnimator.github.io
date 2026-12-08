@@ -507,6 +507,45 @@ try {
         maxChannelDelta
       };
     };
+    const emptyCanvas = document.createElement('canvas');
+    emptyCanvas.width = reference.width; emptyCanvas.height = reference.height;
+    const backgroundOnly = compare(true, emptyCanvas, 0, 0);
+    const layerSourceParity = group.children.map((child, index) => {
+      const image = child.imageData || child.canvas || null;
+      if (!image) return { name: child.name, parsedPixelsAvailable: false };
+      const parsedCanvas = toCanvas(image);
+      const assetCanvas = childCanvases[index];
+      if (parsedCanvas.width !== assetCanvas.width || parsedCanvas.height !== assetCanvas.height)
+        return { name: child.name, parsedPixelsAvailable: true, parsedSize: [parsedCanvas.width, parsedCanvas.height], assetSize: [assetCanvas.width, assetCanvas.height], dimensionsMatch: false };
+      const parsed = parsedCanvas.getContext('2d').getImageData(0, 0, parsedCanvas.width, parsedCanvas.height).data;
+      const asset = assetCanvas.getContext('2d').getImageData(0, 0, assetCanvas.width, assetCanvas.height).data;
+      let mismatchPixels = 0, maxChannelDelta = 0;
+      for (let p = 0; p < parsed.length; p += 4) {
+        let delta = 0;
+        for (let channel = 0; channel < 4; channel++) {
+          const value = Math.abs(parsed[p + channel] - asset[p + channel]);
+          delta = Math.max(delta, value); maxChannelDelta = Math.max(maxChannelDelta, value);
+        }
+        if (delta > 2) mismatchPixels++;
+      }
+      return { name: child.name, parsedPixelsAvailable: true, dimensionsMatch: true, mismatchPixels, maxChannelDelta };
+    });
+    const parsedBackground = background.imageData ? toCanvas(background.imageData) : null;
+    let backgroundSourceParity = null;
+    if (parsedBackground && parsedBackground.width === backgroundCanvas.width && parsedBackground.height === backgroundCanvas.height) {
+      const parsed = parsedBackground.getContext('2d').getImageData(0, 0, parsedBackground.width, parsedBackground.height).data;
+      const asset = backgroundCanvas.getContext('2d').getImageData(0, 0, backgroundCanvas.width, backgroundCanvas.height).data;
+      let mismatchPixels = 0, maxChannelDelta = 0;
+      for (let p = 0; p < parsed.length; p += 4) {
+        let delta = 0;
+        for (let channel = 0; channel < 4; channel++) {
+          const value = Math.abs(parsed[p + channel] - asset[p + channel]);
+          delta = Math.max(delta, value); maxChannelDelta = Math.max(maxChannelDelta, value);
+        }
+        if (delta > 2) mismatchPixels++;
+      }
+      backgroundSourceParity = { mismatchPixels, maxChannelDelta };
+    }
     const baselineOrders = {
       backgroundThenGroup: compare(true, groupCanvas, groupLeft, groupTop),
       groupThenBackground: compare(false, groupCanvas, groupLeft, groupTop)
@@ -615,6 +654,7 @@ try {
         choke: item.choke, useGlobalLight: item.useGlobalLight
       })),
       applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
+      baselineOnly: backgroundOnly, backgroundSourceParity, layerSourceParity,
       baselineOrders, baselineBest, orders, best, variants, bestOverall,
       expectedShadowMask: { pixels: expectedShadowPixels, bounds: expectedShadowPixels ? { left: expectedLeft, top: expectedTop, right: expectedRight, bottom: expectedBottom } : null },
       actualShadowMask: shadowMaskMetrics(effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y)
