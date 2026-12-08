@@ -143,7 +143,7 @@ try {
       });
       window.__saDropShadowSafeDiag = {
         schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
-        document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null, bitsPerChannel: Number.isFinite(psd.bitsPerChannel) ? psd.bitsPerChannel : null, colorMode: Number.isFinite(psd.colorMode) ? psd.colorMode : null, channels: Number.isFinite(psd.channels) ? psd.channels : null, compositeDataType: psd.imageData?.data?.constructor?.name || null },
+        document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null, bitsPerChannel: Number.isFinite(psd.bitsPerChannel) ? psd.bitsPerChannel : null, colorMode: Number.isFinite(psd.colorMode) ? psd.colorMode : null, channels: Number.isFinite(psd.channels) ? psd.channels : null, compositeDataType: psd.imageData?.data?.constructor?.name || null, imageResourceKeys: Object.keys(psd.imageResources || {}), colorProfileKeys: Object.keys(psd.imageResources || {}).filter(key => /profile|color/i.test(key)) },
         summary,
         inventory,
         pointLayers,
