@@ -244,6 +244,35 @@ try {
         partialAlphaRgbMismatchPixels = -1;
         opaqueRgbMismatchPixels = -1;
       }
+      const imageLayers = psd.children || [], canvasLayers = canvasModePsd.children || [];
+      let comparedLayerCount = 0, layerAlphaMismatchPixels = 0, mismatchedLayerCount = 0, unmatchedLayerCount = 0;
+      let layerAlphaMaxDelta = 0;
+      for (let index = 0; index < imageLayers.length; index++) {
+        const image = imageLayers[index]?.imageData;
+        const canvas = canvasLayers[index]?.canvas;
+        if (!image?.data || !canvas?.getContext ||
+            image.width !== canvas.width || image.height !== canvas.height) {
+          unmatchedLayerCount++;
+          continue;
+        }
+        const canvasPixels = canvas.getContext('2d', { willReadFrequently: true })
+          .getImageData(0, 0, canvas.width, canvas.height).data;
+        comparedLayerCount++;
+        let layerMismatchPixels = 0;
+        for (let p = 3; p < image.data.length; p += 4) {
+          const delta = Math.abs(image.data[p] - canvasPixels[p]);
+          if (delta) {
+            layerMismatchPixels++;
+            layerAlphaMismatchPixels++;
+            if (delta > layerAlphaMaxDelta) layerAlphaMaxDelta = delta;
+          }
+        }
+        if (layerMismatchPixels) mismatchedLayerCount++;
+      }
+      const layerCompositeDecodeParity = {
+        comparedLayerCount, unmatchedLayerCount, mismatchedLayerCount,
+        alphaMismatchPixels: layerAlphaMismatchPixels, maxAlphaDelta: layerAlphaMaxDelta
+      };
       const unit = value => value && typeof value === 'object'
         ? { value: Number.isFinite(value.value) ? value.value : null, units: typeof value.units === 'string' ? value.units : null }
         : { value: Number.isFinite(value) ? value : null, units: 'implicit' };
@@ -396,7 +425,8 @@ try {
             partialAlphaRgbMismatchPixels,
             opaqueRgbMismatchPixels,
             maxChannelDelta: compositeDecodeMaxChannelDelta
-          }
+          },
+          layerCompositeDecodeParity: layerCompositeDecodeParity
         },
         summary,
         layerInventory,
