@@ -172,7 +172,8 @@
             width:attachmentSource.width,height:attachmentSource.height,
             data:attachmentSource.getContext('2d',{willReadFrequently:true}).getImageData(0,0,attachmentSource.width,attachmentSource.height).data,
             effects:layer.effects,
-            resolutionScale:psdEffectResolutionScale
+            resolutionScale:psdEffectResolutionScale,
+            globalAngle:psd.imageResources?.globalAngle
           });
           if(effectResult.unsupported.length)addUnsupported(sourceName,'unsupported Photoshop effects: '+effectResult.unsupported.join(', '));
           effectOffset=effectResult.offset||effectOffset;
