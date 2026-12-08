@@ -75,7 +75,7 @@
     const candidates=[psd.imageData,psd.canvas,psd].map(canvasOf).filter(Boolean);
     const composite=candidates.find(c=>c.width===psd.width&&c.height===psd.height);
     if(!composite)throw Error('PSD composite is missing or does not match the original canvas.');
-    const rows=[],flat=[],sourceLayers=[],names=new Set(),unsupported=[];
+    const rows=[],flat=[],sourceLayers=[],debugRawLayers=[],names=new Set(),unsupported=[];
     const ignoreHidden=$('ignoreHidden').checked,ignoreBg=$('ignoreBackground').checked;
     const scale=Number($('scale').value)/100,padding=Number($('padding').value),trim=$('trimWhitespace').checked;
     let sourceIndex=0;
@@ -181,6 +181,7 @@
             width:attachment.bounds.width,height:attachment.bounds.height}};
         record.selected=visible;record.exportId=id;
         flat.push(item);rows.push({type:'layer',item,depth});
+        if(window.__SA_DEBUG_PSD__===true)debugRawLayers.push({visible:item.visible,canvas:rawCanvas,bounds:{x:left,y:top,width:rawCanvas.width,height:rawCanvas.height}});
       }
     }
     walk(psd);
@@ -270,7 +271,16 @@
         comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 95% pixel agreement gate'};
       if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 95% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
     }
-    if(window.__SA_DEBUG_PSD__===true){window.__saPsdAudit=compositeAudit;window.__saPsdUnsupported=unsupported;}
+    if(window.__SA_DEBUG_PSD__===true){
+      let rawCandidates=null;
+      if(scale===1&&!trim&&padding===0){
+        const rawForward=renderLayerOrder(debugRawLayers),rawReverse=renderLayerOrder(debugRawLayers.slice().reverse());
+        const rawForwardAudit=audit(rawForward),rawReverseAudit=audit(rawReverse);
+        rawCandidates={forward:{mismatchRatio:rawForwardAudit.mismatchRatio,visualMismatchOver2Ratio:rawForwardAudit.visualMismatchOver2Ratio,visualMeanAbsoluteChannelDelta:rawForwardAudit.visualMeanAbsoluteChannelDelta,alphaMismatchPixels:rawForwardAudit.alphaMismatchPixels},
+          reverse:{mismatchRatio:rawReverseAudit.mismatchRatio,visualMismatchOver2Ratio:rawReverseAudit.visualMismatchOver2Ratio,visualMeanAbsoluteChannelDelta:rawReverseAudit.visualMeanAbsoluteChannelDelta,alphaMismatchPixels:rawReverseAudit.alphaMismatchPixels}};
+      }
+      window.__saPsdAudit={...compositeAudit,rawCandidates};window.__saPsdUnsupported=unsupported;
+    }
     return{width:outWidth,height:outHeight,originalWidth:psd.width,originalHeight:psd.height,
       composite:rendered,layers:flat,rows,sourceLayers,compositeAudit,unsupported};
   }
