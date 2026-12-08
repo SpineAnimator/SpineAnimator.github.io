@@ -94,6 +94,7 @@ test('drop shadow rasterization expands attachment bounds and retains source pix
  const shadow=(sy*result.width+sx+3)*4;
  assert.ok(result.data[shadow+3]>0,'shadow extends beyond original source alpha');
  const leftShadow=(sy*result.width+sx+2)*4,rightShadow=(sy*result.width+sx+4)*4;
+ assert.ok(result.data[leftShadow+3]>0&&result.data[rightShadow+3]>0,'blur must extend on both sides of the shadow offset');
  assert.equal(result.data[leftShadow+3],result.data[rightShadow+3],'blur kernel must be symmetric around the offset shadow');
 });
 test('disabled drop shadow leaves source dimensions and pixels unchanged',()=>{
