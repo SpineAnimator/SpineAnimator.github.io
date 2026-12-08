@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const SUPPORTED=new Set(['gradientOverlay','solidFill']);
+  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow']);
   function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
@@ -52,6 +52,213 @@
     if(effect.reverse===true)t=1-t;
     return clamp(t);
   }
+  function applyLayerOpacity(input,width,height,opacity){
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
+      !input||input.length!==width*height*4)throw new TypeError('Layer pixel buffer dimensions are invalid');
+    if(!Number.isFinite(opacity)||opacity<0||opacity>255)throw new RangeError('Layer opacity must be within the ag-psd 0..255 range');
+    const factor=opacity/255,data=new Uint8ClampedArray(input);
+    if(factor!==1)for(let p=3;p<data.length;p+=4)data[p]=Math.round(data[p]*factor);
+    return data;
+  }
+  function unitPixels(value,label,scale=1,defaultValue=0){
+    if(value===undefined||value===null)return defaultValue;
+    if(typeof value==='number')return value*scale;
+    if(typeof value!=='object'||!Number.isFinite(value.value))throw new Error(label+' must be a pixel measurement');
+    const units=String(value.units||'Pixels').toLowerCase();
+    if(!['pixel','pixels','px'].includes(units))throw new Error(label+' unit '+units+' is not supported');
+    // ag-psd already normalizes explicit pixel-unit values. Applying the
+    // effect/document scale again double-scales high-resolution PSDs.
+    return value.value;
+  }
+  function gaussianBlur(mask,width,height,sigma,truncateRadius){
+    if(!(sigma>0)||!(truncateRadius>0))return new Float32Array(mask);
+    const radius=Math.round(truncateRadius);
+    if(radius>512)throw new Error('dropShadow blur exceeds 512 pixels');
+    const taps=radius*2+1,work=width*height*taps*2;
+    if(work>200000000)throw new Error('dropShadow Gaussian blur exceeds the 200 million sample work budget');
+    const weights=new Float64Array(taps);
+    let weightSum=0;
+    for(let i=-radius;i<=radius;i++){
+      const weight=Math.exp(-(i*i)/(2*sigma*sigma));
+      weights[i+radius]=weight;weightSum+=weight;
+    }
+    for(let i=0;i<taps;i++)weights[i]/=weightSum;
+    const horizontal=new Float32Array(mask.length),out=new Float32Array(mask.length);
+    for(let y=0;y<height;y++){
+      const row=y*width;
+      for(let x=0;x<width;x++){
+        let sum=0;
+        for(let k=-radius;k<=radius;k++){
+          const xx=x+k;
+          if(xx>=0&&xx<width)sum+=mask[row+xx]*weights[k+radius];
+        }
+        horizontal[row+x]=sum;
+      }
+    }
+    for(let y=0;y<height;y++){
+      const row=y*width;
+      for(let x=0;x<width;x++){
+        let sum=0;
+        for(let k=-radius;k<=radius;k++){
+          const yy=y+k;
+          if(yy>=0&&yy<height)sum+=horizontal[yy*width+x]*weights[k+radius];
+        }
+        out[row+x]=sum;
+      }
+    }
+    return out;
+  }
+  function distanceTransform1D(values,length,output,vertices,boundaries){
+    let k=0;
+    vertices[0]=0;boundaries[0]=-Infinity;boundaries[1]=Infinity;
+    for(let q=1;q<length;q++){
+      let v=vertices[k];
+      let intersection=((values[q]+q*q)-(values[v]+v*v))/(2*q-2*v);
+      while(intersection<=boundaries[k]){
+        k--;v=vertices[k];
+        intersection=((values[q]+q*q)-(values[v]+v*v))/(2*q-2*v);
+      }
+      k++;vertices[k]=q;boundaries[k]=intersection;boundaries[k+1]=Infinity;
+    }
+    k=0;
+    for(let q=0;q<length;q++){
+      while(boundaries[k+1]<q)k++;
+      const delta=q-vertices[k];
+      output[q]=values[vertices[k]]+delta*delta;
+    }
+  }
+  function distanceTransform2D(inside,width,height){
+    const length=inside.length,maximum=Math.max(width,height),infinity=1e20;
+    const horizontal=new Float32Array(length),distances=new Float32Array(length);
+    const values=new Float32Array(maximum),output=new Float32Array(maximum);
+    const vertices=new Int32Array(maximum),boundaries=new Float64Array(maximum+1);
+    for(let y=0;y<height;y++){
+      const row=y*width;
+      for(let x=0;x<width;x++)values[x]=inside[row+x]?0:infinity;
+      distanceTransform1D(values,width,output,vertices,boundaries);
+      for(let x=0;x<width;x++)horizontal[row+x]=output[x];
+    }
+    for(let x=0;x<width;x++){
+      for(let y=0;y<height;y++)values[y]=horizontal[y*width+x];
+      distanceTransform1D(values,height,output,vertices,boundaries);
+      for(let y=0;y<height;y++)distances[y*width+x]=output[y];
+    }
+    return distances;
+  }
+  function spreadAlpha(mask,width,height,amount){
+    if(!(amount>0))return new Float32Array(mask);
+    if(amount>512)throw new Error('dropShadow spread exceeds 512 pixels');
+    const boosted=new Float32Array(mask.length),unique=new Set();
+    for(let i=0;i<mask.length;i++){
+      const value=Math.min(1,mask[i]*128);
+      boosted[i]=value;
+      if(value>0)unique.add(value);
+    }
+    if(!unique.size)return new Float32Array(mask);
+    const sorted=Array.from(unique).sort((a,b)=>a-b);
+    const budget=Math.min(16,Math.max(8,Math.floor((1<<24)/Math.max(mask.length,1))));
+    let levels=sorted;
+    if(levels.length>budget){
+      const selected=[];
+      for(let i=0;i<budget;i++){
+        const position=i*(levels.length-1)/(budget-1);
+        selected.push(levels[Math.ceil(position)]);
+      }
+      levels=Array.from(new Set(selected));
+    }
+    if(mask.length*levels.length*2>200000000)
+      throw new Error('dropShadow spread exceeds the 200 million sample work budget');
+    const grown=new Float32Array(mask.length);
+    let below=0;
+    for(const level of levels){
+      const inside=new Uint8Array(mask.length);
+      let insideCount=0;
+      for(let i=0;i<mask.length;i++){
+        if(boosted[i]>=level){inside[i]=1;insideCount++;}
+      }
+      if(!insideCount)break;
+      if(insideCount===mask.length){
+        const contribution=level-below;
+        for(let i=0;i<grown.length;i++)grown[i]+=contribution;
+      }else{
+        const squared=distanceTransform2D(inside,width,height);
+        const contribution=level-below;
+        for(let i=0;i<grown.length;i++){
+          const coverage=Math.max(0,Math.min(1,amount+1-Math.sqrt(squared[i])));
+          grown[i]+=contribution*coverage;
+        }
+      }
+      below=level;
+    }
+    const result=new Float32Array(mask.length);
+    for(let i=0;i<result.length;i++)result[i]=Math.max(mask[i],grown[i]);
+    return result;
+  }
+  function applyDropShadows(data,width,height,effects,scale,globalAngle){
+    const specs=[];
+    for(const effect of effects){
+      const size=unitPixels(effect.size,'dropShadow.size',scale,0);
+      const distance=unitPixels(effect.distance,'dropShadow.distance',scale,0);
+      const spreadPercent=unitPixels(effect.choke,'dropShadow.spread',1,0);
+      const localAngle=finite(effect.angle,NaN);
+      const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:localAngle;
+      const opacity=finite(effect.opacity,1),color=effect.color;
+      if(!Number.isFinite(angle)||size<0||distance<0||!Number.isFinite(spreadPercent)||opacity<0||opacity>1||
+        !color||![color.r,color.g,color.b].every(Number.isFinite))
+        throw new Error('dropShadow requires a valid angle, pixel size/distance, 0..1 opacity and RGB color');
+      if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('dropShadow blend mode '+effect.blendMode+' is not supported');
+      const spread=Math.max(0,Math.min(100,spreadPercent));
+      const grow=size*spread/100;
+      const blurRadius=size-grow;
+      const sigma=blurRadius*0.45;
+      const radians=angle*Math.PI/180;
+      specs.push({
+        size,distance,spread,grow,blurRadius,sigma,
+        dx:-Math.cos(radians)*distance,dy:Math.sin(radians)*distance,
+        opacity,color
+      });
+    }
+    const reach=Math.max(0,...specs.map(s=>Math.abs(s.dx)+Math.abs(s.dy)+s.size));
+    const pad=Math.ceil(reach+2),outWidth=width+pad*2,outHeight=height+pad*2;
+    if(pad>1024)throw new Error('dropShadow expansion exceeds 1024 pixels');
+    if(outWidth*outHeight>25000000)throw new Error('dropShadow-expanded layer exceeds 25 megapixels');
+    const backdrop=new Uint8ClampedArray(outWidth*outHeight*4);
+    for(const spec of specs){
+      const alpha=new Float32Array(outWidth*outHeight);
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++)alpha[(y+pad)*outWidth+x+pad]=data[(y*width+x)*4+3]/255;
+      const spread=spreadAlpha(alpha,outWidth,outHeight,spec.grow);
+      const blurred=gaussianBlur(spread,outWidth,outHeight,spec.sigma,spec.blurRadius);
+      const shifted=new Float32Array(outWidth*outHeight);
+      for(let y=0;y<outHeight;y++)for(let x=0;x<outWidth;x++){
+        const a=blurred[y*outWidth+x];
+        if(a<=0)continue;
+        const tx=x+spec.dx,ty=y+spec.dy,x0=Math.floor(tx),y0=Math.floor(ty),fx=tx-x0,fy=ty-y0;
+        for(const [ox,oy,w] of [[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]){
+          if(w<=0)continue;
+          const xx=x0+ox,yy=y0+oy;if(xx<0||yy<0||xx>=outWidth||yy>=outHeight)continue;
+          shifted[yy*outWidth+xx]+=a*w;
+        }
+      }
+      const cr=clamp(spec.color.r/255),cg=clamp(spec.color.g/255),cb=clamp(spec.color.b/255);
+      for(let i=0;i<shifted.length;i++){
+        const sa=clamp(shifted[i]*spec.opacity);
+        if(sa<=0)continue;
+        const p=i*4,da=backdrop[p+3]/255,oa=sa+da*(1-sa);
+        if(oa<=0)continue;
+        backdrop[p]=Math.round((cr*sa+backdrop[p]/255*da*(1-sa))/oa*255);
+        backdrop[p+1]=Math.round((cg*sa+backdrop[p+1]/255*da*(1-sa))/oa*255);
+        backdrop[p+2]=Math.round((cb*sa+backdrop[p+2]/255*da*(1-sa))/oa*255);
+        backdrop[p+3]=Math.round(oa*255);
+      }
+    }
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const src=(y*width+x)*4,dst=((y+pad)*outWidth+x+pad)*4,sa=data[src+3]/255,da=backdrop[dst+3]/255,oa=sa+da*(1-sa);
+      if(oa<=0)continue;
+      for(let channel=0;channel<3;channel++)backdrop[dst+channel]=Math.round((data[src+channel]/255*sa+backdrop[dst+channel]/255*da*(1-sa))/oa*255);
+      backdrop[dst+3]=Math.round(oa*255);
+    }
+    return {data:backdrop,width:outWidth,height:outHeight,offset:{x:-pad,y:-pad}};
+  }
   function applyOverlay(data,width,height,effect,kind){
     const opacity=clamp(finite(effect.opacity,1));
     const invalid=[];
@@ -90,9 +297,9 @@
     const {width,height,effects}=input||{};
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
       throw new TypeError('Layer pixel buffer dimensions are invalid');
-    const data=new Uint8ClampedArray(input.data);
-    const applied=[],unsupported=[];
-    if(!effects||effects.disabled===true)return {data,applied,unsupported};
+    let data=new Uint8ClampedArray(input.data),outWidth=width,outHeight=height,offset={x:0,y:0};
+    const applied=[],unsupported=[],shadows=[];
+    if(!effects||effects.disabled===true)return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
       const raw=effects[key],items=Array.isArray(raw)?raw:[raw];
@@ -100,13 +307,23 @@
         const effect=items[i];
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
-        try{applyOverlay(data,width,height,effect,key);if(!applied.includes(key))applied.push(key);}
+        if(key==='dropShadow'){shadows.push(effect);continue;}
+        try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
-    return {data,applied,unsupported};
+    if(shadows.length){
+      try{
+        const resolutionScale=finite(input.resolutionScale,1);
+        const effectScale=finite(effects.scale,resolutionScale);
+        if(!(effectScale>0))throw new Error('dropShadow resolution scale must be positive');
+        const result=applyDropShadows(data,outWidth,outHeight,shadows,effectScale,input.globalAngle);
+        data=result.data;outWidth=result.width;outHeight=result.height;offset=result.offset;applied.push('dropShadow');
+      }catch(error){unsupported.push('dropShadow: '+String(error.message||error));}
+    }
+    return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
   }
-  const api={rasterizeLayerEffects};
+  const api={rasterizeLayerEffects,applyLayerOpacity};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.SpineLayerEffects=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
