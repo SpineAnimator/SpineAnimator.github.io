@@ -194,7 +194,7 @@ try {
         if (delta > 1) manualAlphaMismatchOver1Pixels++;
       }
       const rawChannelPsd = readPsd(args[0], {
-        skipThumbnail: true, useRawData: true, skipCompositeImageData: true
+        skipThumbnail: true, useRawData: true
       });
       const rawChannelIdCounts = {}, rawCompressionCounts = {};
       let rawLayerCount = 0, rawChannelRecordCount = 0, rawChannelsWithoutData = 0;
@@ -315,6 +315,67 @@ try {
         } catch {
           rawAlphaDecodeParity.decodeErrorCount++;
         }
+      }
+      const rawCompositeAlphaDecodeParity = {
+        compression: null, alphaMismatchPixels: 0, maxAlphaDelta: 0, decodeErrorCount: 0
+      };
+      try {
+        const rawComposite = rawChannelPsd.rawCompositeData;
+        const channels = Number(rawChannelPsd.channels);
+        const pixelCount = psd.width * psd.height;
+        const compression = rawComposite?.length >= 2 ? (rawComposite[0] << 8) | rawComposite[1] : -1;
+        rawCompositeAlphaDecodeParity.compression = compression;
+        let decodedCompositeAlpha;
+        if (!rawComposite || channels < 4 || rawChannelPsd.bitsPerChannel !== 8) {
+          throw new Error('raw merged composite alpha is unavailable or has an unsupported format');
+        }
+        if (compression === 0) {
+          const alphaOffset = 2 + pixelCount * 3;
+          if (rawComposite.length < alphaOffset + pixelCount) throw new Error('truncated raw merged composite alpha plane');
+          decodedCompositeAlpha = rawComposite.subarray(alphaOffset, alphaOffset + pixelCount);
+        } else if (compression === 1) {
+          const rowTableLength = channels * psd.height * rowCountBytes;
+          const rowTableEnd = 2 + rowTableLength;
+          if (rawComposite.length < rowTableEnd) throw new Error('truncated merged composite RLE row-length table');
+          const rowLengths = new Uint32Array(channels * psd.height);
+          let tableOffset = 2;
+          for (let i = 0; i < rowLengths.length; i++) {
+            if (rowCountBytes === 2) {
+              rowLengths[i] = (rawComposite[tableOffset] << 8) | rawComposite[tableOffset + 1];
+            } else {
+              rowLengths[i] = ((rawComposite[tableOffset] * 0x1000000) +
+                (rawComposite[tableOffset + 1] << 16) + (rawComposite[tableOffset + 2] << 8) +
+                rawComposite[tableOffset + 3]) >>> 0;
+            }
+            tableOffset += rowCountBytes;
+          }
+          let channelDataOffset = rowTableEnd;
+          for (let channelIndex = 0; channelIndex < channels; channelIndex++) {
+            let channelLength = 0;
+            for (let y = 0; y < psd.height; y++) channelLength += rowLengths[channelIndex * psd.height + y];
+            if (channelIndex === 3) {
+              const alphaRowTableStart = 2 + channelIndex * psd.height * rowCountBytes;
+              const alphaRowTableEnd = alphaRowTableStart + psd.height * rowCountBytes;
+              const alphaPayload = new Uint8Array(psd.height * rowCountBytes + channelLength);
+              alphaPayload.set(rawComposite.subarray(alphaRowTableStart, alphaRowTableEnd), 0);
+              alphaPayload.set(rawComposite.subarray(channelDataOffset, channelDataOffset + channelLength), psd.height * rowCountBytes);
+              decodedCompositeAlpha = decodeRawAlphaChannel({ compression: 1, data: alphaPayload }, psd.width, psd.height);
+            }
+            channelDataOffset += channelLength;
+          }
+          if (!decodedCompositeAlpha) throw new Error('merged composite transparency channel was not decoded');
+        } else {
+          throw new Error('unsupported merged composite compression');
+        }
+        const mergedPixels = psd.imageData?.data;
+        if (!mergedPixels || mergedPixels.length !== pixelCount * 4) throw new Error('decoded merged composite alpha is unavailable');
+        for (let pixel = 0; pixel < pixelCount; pixel++) {
+          const delta = Math.abs(decodedCompositeAlpha[pixel] - mergedPixels[pixel * 4 + 3]);
+          if (delta) rawCompositeAlphaDecodeParity.alphaMismatchPixels++;
+          if (delta > rawCompositeAlphaDecodeParity.maxAlphaDelta) rawCompositeAlphaDecodeParity.maxAlphaDelta = delta;
+        }
+      } catch {
+        rawCompositeAlphaDecodeParity.decodeErrorCount++;
       }
       const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
       const bufferView = args[0] instanceof ArrayBuffer
@@ -551,7 +612,8 @@ try {
           },
           layerCompositeDecodeParity: layerCompositeDecodeParity,
           rawLayerChannelInventory,
-          rawAlphaDecodeParity
+          rawAlphaDecodeParity,
+          rawCompositeAlphaDecodeParity
         },
         summary,
         layerInventory,
