@@ -116,6 +116,10 @@ try {
             layerMaskAsGlobalMask: layer.layerMaskAsGlobalMask === true,
             vectorMaskAsGlobalMask: layer.vectorMaskAsGlobalMask === true,
             channelBlendingRestrictionCount: Array.isArray(layer.channelBlendingRestrictions) ? layer.channelBlendingRestrictions.length : 0,
+            hasBlendingRanges: !!layer.blendingRanges,
+            blendingRangeCount: Array.isArray(layer.blendingRanges?.ranges) ? layer.blendingRanges.ranges.length : 0,
+            hasAnimationFrames: Array.isArray(layer.animationFrames) && layer.animationFrames.length > 0,
+            filterEffectsMaskCount: Array.isArray(layer.filterEffectsMasks) ? layer.filterEffectsMasks.length : 0,
             smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer)
           });
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
@@ -216,7 +220,9 @@ try {
   assert.ok(state.dropShadowDiagnostic.layerInventory.every(layer => Number.isInteger(layer.alphaPixels) &&
     Number.isInteger(layer.opaquePixels) && Number.isInteger(layer.partialAlphaPixels) &&
     Number.isInteger(layer.pixelBufferLength) && typeof layer.transparencyShapesLayer === 'boolean' &&
-    typeof layer.blendClippendElements === 'boolean' && typeof layer.blendInteriorElements === 'boolean'),
+    typeof layer.blendClippendElements === 'boolean' && typeof layer.blendInteriorElements === 'boolean' &&
+    typeof layer.hasBlendingRanges === 'boolean' && Number.isInteger(layer.blendingRangeCount) &&
+    typeof layer.hasAnimationFrames === 'boolean' && Number.isInteger(layer.filterEffectsMaskCount)),
     'layer inventory must contain numeric alpha aggregates and safe compositing flags only');
   assert.equal(state.dropShadowDiagnostic?.summary?.smartObjectCount, 4, 'four Smart Object layers must be identified');
   assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four drop-shadow records must be discovered');
