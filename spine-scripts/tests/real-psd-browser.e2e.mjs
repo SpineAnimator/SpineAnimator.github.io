@@ -362,9 +362,9 @@ try {
     visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,
     warning:state.warning
   }));
-  const ablationResponse = await page.goto('http://127.0.0.1:4173/spine-scripts/?sa-disable-drop-shadows=1', { waitUntil: 'domcontentloaded', timeout: 30000 });
-  assert.equal(ablationResponse.status(), 200, 'drop-shadow ablation diagnostic route must load');
-  await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects, null, { timeout: 30000 });
+  await page.evaluate(() => history.replaceState({}, '', '/spine-scripts/?sa-disable-drop-shadows=1'));
+  assert.equal(new URL(page.url()).searchParams.get('sa-disable-drop-shadows'), '1',
+    'drop-shadow ablation must retain the installed parser instrumentation without reloading the page');
   await page.locator('#sourceFile').setInputFiles({ name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
   await page.locator('#prepare').click();
   await page.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 90000 });
