@@ -98,15 +98,16 @@
   function spreadAlpha(mask,width,height,choke){
     const radius=Math.ceil(Math.abs(choke));
     if(!radius)return new Float32Array(mask);
-    if(radius>128)throw new Error('dropShadow spread exceeds 128 pixels');
+    if(radius>64)throw new Error('dropShadow spread exceeds 64 pixels');
     const out=new Float32Array(mask.length),dilate=choke>0;
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       let value=dilate?0:1;
-      for(let yy=Math.max(0,y-radius);yy<=Math.min(height-1,y+radius);yy++)
-        for(let xx=Math.max(0,x-radius);xx<=Math.min(width-1,x+radius);xx++){
-          const sample=mask[yy*width+xx];
-          value=dilate?Math.max(value,sample):Math.min(value,sample);
-        }
+      for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+        if(dx*dx+dy*dy>radius*radius)continue;
+        const xx=x+dx,yy=y+dy;
+        const sample=xx<0||yy<0||xx>=width||yy>=height?0:mask[yy*width+xx];
+        value=dilate?Math.max(value,sample):Math.min(value,sample);
+      }
       out[y*width+x]=value;
     }
     return out;
@@ -117,9 +118,7 @@
       const size=unitPixels(effect.size,'dropShadow.size',scale,0);
       const distance=unitPixels(effect.distance,'dropShadow.distance',scale,0);
       const choke=unitPixels(effect.choke,'dropShadow.choke',scale,0);
-      const angle=finite(effect.angle,NaN);
-      const opacity=finite(effect.opacity,1);
-      const color=effect.color;
+      const angle=finite(effect.angle,NaN),opacity=finite(effect.opacity,1),color=effect.color;
       if(!Number.isFinite(angle)||size<0||distance<0||!Number.isFinite(choke)||opacity<0||opacity>1||
         !color||![color.r,color.g,color.b].every(Number.isFinite))
         throw new Error('dropShadow requires a valid angle, pixel size/distance, 0..1 opacity and RGB color');
@@ -128,22 +127,20 @@
       specs.push({size,distance,choke,dx:Math.cos(radians)*distance,dy:Math.sin(radians)*distance,opacity,color});
     }
     const reach=Math.max(0,...specs.map(s=>Math.abs(s.dx)+Math.abs(s.dy)+s.size*1.5+Math.abs(s.choke)));
-    const pad=Math.ceil(reach+2);
+    const pad=Math.ceil(reach+2),outWidth=width+pad*2,outHeight=height+pad*2;
     if(pad>512)throw new Error('dropShadow expansion exceeds 512 pixels');
-    const outWidth=width+pad*2,outHeight=height+pad*2;
     if(outWidth*outHeight>25000000)throw new Error('dropShadow-expanded layer exceeds 25 megapixels');
     const backdrop=new Uint8ClampedArray(outWidth*outHeight*4);
     for(const spec of specs){
-      const alpha=new Float32Array(width*height);
-      for(let p=0;p<alpha.length;p++)alpha[p]=data[p*4+3]/255;
-      const spread=spreadAlpha(alpha,width,height,spec.choke);
-      const blurred=gaussianBlur(spread,width,height,spec.size);
+      const alpha=new Float32Array(outWidth*outHeight);
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++)alpha[(y+pad)*outWidth+x+pad]=data[(y*width+x)*4+3]/255;
+      const spread=spreadAlpha(alpha,outWidth,outHeight,spec.choke);
+      const blurred=gaussianBlur(spread,outWidth,outHeight,spec.size);
       const cr=clamp(spec.color.r/255),cg=clamp(spec.color.g/255),cb=clamp(spec.color.b/255);
-      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-        const a=clamp(blurred[y*width+x]*spec.opacity);
+      for(let y=0;y<outHeight;y++)for(let x=0;x<outWidth;x++){
+        const a=clamp(blurred[y*outWidth+x]*spec.opacity);
         if(a<=0)continue;
-        const tx=x+pad+spec.dx,ty=y+pad+spec.dy;
-        const x0=Math.floor(tx),y0=Math.floor(ty),fx=tx-x0,fy=ty-y0;
+        const tx=x+spec.dx,ty=y+spec.dy,x0=Math.floor(tx),y0=Math.floor(ty),fx=tx-x0,fy=ty-y0;
         for(const [ox,oy,w] of [[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]){
           if(w<=0)continue;
           const xx=x0+ox,yy=y0+oy;if(xx<0||yy<0||xx>=outWidth||yy>=outHeight)continue;
@@ -159,7 +156,7 @@
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const src=(y*width+x)*4,dst=((y+pad)*outWidth+x+pad)*4,sa=data[src+3]/255,da=backdrop[dst+3]/255,oa=sa+da*(1-sa);
       if(oa<=0)continue;
-      for(let c=0;c<3;c++)backdrop[dst+c]=Math.round((data[src+c]/255*sa+backdrop[dst+c]/255*da*(1-sa))/oa*255);
+      for(let channel=0;channel<3;channel++)backdrop[dst+channel]=Math.round((data[src+channel]/255*sa+backdrop[dst+channel]/255*da*(1-sa))/oa*255);
       backdrop[dst+3]=Math.round(oa*255);
     }
     return {data:backdrop,width:outWidth,height:outHeight,offset:{x:-pad,y:-pad}};
