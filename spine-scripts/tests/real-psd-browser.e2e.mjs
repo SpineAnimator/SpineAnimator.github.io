@@ -111,7 +111,12 @@ try {
             smartObject: smart,
             effectKeys: Object.keys(layer.effects || {}),
             effectEnabled: Object.fromEntries(Object.entries(layer.effects || {}).filter(([key]) => key !== 'scale' && key !== 'disabled').map(([key, value]) => [key, Array.isArray(value) ? value.map(item => item?.enabled === true) : value?.enabled === true])),
-            clipping: layer.clipping === true
+            clipping: layer.clipping === true,
+            propertyKeys: Object.keys(layer),
+            blendRangeKeys: Object.keys(layer.blendRange || layer.blendRanges || {}),
+            blendOptions: layer.blendOptions ? Object.fromEntries(Object.entries(layer.blendOptions).filter(([key,value]) => typeof value !== 'object' && typeof value !== 'function')) : null,
+            knockout: layer.knockout || null,
+            transparencyProtected: layer.transparencyProtected === true
           });
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           if (shadows.length) rows.push({
