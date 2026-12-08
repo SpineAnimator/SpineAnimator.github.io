@@ -16,6 +16,15 @@ assert.equal(psd.length, expected.bytes, 'real PSD fixture byte length changed')
 assert.equal(createHash('sha256').update(psd).digest('hex'), expected.sha256, 'real PSD fixture SHA-256 changed');
 assert.deepEqual([...psd.subarray(0, 6)], [0x38, 0x42, 0x50, 0x53, 0, 1], 'real PSD header is invalid');
 
+// Independent Photoshop-derived ag-psd fixture with one enabled normal-blend group Drop Shadow.
+const referencePsdUrl = 'https://raw.githubusercontent.com/Agamnentzar/ag-psd/b6c0a36d7792c1a87cf32573f52cabd1fa0dbf63/test/read/group-drop-shadows/src.psd';
+const referenceResponse = await fetch(referencePsdUrl, { signal: AbortSignal.timeout(30000) });
+assert.equal(referenceResponse.status, 200, 'pinned independent Drop Shadow PSD reference must be reachable');
+const referencePsd = Buffer.from(await referenceResponse.arrayBuffer());
+assert.equal(referencePsd.length, 386078, 'independent Drop Shadow PSD fixture byte length changed');
+assert.equal(createHash('sha1').update(Buffer.from('blob 386078\\0')).update(referencePsd).digest('hex'),
+  '417debbcd6e4a4ca9d57de95af0bae4f570c29b6', 'independent Drop Shadow PSD fixture Git blob SHA changed');
+
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.xml': 'application/xml' };
 const server = createServer((req, res) => {
   try {
@@ -384,6 +393,95 @@ try {
   assert.ok(Number.isFinite(shadowAblation.audit?.visualMismatchOver2Ratio),
     'drop-shadow ablation must report aggregate visual composition parity');
   await page.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects,
+    null, { timeout: 30000 });
+  const referenceShadowParity = await page.evaluate(async ({ base64 }) => {
+    const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    const parser = window.agPsd || window['ag-psd'];
+    const reference = parser.readPsd(bytes.buffer, { skipThumbnail: true, useImageData: true });
+    const group = (reference.children || []).find(layer => layer.name === 'Group 1');
+    const background = (reference.children || []).find(layer => layer.name === 'Background');
+    if (!group || !Array.isArray(group.children) || !background?.imageData || !reference.imageData)
+      throw new Error('Independent Drop Shadow PSD fixture is missing its group, background, or merged composite');
+    const toCanvas = image => {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      const pixels = image.data || image.getContext?.('2d')?.getImageData(0, 0, image.width, image.height).data;
+      if (!pixels) throw new Error('Independent Drop Shadow PSD fixture layer pixels are unavailable');
+      context.putImageData(new ImageData(new Uint8ClampedArray(pixels), image.width, image.height), 0, 0);
+      return canvas;
+    };
+    const groupCanvas = document.createElement('canvas');
+    groupCanvas.width = reference.width; groupCanvas.height = reference.height;
+    const groupContext = groupCanvas.getContext('2d');
+    for (const child of group.children) {
+      if (child.hidden === true) continue;
+      const image = child.imageData || child.canvas;
+      const childCanvas = toCanvas(image);
+      groupContext.globalAlpha = Number.isFinite(child.opacity) ? child.opacity : 1;
+      groupContext.drawImage(childCanvas, child.left || 0, child.top || 0);
+    }
+    groupContext.globalAlpha = 1;
+    const effect = window.SpineLayerEffects.rasterizeLayerEffects({
+      width: groupCanvas.width, height: groupCanvas.height,
+      data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+      effects: group.effects
+    });
+    const referenceCanvas = toCanvas(reference.imageData);
+    const backgroundCanvas = toCanvas(background.imageData);
+    const effectCanvas = document.createElement('canvas');
+    effectCanvas.width = effect.width; effectCanvas.height = effect.height;
+    effectCanvas.getContext('2d').putImageData(new ImageData(effect.data, effect.width, effect.height), 0, 0);
+    const compare = drawBackgroundFirst => {
+      const output = document.createElement('canvas');
+      output.width = reference.width; output.height = reference.height;
+      const context = output.getContext('2d');
+      if (drawBackgroundFirst) {
+        context.drawImage(backgroundCanvas, background.left || 0, background.top || 0);
+        context.drawImage(effectCanvas, effect.offset.x, effect.offset.y);
+      } else {
+        context.drawImage(effectCanvas, effect.offset.x, effect.offset.y);
+        context.drawImage(backgroundCanvas, background.left || 0, background.top || 0);
+      }
+      const actual = context.getImageData(0, 0, output.width, output.height).data;
+      const expected = referenceCanvas.getContext('2d').getImageData(0, 0, output.width, output.height).data;
+      let mismatchPixels = 0, maxChannelDelta = 0, absoluteDeltaSum = 0;
+      for (let p = 0; p < actual.length; p += 4) {
+        let pixelDelta = 0;
+        for (let channel = 0; channel < 3; channel++) {
+          const delta = Math.abs(actual[p + channel] - expected[p + channel]);
+          if (delta > pixelDelta) pixelDelta = delta;
+          if (delta > maxChannelDelta) maxChannelDelta = delta;
+          absoluteDeltaSum += delta;
+        }
+        if (pixelDelta > 2) mismatchPixels++;
+      }
+      const totalPixels = output.width * output.height;
+      return {
+        mismatchPixels, mismatchRatio: mismatchPixels / totalPixels,
+        matchRatio: 1 - mismatchPixels / totalPixels,
+        meanAbsoluteChannelDelta: absoluteDeltaSum / (totalPixels * 3),
+        maxChannelDelta
+      };
+    };
+    const orders = { backgroundThenGroup: compare(true), groupThenBackground: compare(false) };
+    const best = orders.backgroundThenGroup.mismatchRatio <= orders.groupThenBackground.mismatchRatio
+      ? orders.backgroundThenGroup : orders.groupThenBackground;
+    const activeShadowCount = (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow])
+      .filter(item => item?.enabled === true).length;
+    return {
+      width: reference.width, height: reference.height, childCount: group.children.length,
+      activeShadowCount, applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
+      orders, best
+    };
+  }, { base64: referencePsd.toString('base64') });
+  console.log('INDEPENDENT_REAL_PSD_DROP_SHADOW_PARITY', JSON.stringify(referenceShadowParity));
+  assert.equal(referenceShadowParity.activeShadowCount, 1, 'independent PSD fixture must contain one enabled Drop Shadow');
+  assert.ok(referenceShadowParity.applied.includes('dropShadow'), 'Drop Shadow rasterizer must apply the independent PSD effect');
+  assert.deepEqual(referenceShadowParity.unsupported, [], 'independent PSD Drop Shadow parameters must be supported');
+  assert.ok(referenceShadowParity.best.matchRatio >= 0.95,
+    'real PSD Drop Shadow render must reach at least 95 percent composite parity; observed ' + referenceShadowParity.best.matchRatio);
   assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
   assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
