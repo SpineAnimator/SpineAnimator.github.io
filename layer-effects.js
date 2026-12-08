@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const SUPPORTED=new Set(['gradientOverlay','solidFill']);
+  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow']);
   function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
@@ -52,6 +52,100 @@
     if(effect.reverse===true)t=1-t;
     return clamp(t);
   }
+  function unitPixels(value,label,scale=1,defaultValue=0){
+    if(value===undefined||value===null)return defaultValue;
+    if(typeof value==='number')return value*scale;
+    if(typeof value!=='object'||!Number.isFinite(value.value))throw new Error(label+' must be a pixel measurement');
+    const units=String(value.units||'Pixels').toLowerCase();
+    if(!['pixel','pixels','px'].includes(units))throw new Error(label+' unit '+units+' is not supported');
+    return value.value*scale;
+  }
+  function gaussianBlur(mask,width,height,radius){
+    if(!(radius>0))return new Float32Array(mask);
+    const sigma=Math.max(0.35,radius/2),reach=Math.max(1,Math.ceil(sigma*3));
+    const kernel=new Float32Array(reach*2+1);let sum=0;
+    for(let i=-reach;i<=reach;i++){const value=Math.exp(-(i*i)/(2*sigma*sigma));kernel[i+reach]=value;sum+=value;}
+    for(let i=0;i<kernel.length;i++)kernel[i]/=sum;
+    const tmp=new Float32Array(mask.length),out=new Float32Array(mask.length);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let value=0;for(let k=-reach;k<=reach;k++){const xx=x+k;if(xx>=0&&xx<width)value+=mask[y*width+xx]*kernel[k+reach];}
+      tmp[y*width+x]=value;
+    }
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let value=0;for(let k=-reach;k<=reach;k++){const yy=y+k;if(yy>=0&&yy<height)value+=tmp[yy*width+x]*kernel[k+reach];}
+      out[y*width+x]=value;
+    }
+    return out;
+  }
+  function spreadAlpha(mask,width,height,choke){
+    const radius=Math.ceil(Math.abs(choke));
+    if(!radius)return new Float32Array(mask);
+    if(radius>128)throw new Error('dropShadow spread exceeds 128 pixels');
+    const out=new Float32Array(mask.length),dilate=choke>0;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let value=dilate?0:1;
+      for(let yy=Math.max(0,y-radius);yy<=Math.min(height-1,y+radius);yy++)
+        for(let xx=Math.max(0,x-radius);xx<=Math.min(width-1,x+radius);xx++){
+          const sample=mask[yy*width+xx];
+          value=dilate?Math.max(value,sample):Math.min(value,sample);
+        }
+      out[y*width+x]=value;
+    }
+    return out;
+  }
+  function applyDropShadows(data,width,height,effects,scale){
+    const specs=[];
+    for(const effect of effects){
+      const size=unitPixels(effect.size,'dropShadow.size',scale,0);
+      const distance=unitPixels(effect.distance,'dropShadow.distance',scale,0);
+      const choke=unitPixels(effect.choke,'dropShadow.choke',scale,0);
+      const angle=finite(effect.angle,NaN);
+      const opacity=finite(effect.opacity,1);
+      const color=effect.color;
+      if(!Number.isFinite(angle)||size<0||distance<0||!Number.isFinite(choke)||opacity<0||opacity>1||
+        !color||![color.r,color.g,color.b].every(Number.isFinite))
+        throw new Error('dropShadow requires a valid angle, pixel size/distance, 0..1 opacity and RGB color');
+      if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('dropShadow blend mode '+effect.blendMode+' is not supported');
+      const radians=angle*Math.PI/180;
+      specs.push({size,distance,choke,dx:Math.cos(radians)*distance,dy:Math.sin(radians)*distance,opacity,color});
+    }
+    const reach=Math.max(0,...specs.map(s=>Math.abs(s.dx)+Math.abs(s.dy)+s.size*1.5+Math.abs(s.choke)));
+    const pad=Math.ceil(reach+2);
+    if(pad>512)throw new Error('dropShadow expansion exceeds 512 pixels');
+    const outWidth=width+pad*2,outHeight=height+pad*2;
+    if(outWidth*outHeight>25000000)throw new Error('dropShadow-expanded layer exceeds 25 megapixels');
+    const backdrop=new Uint8ClampedArray(outWidth*outHeight*4);
+    for(const spec of specs){
+      const alpha=new Float32Array(width*height);
+      for(let p=0;p<alpha.length;p++)alpha[p]=data[p*4+3]/255;
+      const spread=spreadAlpha(alpha,width,height,spec.choke);
+      const blurred=gaussianBlur(spread,width,height,spec.size);
+      const cr=clamp(spec.color.r/255),cg=clamp(spec.color.g/255),cb=clamp(spec.color.b/255);
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+        const a=clamp(blurred[y*width+x]*spec.opacity);
+        if(a<=0)continue;
+        const tx=x+pad+spec.dx,ty=y+pad+spec.dy;
+        const x0=Math.floor(tx),y0=Math.floor(ty),fx=tx-x0,fy=ty-y0;
+        for(const [ox,oy,w] of [[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]){
+          if(w<=0)continue;
+          const xx=x0+ox,yy=y0+oy;if(xx<0||yy<0||xx>=outWidth||yy>=outHeight)continue;
+          const p=(yy*outWidth+xx)*4,sa=a*w,da=backdrop[p+3]/255,oa=sa+da*(1-sa);
+          if(oa<=0)continue;
+          backdrop[p]=Math.round((cr*sa+backdrop[p]/255*da*(1-sa))/oa*255);
+          backdrop[p+1]=Math.round((cg*sa+backdrop[p+1]/255*da*(1-sa))/oa*255);
+          backdrop[p+2]=Math.round((cb*sa+backdrop[p+2]/255*da*(1-sa))/oa*255);
+          backdrop[p+3]=Math.round(oa*255);
+        }
+      }
+    }
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const src=(y*width+x)*4,dst=((y+pad)*outWidth+x+pad)*4,sa=data[src+3]/255,da=backdrop[dst+3]/255,oa=sa+da*(1-sa);
+      if(oa<=0)continue;
+      for(let c=0;c<3;c++)backdrop[dst+c]=Math.round((data[src+c]/255*sa+backdrop[dst+c]/255*da*(1-sa))/oa*255);
+      backdrop[dst+3]=Math.round(oa*255);
+    }
+    return {data:backdrop,width:outWidth,height:outHeight,offset:{x:-pad,y:-pad}};
+  }
   function applyOverlay(data,width,height,effect,kind){
     const opacity=clamp(finite(effect.opacity,1));
     const invalid=[];
@@ -90,9 +184,9 @@
     const {width,height,effects}=input||{};
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
       throw new TypeError('Layer pixel buffer dimensions are invalid');
-    const data=new Uint8ClampedArray(input.data);
-    const applied=[],unsupported=[];
-    if(!effects||effects.disabled===true)return {data,applied,unsupported};
+    let data=new Uint8ClampedArray(input.data),outWidth=width,outHeight=height,offset={x:0,y:0};
+    const applied=[],unsupported=[],shadows=[];
+    if(!effects||effects.disabled===true)return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
       const raw=effects[key],items=Array.isArray(raw)?raw:[raw];
@@ -100,11 +194,18 @@
         const effect=items[i];
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
-        try{applyOverlay(data,width,height,effect,key);if(!applied.includes(key))applied.push(key);}
+        if(key==='dropShadow'){shadows.push(effect);continue;}
+        try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
-    return {data,applied,unsupported};
+    if(shadows.length){
+      try{
+        const result=applyDropShadows(data,outWidth,outHeight,shadows,finite(effects.scale,100)/100);
+        data=result.data;outWidth=result.width;outHeight=result.height;offset=result.offset;applied.push('dropShadow');
+      }catch(error){unsupported.push('dropShadow: '+String(error.message||error));}
+    }
+    return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
   }
   const api={rasterizeLayerEffects};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
