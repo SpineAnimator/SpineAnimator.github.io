@@ -650,6 +650,42 @@ try {
         x: groupLeft + chokeVariantEffect.offset.x, y: groupTop + chokeVariantEffect.offset.y
       });
     }
+    for (const [sizeValue, chokeValue] of [[65 / 3, -16], [65 / 3, -32], [65 / 2, -48]]) {
+      const blurVariantEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item,
+          size: item.size && typeof item.size === 'object' ? { ...item.size, value: sizeValue } : sizeValue,
+          choke: item.choke && typeof item.choke === 'object' ? { ...item.choke, value: chokeValue } : chokeValue,
+          angle: 47, useGlobalLight: false
+        }))
+      };
+      const blurVariantEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: blurVariantEffects, resolutionScale, globalAngle: 47
+      });
+      const blurVariantCanvas = document.createElement('canvas');
+      blurVariantCanvas.width = blurVariantEffect.width; blurVariantCanvas.height = blurVariantEffect.height;
+      blurVariantCanvas.getContext('2d').putImageData(
+        new ImageData(blurVariantEffect.data, blurVariantEffect.width, blurVariantEffect.height), 0, 0);
+      const blurVariantOrders = {
+        backgroundThenGroup: compare(true, blurVariantCanvas, groupLeft + blurVariantEffect.offset.x, groupTop + blurVariantEffect.offset.y),
+        groupThenBackground: compare(false, blurVariantCanvas, groupLeft + blurVariantEffect.offset.x, groupTop + blurVariantEffect.offset.y)
+      };
+      const blurVariantBest = blurVariantOrders.backgroundThenGroup.mismatchRatio <= blurVariantOrders.groupThenBackground.mismatchRatio
+        ? blurVariantOrders.backgroundThenGroup : blurVariantOrders.groupThenBackground;
+      const candidateName = 'blur-' + sizeValue.toFixed(2) + '-choke-' + chokeValue + '-angle-47';
+      variants.push({
+        variant: candidateName, size: sizeValue, choke: chokeValue, globalAngle: 47,
+        offset: blurVariantEffect.offset, unsupported: blurVariantEffect.unsupported,
+        orders: blurVariantOrders, best: blurVariantBest
+      });
+      variantMaskCandidates.push({
+        variant: candidateName, canvas: blurVariantCanvas,
+        x: groupLeft + blurVariantEffect.offset.x, y: groupTop + blurVariantEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
