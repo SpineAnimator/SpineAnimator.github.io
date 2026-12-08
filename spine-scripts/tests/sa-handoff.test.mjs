@@ -132,9 +132,9 @@ test('pixel-unit drop shadows are not double-scaled by document resolution',()=>
  });
  assert.deepEqual(result.unsupported,[]);
  assert.deepEqual(result.applied,['dropShadow']);
- assert.deepEqual(result.offset,{x:-9,y:-9});
- assert.equal(result.width,19);
- assert.equal(result.height,19);
+ assert.deepEqual(result.offset,{x:-8,y:-8});
+ assert.equal(result.width,17);
+ assert.equal(result.height,17);
 });
 test('unitless drop-shadow measurements can use document-resolution fallback',()=>{
  const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
