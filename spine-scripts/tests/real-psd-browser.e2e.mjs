@@ -47,7 +47,7 @@ try {
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
       const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
-      const rawModePsd = readPsd(args[0], { skipThumbnail: true, skipLayerImageData: true, useRawData: true });
+      const rawModePsd = readPsd(args[0], { skipThumbnail: true, useRawData: true });
       const rawLayerChannels = (rawModePsd.children || []).map((layer, index) => ({
         index,
         channelIds: Array.isArray(layer.rawData?.channels) ? layer.rawData.channels.map(channel => channel.id) : [],
@@ -216,6 +216,7 @@ try {
             firstAlphaChannelIsTransparency: psd.imageResources?.alphaChannelNames?.[0] === 'Transparency',
             rawGlobalAlpha: typeof rawModePsd.rawCompositeDataInfo?.globalAlpha === 'boolean' ? rawModePsd.rawCompositeDataInfo.globalAlpha : null,
             rawLayersInGlobalInfo: typeof rawModePsd.rawCompositeDataInfo?.layersInGlobalInfo === 'boolean' ? rawModePsd.rawCompositeDataInfo.layersInGlobalInfo : null,
+            rawCompositeDataLength: Number.isInteger(rawModePsd.rawCompositeData?.length) ? rawModePsd.rawCompositeData.length : null,
             rawLayerChannels
           },
           compositeDecodeParity: {
