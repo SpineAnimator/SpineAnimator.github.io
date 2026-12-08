@@ -60,6 +60,8 @@ try {
           const raw = layer.effects?.dropShadow, shadows = Array.isArray(raw) ? raw : raw ? [raw] : [];
           const image = layer.imageData || layer.canvas || null;
           if (shadows.length) rows.push({
+            rasterAvailable: !!image,
+            smartObjectMetadataAvailable: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
             bounds: {
               left: Number.isFinite(layer.left) ? layer.left : null,
               top: Number.isFinite(layer.top) ? layer.top : null,
