@@ -136,12 +136,18 @@ try {
         }
       };
       walk(psd);
+      const compositeSource = psd.canvas || (psd.imageData ? null : null);
+      const compositePoints = samplePoints.map(point => {
+        const rgba = compositeSource?.getContext ? Array.from(compositeSource.getContext('2d').getImageData(point.x, point.y, 1, 1).data) : null;
+        return {point, rgba};
+      });
       window.__saDropShadowSafeDiag = {
         schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
         document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null, bitsPerChannel: Number.isFinite(psd.bitsPerChannel) ? psd.bitsPerChannel : null, colorMode: Number.isFinite(psd.colorMode) ? psd.colorMode : null, channels: Number.isFinite(psd.channels) ? psd.channels : null, compositeDataType: psd.imageData?.data?.constructor?.name || null },
         summary,
         inventory,
         pointLayers,
+        compositePoints,
         layers: rows
       };
       return psd;
