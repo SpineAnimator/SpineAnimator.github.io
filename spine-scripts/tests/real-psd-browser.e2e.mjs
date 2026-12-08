@@ -614,6 +614,42 @@ try {
         x: groupLeft + candidateEffect.offset.x, y: groupTop + candidateEffect.offset.y
       });
     }
+    for (const chokeValue of [-48, -56, 0]) {
+      const chokeVariantEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item,
+          choke: item.choke && typeof item.choke === 'object'
+            ? { ...item.choke, value: chokeValue }
+            : chokeValue,
+          angle: 47, useGlobalLight: false
+        }))
+      };
+      const chokeVariantEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: chokeVariantEffects, resolutionScale, globalAngle: 47
+      });
+      const chokeVariantCanvas = document.createElement('canvas');
+      chokeVariantCanvas.width = chokeVariantEffect.width; chokeVariantCanvas.height = chokeVariantEffect.height;
+      chokeVariantCanvas.getContext('2d').putImageData(
+        new ImageData(chokeVariantEffect.data, chokeVariantEffect.width, chokeVariantEffect.height), 0, 0);
+      const chokeVariantOrders = {
+        backgroundThenGroup: compare(true, chokeVariantCanvas, groupLeft + chokeVariantEffect.offset.x, groupTop + chokeVariantEffect.offset.y),
+        groupThenBackground: compare(false, chokeVariantCanvas, groupLeft + chokeVariantEffect.offset.x, groupTop + chokeVariantEffect.offset.y)
+      };
+      const chokeVariantBest = chokeVariantOrders.backgroundThenGroup.mismatchRatio <= chokeVariantOrders.groupThenBackground.mismatchRatio
+        ? chokeVariantOrders.backgroundThenGroup : chokeVariantOrders.groupThenBackground;
+      const candidateName = 'choke-' + chokeValue + '-angle-47';
+      variants.push({
+        variant: candidateName, choke: chokeValue, globalAngle: 47, offset: chokeVariantEffect.offset,
+        unsupported: chokeVariantEffect.unsupported, orders: chokeVariantOrders, best: chokeVariantBest
+      });
+      variantMaskCandidates.push({
+        variant: candidateName, canvas: chokeVariantCanvas,
+        x: groupLeft + chokeVariantEffect.offset.x, y: groupTop + chokeVariantEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
