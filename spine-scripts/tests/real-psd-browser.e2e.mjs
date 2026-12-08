@@ -601,6 +601,28 @@ try {
         document: {
           width: Number.isFinite(psd.width) ? psd.width : null,
           height: Number.isFinite(psd.height) ? psd.height : null,
+          compositorProvenance: {
+            compositorUsedPresent: !!psd.compositorUsed,
+            compositorUsed: psd.compositorUsed ? {
+              engine: psd.compositorUsed.engine ?? null,
+              version: psd.compositorUsed.version ?? null,
+              photoshopVersion: psd.compositorUsed.photoshopVersion ?? null,
+              enableCompCore: psd.compositorUsed.enableCompCore ?? null,
+              enableCompCoreGPU: psd.compositorUsed.enableCompCoreGPU ?? null,
+              enableCompCoreThreads: psd.compositorUsed.enableCompCoreThreads ?? null,
+              compCoreSupport: psd.compositorUsed.compCoreSupport ?? null,
+              compCoreGPUSupport: psd.compositorUsed.compCoreGPUSupport ?? null
+            } : null,
+            versionInfoPresent: !!psd.imageResources?.versionInfo,
+            versionInfo: psd.imageResources?.versionInfo ? {
+              writerName: psd.imageResources.versionInfo.writerName ?? null,
+              readerName: psd.imageResources.versionInfo.readerName ?? null,
+              fileVersion: psd.imageResources.versionInfo.fileVersion ?? null,
+              hasRealMergedData: psd.imageResources.versionInfo.hasRealMergedData ?? null
+            } : null,
+            globalAngle: Number.isFinite(psd.imageResources?.globalAngle) ? psd.imageResources.globalAngle : null,
+            globalAltitude: Number.isFinite(psd.imageResources?.globalAltitude) ? psd.imageResources.globalAltitude : null
+          },
           globalLayerMaskInfo: psd.globalLayerMaskInfo ? {
             present: true,
             opacity: Number.isFinite(psd.globalLayerMaskInfo.opacity) ? psd.globalLayerMaskInfo.opacity : null,
@@ -1056,6 +1078,15 @@ try {
     typeof layer.hasAnimationFrames === 'boolean' && Number.isInteger(layer.filterEffectsMaskCount)),
     'layer inventory must contain numeric alpha aggregates and safe compositing flags only');
   assert.equal(state.dropShadowDiagnostic?.summary?.smartObjectCount, 4, 'four Smart Object layers must be identified');
+  assert.equal(typeof state.dropShadowDiagnostic?.document?.compositorProvenance?.compositorUsedPresent, 'boolean',
+    'document provenance diagnostic must report whether Photoshop compositor metadata is present');
+  assert.equal(typeof state.dropShadowDiagnostic?.document?.compositorProvenance?.versionInfoPresent, 'boolean',
+    'document provenance diagnostic must report whether Version Info metadata is present');
+  if (state.dropShadowDiagnostic.document.compositorProvenance.versionInfoPresent) {
+    const mergedFlag = state.dropShadowDiagnostic.document.compositorProvenance.versionInfo?.hasRealMergedData;
+    assert.ok(mergedFlag === null || typeof mergedFlag === 'boolean',
+      'Version Info hasRealMergedData must remain a boolean or explicit null');
+  }
   assert.equal(typeof state.dropShadowDiagnostic?.document?.globalLayerMaskInfo?.present, 'boolean',
     'safe document diagnostic must report global layer mask presence');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.layerComps?.count),
