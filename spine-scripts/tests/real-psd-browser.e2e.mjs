@@ -76,6 +76,7 @@ try {
               summary.enabledEffectCounts[effectName] = (summary.enabledEffectCounts[effectName] || 0) + 1;
           }
           const image = layer.imageData || layer.canvas || null;
+          if (isGroup) walk(layer);
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
           if (smart) {
             summary.smartObjectCount++;
