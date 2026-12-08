@@ -46,6 +46,45 @@ try {
     const readPsd = parser.readPsd.bind(parser);
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
+      const manualAlpha = new Uint8ClampedArray(psd.width * psd.height);
+      const compositeAlphaLayers = layers => {
+        for (const layer of layers || []) {
+          if (Array.isArray(layer.children) && layer.children.length) {
+            compositeAlphaLayers(layer.children);
+            continue;
+          }
+          if (layer.hidden === true) continue;
+          const image = layer.imageData || null;
+          const pixels = image?.data || null;
+          if (!pixels || !Number.isInteger(image.width) || !Number.isInteger(image.height)) continue;
+          const left = Number.isFinite(layer.left) ? layer.left : 0;
+          const top = Number.isFinite(layer.top) ? layer.top : 0;
+          const opacity = Number.isFinite(layer.opacity) ? Math.max(0, Math.min(1, layer.opacity)) : 1;
+          for (let sy = 0; sy < image.height; sy++) {
+            const y = top + sy;
+            if (y < 0 || y >= psd.height) continue;
+            for (let sx = 0; sx < image.width; sx++) {
+              const x = left + sx;
+              if (x < 0 || x >= psd.width) continue;
+              const sourceAlpha = pixels[(sy * image.width + sx) * 4 + 3] * opacity;
+              const index = y * psd.width + x;
+              const destinationAlpha = manualAlpha[index];
+              manualAlpha[index] = Math.round(sourceAlpha + destinationAlpha * (1 - sourceAlpha / 255));
+            }
+          }
+        }
+      };
+      compositeAlphaLayers(psd.children);
+      let manualAlphaMismatchPixels = 0, manualAlphaMismatchOver1Pixels = 0;
+      let manualAlphaPixels = 0, mergedAlphaPixels = 0;
+      const mergedAlpha = psd.imageData?.data || null;
+      if (mergedAlpha) for (let p = 0, index = 0; p < mergedAlpha.length; p += 4, index++) {
+        if (manualAlpha[index] > 0) manualAlphaPixels++;
+        if (mergedAlpha[p + 3] > 0) mergedAlphaPixels++;
+        const delta = Math.abs(manualAlpha[index] - mergedAlpha[p + 3]);
+        if (delta > 0) manualAlphaMismatchPixels++;
+        if (delta > 1) manualAlphaMismatchOver1Pixels++;
+      }
       const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
       const rawModePsd = readPsd(args[0], { skipThumbnail: true, useRawData: true });
       const rawLayerChannels = (rawModePsd.children || []).map((layer, index) => ({
@@ -210,6 +249,12 @@ try {
             count: Array.isArray(psd.imageResources?.layerComps?.list) ? psd.imageResources.layerComps.list.length : 0,
             lastApplied: Number.isFinite(psd.imageResources?.layerComps?.lastApplied) ? psd.imageResources.layerComps.lastApplied : null
           },
+          manualAlphaAudit: {
+            mismatchPixels: manualAlphaMismatchPixels,
+            mismatchOver1Pixels: manualAlphaMismatchOver1Pixels,
+            layerStackAlphaPixels: manualAlphaPixels,
+            mergedCompositeAlphaPixels: mergedAlphaPixels
+          },
           compositeChannels: {
             count: Number.isFinite(psd.channels) ? psd.channels : null,
             alphaChannelNameCount: Array.isArray(psd.imageResources?.alphaChannelNames) ? psd.imageResources.alphaChannelNames.length : 0,
@@ -294,6 +339,9 @@ try {
     'safe document diagnostic must report global layer mask presence');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.layerComps?.count),
     'safe document diagnostic must report layer-composition count');
+  assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.manualAlphaAudit?.mismatchPixels) &&
+    Number.isInteger(state.dropShadowDiagnostic?.document?.manualAlphaAudit?.mismatchOver1Pixels),
+    'independent layer alpha compositing audit must report aggregate-only parity');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.count) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.alphaChannelNameCount) &&
     typeof state.dropShadowDiagnostic?.document?.compositeChannels?.firstAlphaChannelIsTransparency === 'boolean' &&
