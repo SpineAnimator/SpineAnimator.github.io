@@ -107,6 +107,15 @@ test('disabled drop shadow leaves source dimensions and pixels unchanged',()=>{
  assert.deepEqual(Array.from(result.data),Array.from(data));
  assert.deepEqual(result.unsupported,[]);
 });
+test('layer opacity scales alpha without changing source RGB or dimensions',()=>{
+ const data=shadowFixture(2,1,[[0,0,[120,80,40,255]],[1,0,[20,40,60,128]]]);
+ const result=layerEffects.applyLayerOpacity(data,2,1,128);
+ assert.deepEqual(Array.from(result),[120,80,40,128,20,40,60,64]);
+});
+test('layer opacity rejects values outside the ag-psd 0..255 contract',()=>{
+ const data=shadowFixture(1,1,[[0,0,[1,2,3,255]]]);
+ assert.throws(()=>layerEffects.applyLayerOpacity(data,1,1,256),/0..255/);
+});
 test('unknown active effects remain fail-closed',()=>{
  const result=rasterizeLayerEffects({width:1,height:1,data:shadowFixture(1,1,[]),effects:{patternOverlay:{enabled:true}}});
  assert.deepEqual(result.unsupported,['patternOverlay']);
