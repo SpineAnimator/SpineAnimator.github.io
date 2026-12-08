@@ -467,10 +467,11 @@ jobs:
             echo "::error::Potential private credentials in public Pages"; exit 1
           fi
           mkdir -p dist/Spine-Mask-Tool dist/spine-scripts
-          cp index.html app.js planner-client.js .nojekyll robots.txt sitemap.xml dist/
+          cp index.html app.js planner-client.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
           cp spine-scripts/index.html spine-scripts/app.js dist/spine-scripts/
-          test "$(find dist -type f | wc -l)" -eq 12
+          test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/source-composition.js
+          test "$(find dist -type f | wc -l)" -eq 15
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.
