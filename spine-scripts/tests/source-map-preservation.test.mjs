@@ -11,23 +11,23 @@ test('hidden PSD layers remain in the complete source map when excluded from ani
   assert.match(app, /record\.excludedReason\s*=\s*['"]hidden-layer['"]/);
   assert.match(app, /selected:visible,sourceBounds/);
   assert.match(app, /record\.selected=visible/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],\x27hidden-layer\x27\)/);
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],\x27hidden-layer\x27,effectiveOpacity\)/);
   assert.match(page, /Exclude hidden layers from animation/);
 });
 
 test('background PSD layers remain in the source map when excluded from animation', () => {
   assert.doesNotMatch(app, /if\s*\(ignoreBg\s*&&[\s\S]{0,120}?\)\s*continue/);
   assert.match(app, /record\.excludedReason\s*=\s*['"]background-layer['"]/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],\x27background-layer\x27\)/);
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],\x27background-layer\x27,effectiveOpacity\)/);
   assert.match(page, /Exclude Background layer from animation/);
 });
 
 test('ignored and Background groups preserve descendants without animating them', () => {
-  assert.match(app, /function walk\(group,depth=0,parentVisible=true,groupPath=\[\],inheritedExcludedReason=null\)/);
+  assert.match(app, /function walk\(group,depth=0,parentVisible=true,groupPath=\[\],inheritedExcludedReason=null,parentOpacity=1\)/);
   assert.match(app, /record\.excludedReason=inheritedExcludedReason/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'ignore-tag'\)/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'background-layer'\)/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'hidden-layer'\)/);
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'ignore-tag',effectiveOpacity\)/);
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'background-layer',effectiveOpacity\)/);
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'hidden-layer',effectiveOpacity\)/);
 });
 
 
