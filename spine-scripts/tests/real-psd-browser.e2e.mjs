@@ -204,6 +204,8 @@ try {
       channelMismatchPixels: state.compositeAudit?.candidates?.[direction]?.channelMismatchPixels ?? null
     }])),
     rawCandidates:state.compositeAudit?.rawCandidates,
+    forwardRegions:state.compositeAudit?.candidates?.forward?.regions ?? null,
+    forwardMismatchBounds:state.compositeAudit?.candidates?.forward?.mismatchBounds ?? null,
     visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,
     warning:state.warning
   }));
