@@ -559,6 +559,7 @@ try {
     const best = orders.backgroundThenGroup.mismatchRatio <= orders.groupThenBackground.mismatchRatio
       ? orders.backgroundThenGroup : orders.groupThenBackground;
     const variants = [];
+    const variantMaskCandidates = [];
     const globalAngle = Number.isFinite(reference.imageResources?.globalAngle) ? reference.imageResources.globalAngle : 90;
     const negativeChokeEffects = {
       ...group.effects,
@@ -603,9 +604,14 @@ try {
       };
       const candidateBest = candidateOrders.backgroundThenGroup.mismatchRatio <= candidateOrders.groupThenBackground.mismatchRatio
         ? candidateOrders.backgroundThenGroup : candidateOrders.groupThenBackground;
+      const candidateName = 'negative-choke-angle-' + candidateAngle;
       variants.push({
-        variant: 'negative-choke-angle', globalAngle: candidateAngle, offset: candidateEffect.offset,
+        variant: candidateName, globalAngle: candidateAngle, offset: candidateEffect.offset,
         unsupported: candidateEffect.unsupported, orders: candidateOrders, best: candidateBest
+      });
+      variantMaskCandidates.push({
+        variant: candidateName, canvas: candidateCanvas,
+        x: groupLeft + candidateEffect.offset.x, y: groupTop + candidateEffect.offset.y
       });
     }
     const bestOverall = variants.reduce((bestVariant, variant) =>
@@ -663,6 +669,9 @@ try {
         actualBounds: actualPixels ? { left: actualLeft, top: actualTop, right: actualRight, bottom: actualBottom } : null
       };
     };
+    const variantShadowMasks = variantMaskCandidates.map(candidate => ({
+      variant: candidate.variant, ...shadowMaskMetrics(candidate.canvas, candidate.x, candidate.y)
+    }));
     const activeShadowCount = (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow])
       .filter(item => item?.enabled === true).length;
     return {
@@ -676,7 +685,7 @@ try {
       })),
       applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
       baselineOnly: backgroundOnly, backgroundSourceParity, layerSourceParity,
-      baselineOrders, baselineBest, orders, best, variants, bestOverall,
+      baselineOrders, baselineBest, orders, best, variants, bestOverall, variantShadowMasks,
       negativeChokeShadowMask: shadowMaskMetrics(negativeChokeCanvas, groupLeft + negativeChokeEffect.offset.x, groupTop + negativeChokeEffect.offset.y),
       expectedShadowMask: { pixels: expectedShadowPixels, bounds: expectedShadowPixels ? { left: expectedLeft, top: expectedTop, right: expectedRight, bottom: expectedBottom } : null },
       actualShadowMask: shadowMaskMetrics(effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y)
