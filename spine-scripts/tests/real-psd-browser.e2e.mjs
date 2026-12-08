@@ -861,6 +861,41 @@ try {
         canvas: fineBlurCanvas, x: groupLeft + fineBlurEffect.offset.x, y: groupTop + fineBlurEffect.offset.y
       });
     }
+    {
+      const compactBlurEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item, size: { ...item.size, value: 65 / 4 },
+          choke: { ...item.choke, value: 20 }, opacity: 1,
+          angle: 47, useGlobalLight: false
+        }))
+      };
+      const compactBlurEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: compactBlurEffects, resolutionScale, globalAngle: 47
+      });
+      const compactBlurCanvas = document.createElement('canvas');
+      compactBlurCanvas.width = compactBlurEffect.width; compactBlurCanvas.height = compactBlurEffect.height;
+      compactBlurCanvas.getContext('2d').putImageData(
+        new ImageData(compactBlurEffect.data, compactBlurEffect.width, compactBlurEffect.height), 0, 0);
+      const compactBlurOrders = {
+        backgroundThenGroup: compare(true, compactBlurCanvas, groupLeft + compactBlurEffect.offset.x, groupTop + compactBlurEffect.offset.y),
+        groupThenBackground: compare(false, compactBlurCanvas, groupLeft + compactBlurEffect.offset.x, groupTop + compactBlurEffect.offset.y)
+      };
+      const compactBlurBest = compactBlurOrders.backgroundThenGroup.mismatchRatio <= compactBlurOrders.groupThenBackground.mismatchRatio
+        ? compactBlurOrders.backgroundThenGroup : compactBlurOrders.groupThenBackground;
+      variants.push({
+        variant: 'blur-16.25-choke-20-opacity-1-angle-47',
+        size: 65 / 4, choke: 20, opacity: 1, globalAngle: 47,
+        offset: compactBlurEffect.offset, unsupported: compactBlurEffect.unsupported,
+        orders: compactBlurOrders, best: compactBlurBest
+      });
+      variantMaskCandidates.push({
+        variant: 'blur-16.25-choke-20-opacity-1-angle-47',
+        canvas: compactBlurCanvas, x: groupLeft + compactBlurEffect.offset.x, y: groupTop + compactBlurEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
