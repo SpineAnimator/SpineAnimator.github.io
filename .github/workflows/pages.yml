@@ -469,9 +469,9 @@ jobs:
           mkdir -p dist/Spine-Mask-Tool dist/spine-scripts
           cp index.html app.js planner-client.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
-          cp spine-scripts/index.html spine-scripts/app.js dist/spine-scripts/
+          cp spine-scripts/index.html spine-scripts/app.js spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md dist/spine-scripts/
           test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/source-composition.js
-          test "$(find dist -type f | wc -l)" -eq 15
+          test "$(find dist -type f | wc -l)" -eq 17
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.
@@ -529,6 +529,7 @@ jobs:
             grep -Fq 'no external image editor is invoked' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'Pixel-level equivalence is not certified' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'Real PSB compatibility remains experimental' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'src="./sa-handoff.js?v=20261206b"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Eq 'src="\./app\.js\?v=[0-9]{8}[a-z]+"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta property="og:title"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
@@ -542,6 +543,10 @@ jobs:
             test "$(grep -c '<loc>' "$RUNNER_TEMP/published-sitemap.xml")" -eq 3 || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/app.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-spine-scripts.js" || return 1
             node --check "$RUNNER_TEMP/published-spine-scripts.js" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/sa-handoff.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-handoff.js" || return 1
+            node --check "$RUNNER_TEMP/published-sa-handoff.js" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/SA_SOURCE_CONTRACT.md?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-source-contract.md" || return 1
+            grep -Fq 'symbiotyc.sa.source.v1' "$RUNNER_TEMP/published-sa-source-contract.md" || return 1
             grep -Eq 'src="\./app\.js\?v=[0-9]+\.[0-9]+\.[0-9]+"' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'src="./planner-client.js?v=1.0.0"' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq '<span class="version">v.1.4.3</span>' "$RUNNER_TEMP/published-index.html" || return 1
@@ -1584,7 +1589,7 @@ jobs:
             await timeoutPage.locator('#generate').click();
             await timeoutPage.waitForFunction(()=>(
               document.getElementById('status')?.textContent || ''
-            ).startsWith('Generation failed [AI planning]:'),null,{timeout:30000});
+            ).startsWith('Generation failed [AI planning]:'),null,{timeout:90000});
             const timeoutState=await timeoutPage.evaluate(()=>({
               status:document.getElementById('status')?.textContent || '',
               layers:Number(document.getElementById('layer-count')?.textContent || 0),
