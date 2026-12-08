@@ -120,7 +120,7 @@ test('real PSD fixture drop-shadow scale is interpreted as a normalized ag-psd f
  const source=(9*result.width+9)*4;
  assert.deepEqual(Array.from(result.data.slice(source,source+4)),[255,255,255,255]);
 });
-test('drop shadow uses document-resolution fallback when ag-psd omits effects.scale',()=>{
+test('pixel-unit drop shadows are not double-scaled by document resolution',()=>{
  const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
  const result=rasterizeLayerEffects({
   width:1,height:1,data,resolutionScale:300/72,
@@ -132,6 +132,20 @@ test('drop shadow uses document-resolution fallback when ag-psd omits effects.sc
  });
  assert.deepEqual(result.unsupported,[]);
  assert.deepEqual(result.applied,['dropShadow']);
+ assert.deepEqual(result.offset,{x:-9,y:-9});
+ assert.equal(result.width,19);
+ assert.equal(result.height,19);
+});
+test('unitless drop-shadow measurements can use document-resolution fallback',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({
+  width:1,height:1,data,resolutionScale:300/72,
+  effects:{dropShadow:[{
+   enabled:true,size:2,distance:3,choke:0,angle:0,opacity:0.65,
+   color:{r:51,g:1,b:0},blendMode:'normal'
+  }]}
+ });
+ assert.deepEqual(result.unsupported,[]);
  assert.deepEqual(result.offset,{x:-27,y:-27});
  assert.equal(result.width,55);
  assert.equal(result.height,55);
