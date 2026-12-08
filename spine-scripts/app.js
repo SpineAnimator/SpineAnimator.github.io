@@ -71,6 +71,13 @@
     if(sig.length!==4||String.fromCharCode(...sig)!=='8BPS')throw Error('Invalid PSD / PSB header.');
     const parser=window.agPsd||window['ag-psd'];if(!parser?.readPsd)throw Error('PSD parser failed to load.');
     const psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
+    const resolutionInfo=psd.imageResources?.resolutionInfo;
+    const resolutionValue=Number.isFinite(resolutionInfo?.horizontalResolution)&&resolutionInfo.horizontalResolution>0
+      ? resolutionInfo.horizontalResolution : null;
+    const resolutionDpi=resolutionInfo?.horizontalResolutionUnit==='PPI'
+      ? resolutionValue
+      : resolutionInfo?.horizontalResolutionUnit==='PPCM'&&resolutionValue!==null ? resolutionValue*2.54 : null;
+    const psdEffectResolutionScale=resolutionDpi!==null ? resolutionDpi/72 : 1;
     if(!Number.isInteger(psd.width)||!Number.isInteger(psd.height)||psd.width<1||psd.height<1||psd.width*psd.height>25000000)throw Error('Unsupported PSD canvas dimensions.');
     const candidates=[psd.imageData,psd.canvas,psd].map(canvasOf).filter(Boolean);
     const composite=candidates.find(c=>c.width===psd.width&&c.height===psd.height);
@@ -164,7 +171,8 @@
           const effectResult=rasterizer.rasterizeLayerEffects({
             width:attachmentSource.width,height:attachmentSource.height,
             data:attachmentSource.getContext('2d',{willReadFrequently:true}).getImageData(0,0,attachmentSource.width,attachmentSource.height).data,
-            effects:layer.effects
+            effects:layer.effects,
+            resolutionScale:psdEffectResolutionScale
           });
           if(effectResult.unsupported.length)addUnsupported(sourceName,'unsupported Photoshop effects: '+effectResult.unsupported.join(', '));
           effectOffset=effectResult.offset||effectOffset;
