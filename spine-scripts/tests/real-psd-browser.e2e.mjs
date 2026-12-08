@@ -467,7 +467,7 @@ try {
           if (Number.isFinite(value[key])) out[key] = value[key];
         return out;
       };
-      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskedLayerCount: 0, vectorMaskedLayerCount: 0, clippingLayerCount: 0, nonDefaultOpacityLayerCount: 0, nonDefaultFillOpacityLayerCount: 0, nonPassThroughGroupCount: 0, groupOpacityCount: 0, disabledEffectLayerCount: 0, blendModeCounts: {}, enabledEffectCounts: {} };
+      const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskedLayerCount: 0, vectorMaskedLayerCount: 0, clippingLayerCount: 0, nonDefaultOpacityLayerCount: 0, nonDefaultFillOpacityLayerCount: 0, nonPassThroughGroupCount: 0, groupOpacityCount: 0, knockoutLayerCount: 0, disabledEffectLayerCount: 0, blendModeCounts: {}, enabledEffectCounts: {} };
       const layerInventory = [];
       let layerIndex = 0;
       const walk = container => {
@@ -484,6 +484,7 @@ try {
           summary.blendModeCounts[blendMode] = (summary.blendModeCounts[blendMode] || 0) + 1;
           if (isGroup && !['pass through', 'passthrough'].includes(blendMode)) summary.nonPassThroughGroupCount++;
           if (isGroup && layer.opacity !== undefined && Number(layer.opacity) !== 255 && Number(layer.opacity) !== 1) summary.groupOpacityCount++;
+          if (layer.knockout === true) summary.knockoutLayerCount++;
           if (layer.effects?.disabled === true) summary.disabledEffectLayerCount++;
           for (const [effectName, effectValue] of Object.entries(layer.effects || {})) {
             if (effectName === 'scale' || effectName === 'disabled') continue;
@@ -515,6 +516,7 @@ try {
             opacity: Number.isFinite(layer.opacity) ? layer.opacity : null,
             fillOpacity: Number.isFinite(layer.fillOpacity) ? layer.fillOpacity : null,
             blendMode: typeof layer.blendMode === 'string' ? layer.blendMode : 'normal',
+            knockout: layer.knockout === true,
             clipping: layer.clipping === true,
             hasMask: !!(layer.mask || layer.userMask || layer.realMask || layer.layerMask),
             hasFilterMask: !!layer.filterMask,
@@ -691,7 +693,36 @@ try {
     console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
-    console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
+    console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify({
+      ...state.dropShadowDiagnostic,
+      document: {
+        ...state.dropShadowDiagnostic.document,
+        colorMode: psd.colorMode ?? null,
+        bitsPerChannel: psd.bitsPerChannel ?? null,
+        channels: psd.channels ?? null,
+        compositorUsed: psd.compositorUsed ? {
+          engine: psd.compositorUsed.engine ?? null,
+          version: psd.compositorUsed.version ?? null,
+          photoshopVersion: psd.compositorUsed.photoshopVersion ?? null,
+          enableCompCore: psd.compositorUsed.enableCompCore ?? null,
+          enableCompCoreGPU: psd.compositorUsed.enableCompCoreGPU ?? null,
+          enableCompCoreThreads: psd.compositorUsed.enableCompCoreThreads ?? null,
+          compCoreSupport: psd.compositorUsed.compCoreSupport ?? null,
+          compCoreGPUSupport: psd.compositorUsed.compCoreGPUSupport ?? null
+        } : null,
+        imageResources: psd.imageResources ? {
+          versionInfo: psd.imageResources.versionInfo ? {
+            writerName: psd.imageResources.versionInfo.writerName ?? null,
+            readerName: psd.imageResources.versionInfo.readerName ?? null,
+            fileVersion: psd.imageResources.versionInfo.fileVersion ?? null,
+            hasRealMergedData: psd.imageResources.versionInfo.hasRealMergedData ?? null
+          } : null,
+          globalAngle: psd.imageResources.globalAngle ?? null,
+          globalAltitude: psd.imageResources.globalAltitude ?? null,
+          alphaChannelNames: psd.imageResources.alphaChannelNames ?? null
+        } : null
+      }
+    }));
     const unsupportedReasonCounts = {};
   for (const item of state.unsupported) {
     const value = String(item);
