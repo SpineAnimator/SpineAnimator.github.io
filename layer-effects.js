@@ -224,7 +224,7 @@
     }
     if(shadows.length){
       try{
-        const result=applyDropShadows(data,outWidth,outHeight,shadows,finite(effects.scale,100)/100);
+        const result=applyDropShadows(data,outWidth,outHeight,shadows,finite(effects.scale,1));
         data=result.data;outWidth=result.width;outHeight=result.height;offset=result.offset;applied.push('dropShadow');
       }catch(error){unsupported.push('dropShadow: '+String(error.message||error));}
     }
