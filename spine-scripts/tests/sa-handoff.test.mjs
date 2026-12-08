@@ -120,6 +120,24 @@ test('real PSD fixture drop-shadow scale is interpreted as a normalized ag-psd f
  const source=(9*result.width+9)*4;
  assert.deepEqual(Array.from(result.data.slice(source,source+4)),[255,255,255,255]);
 });
+test('real PSD drop-shadow bounds expand all four fixture layer sizes by 9 pixels per edge',()=>{
+ const dimensions=[[132,133],[110,136],[75,121],[122,137]];
+ for(const [width,height] of dimensions){
+  const data=shadowFixture(width,height,[[Math.floor(width/2),Math.floor(height/2),[255,255,255,255]]]);
+  const result=rasterizeLayerEffects({width,height,data,effects:{
+   scale:1,
+   dropShadow:[{
+    enabled:true,size:{value:2,units:'Pixels'},distance:{value:3,units:'Pixels'},
+    choke:{value:0,units:'Pixels'},angle:4,opacity:0.65,
+    color:{r:51.00311279296875,g:1.003875732421875,b:0},blendMode:'normal'
+   }]
+  }});
+  assert.deepEqual(result.unsupported,[]);
+  assert.deepEqual(result.offset,{x:-9,y:-9});
+  assert.equal(result.width,width+18);
+  assert.equal(result.height,height+18);
+ }
+});
 test('disabled drop shadow leaves source dimensions and pixels unchanged',()=>{
  const data=shadowFixture(2,1,[[0,0,[200,100,50,255]]]);
  const result=rasterizeLayerEffects({width:2,height:1,data,effects:{dropShadow:[{
