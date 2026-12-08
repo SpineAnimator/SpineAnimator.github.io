@@ -132,6 +132,7 @@ jobs:
           const plannerClientSource=fs.readFileSync('planner-client.js','utf8');
           const layerEffectsSource=fs.readFileSync('layer-effects.js','utf8');
           const sourceCompositionSource=fs.readFileSync('source-composition.js','utf8');
+          const animationCoverageSource=fs.readFileSync('animation-coverage.js','utf8');
           const elements=new Map();
           class FakeCanvas {}
           function canvas(){
@@ -238,6 +239,7 @@ jobs:
           context.window.SpineLayerEffects=context.SpineLayerEffects;
           vm.runInNewContext(sourceCompositionSource,context,{filename:'source-composition.js'});
           context.window.SpineSourceComposition=context.SpineSourceComposition;
+          vm.runInNewContext(animationCoverageSource,context,{filename:'animation-coverage.js'});
           vm.runInNewContext(source,context,{filename:'app.js'});
           // The previous internal layer-ID test hook was removed from the
           // production UI. Source-layer naming is covered by the export contract.
