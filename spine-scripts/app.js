@@ -110,8 +110,9 @@
         let suffix=1;while(names.has(id))id=safeId(sourceName)+'__record_'+index+'_'+suffix++;
         names.add(id);
         const sourceRecordId=layer.layerId??layer.id??null;
-        const opacity=layer.opacity===undefined?255:Number(layer.opacity);
-        const ownOpacity=opacity>1?opacity/255:opacity;
+        const rawOpacity=layer.opacity===undefined?1:Number(layer.opacity);
+        const opacity=rawOpacity<=1?Math.round(rawOpacity*255):rawOpacity;
+        const ownOpacity=opacity/255;
         const effectiveOpacity=parentOpacity*ownOpacity;
         if(!Number.isFinite(effectiveOpacity)||effectiveOpacity<0||effectiveOpacity>1)addUnsupported(sourceName,'effective group/layer opacity is outside 0..1');
         const isGroup=Array.isArray(layer.children)&&layer.children.length>0;
