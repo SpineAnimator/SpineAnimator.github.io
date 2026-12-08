@@ -87,7 +87,6 @@
       const blend=String(layer.blendMode||'normal').toLowerCase();
       if(layer.adjustment)addUnsupported(name,'adjustment layers are not supported');
       if(hasData(layer.text)||hasData(layer.textData)||hasData(layer.typeTool))addUnsupported(name,'text layers are not supported');
-      if(hasData(layer.smartObject)||hasData(layer.placedLayer)||hasData(layer.linkedLayer))addUnsupported(name,'smart or linked objects are not supported');
       if(hasData(layer.mask)||hasData(layer.userMask)||hasData(layer.realMask)||hasData(layer.layerMask))addUnsupported(name,'layer masks are not supported');
       if(hasData(layer.vectorMask)||hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(name,'vector layers or vector masks are not supported');
       if(hasData(layer.layerEffects)||hasData(layer.filterMask))addUnsupported(name,'legacy layer effects and filter masks are not supported');
@@ -119,8 +118,9 @@
         const left=Number(layer.left||0),top=Number(layer.top||0);
         const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer);
         const sourceBounds={x:left,y:top,width:rawCanvas?.width||Math.max(0,Number(layer.right||left)-left),height:rawCanvas?.height||Math.max(0,Number(layer.bottom||top)-top)};
+        const hasSmartSource=hasData(layer.smartObject)||hasData(layer.placedLayer)||hasData(layer.linkedLayer);
         const record={id,sourceName,sourceIndex:index,sourceRecordId:sourceRecordId===null?null:String(sourceRecordId),
-          kind:isGroup?'group':'raster',visible,opacity,depth,groupPath:[...groupPath],bounds:sourceBounds,selected:false};
+          kind:isGroup?'group':'raster',visible,opacity,depth,groupPath:[...groupPath],bounds:sourceBounds,selected:false,...(hasSmartSource?{rasterizedFromSmartObject:!!rawCanvas}:{})};
         if(inheritedExcludedReason){
           record.excludedReason=inheritedExcludedReason;sourceLayers.push(record);
           if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],inheritedExcludedReason,effectiveOpacity);
@@ -151,7 +151,7 @@
           walk(layer,depth+1,visible,[...groupPath,sourceName],null,effectiveOpacity);continue;
         }
         if(!rawCanvas){
-          if(layer.adjustment||hasData(layer.text)||hasData(layer.smartObject)||hasData(layer.vectorMask))record.kind='unsupported';
+          if(layer.adjustment||hasData(layer.text)||hasSmartSource||hasData(layer.vectorMask))record.kind='unsupported';
           else record.kind='empty';
           continue;
         }
