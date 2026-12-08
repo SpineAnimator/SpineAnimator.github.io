@@ -521,23 +521,33 @@ try {
       ? orders.backgroundThenGroup : orders.groupThenBackground;
     const variants = [];
     const globalAngle = Number.isFinite(reference.imageResources?.globalAngle) ? reference.imageResources.globalAngle : 90;
-    for (const globalAngleVariant of [(globalAngle + 180) % 360]) {
-      const variantEffect = window.SpineLayerEffects.rasterizeLayerEffects({
-        width: groupCanvas.width, height: groupCanvas.height,
-        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
-        effects: group.effects, resolutionScale, globalAngle: globalAngleVariant
-      });
-      const variantCanvas = document.createElement('canvas');
-      variantCanvas.width = variantEffect.width; variantCanvas.height = variantEffect.height;
-      variantCanvas.getContext('2d').putImageData(new ImageData(variantEffect.data, variantEffect.width, variantEffect.height), 0, 0);
-      const variantOrders = {
-        backgroundThenGroup: compare(true, variantCanvas, groupLeft + variantEffect.offset.x, groupTop + variantEffect.offset.y),
-        groupThenBackground: compare(false, variantCanvas, groupLeft + variantEffect.offset.x, groupTop + variantEffect.offset.y)
-      };
-      const variantBest = variantOrders.backgroundThenGroup.mismatchRatio <= variantOrders.groupThenBackground.mismatchRatio
-        ? variantOrders.backgroundThenGroup : variantOrders.groupThenBackground;
-      variants.push({ globalAngle: globalAngleVariant, offset: variantEffect.offset, unsupported: variantEffect.unsupported, best: variantBest });
-    }
+    const negativeChokeEffects = {
+      ...group.effects,
+      dropShadow: group.effects.dropShadow.map(item => ({
+        ...item, choke: item.choke && typeof item.choke === 'object'
+          ? { ...item.choke, value: -Math.abs(item.choke.value) }
+          : -Math.abs(Number(item.choke) || 0)
+      }))
+    };
+    const negativeChokeEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+      width: groupCanvas.width, height: groupCanvas.height,
+      data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+      effects: negativeChokeEffects, resolutionScale, globalAngle
+    });
+    const negativeChokeCanvas = document.createElement('canvas');
+    negativeChokeCanvas.width = negativeChokeEffect.width; negativeChokeCanvas.height = negativeChokeEffect.height;
+    negativeChokeCanvas.getContext('2d').putImageData(
+      new ImageData(negativeChokeEffect.data, negativeChokeEffect.width, negativeChokeEffect.height), 0, 0);
+    const negativeChokeOrders = {
+      backgroundThenGroup: compare(true, negativeChokeCanvas, groupLeft + negativeChokeEffect.offset.x, groupTop + negativeChokeEffect.offset.y),
+      groupThenBackground: compare(false, negativeChokeCanvas, groupLeft + negativeChokeEffect.offset.x, groupTop + negativeChokeEffect.offset.y)
+    };
+    const negativeChokeBest = negativeChokeOrders.backgroundThenGroup.mismatchRatio <= negativeChokeOrders.groupThenBackground.mismatchRatio
+      ? negativeChokeOrders.backgroundThenGroup : negativeChokeOrders.groupThenBackground;
+    variants.push({
+      variant: 'negative-choke', globalAngle, offset: negativeChokeEffect.offset,
+      unsupported: negativeChokeEffect.unsupported, orders: negativeChokeOrders, best: negativeChokeBest
+    });
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
