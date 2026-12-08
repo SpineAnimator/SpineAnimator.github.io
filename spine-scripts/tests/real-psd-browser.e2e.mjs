@@ -33,6 +33,7 @@ await new Promise((resolveListen, reject) => { server.once('error', reject); ser
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.addInitScript(() => { window.__SA_DEBUG_PSD__ = true; });
   const errors = [], failedRequests = [];
   page.on('pageerror', error => errors.push(String(error.message || error)));
   page.on('requestfailed', request => failedRequests.push({ url: request.url(), error: request.failure()?.errorText || 'failed' }));
