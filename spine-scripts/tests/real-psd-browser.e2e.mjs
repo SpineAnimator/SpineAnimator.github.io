@@ -150,7 +150,7 @@ try {
       });
       window.__saDropShadowSafeDiag = {
         schema: 'symbiotyc.sa.psd-drop-shadow-diagnostic.v1',
-        document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null, bitsPerChannel: Number.isFinite(psd.bitsPerChannel) ? psd.bitsPerChannel : null, colorMode: Number.isFinite(psd.colorMode) ? psd.colorMode : null, channels: Number.isFinite(psd.channels) ? psd.channels : null, compositeDataType: psd.imageData?.data?.constructor?.name || null, imageResourceKeys: Object.keys(psd.imageResources || {}), colorProfileKeys: Object.keys(psd.imageResources || {}).filter(key => /profile|color/i.test(key)) },
+        document: { width: Number.isFinite(psd.width) ? psd.width : null, height: Number.isFinite(psd.height) ? psd.height : null, bitsPerChannel: Number.isFinite(psd.bitsPerChannel) ? psd.bitsPerChannel : null, colorMode: Number.isFinite(psd.colorMode) ? psd.colorMode : null, channels: Number.isFinite(psd.channels) ? psd.channels : null, compositeDataType: psd.imageData?.data?.constructor?.name || null, imageResourceKeys: Object.keys(psd.imageResources || {}), colorProfileKeys: Object.keys(psd.imageResources || {}).filter(key => /profile|color/i.test(key)), layerState: psd.imageResources?.layerState ?? null, layerGroupsEnabledId: psd.imageResources?.layerGroupsEnabledId ?? null, layerSelectionIds: Array.isArray(psd.imageResources?.layerSelectionIds) ? psd.imageResources.layerSelectionIds.length : null, layerCompCount: Array.isArray(psd.layerComps) ? psd.layerComps.length : null, activeLayerComp: psd.activeLayerComp ?? null },
         summary,
         inventory,
         pointLayers,
