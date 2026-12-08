@@ -826,6 +826,41 @@ try {
         x: groupLeft + opacityVariantEffect.offset.x, y: groupTop + opacityVariantEffect.offset.y
       });
     }
+    {
+      const fineBlurEffects = {
+        ...group.effects,
+        dropShadow: group.effects.dropShadow.map(item => ({
+          ...item, size: { ...item.size, value: 65 / 4 },
+          choke: { ...item.choke, value: 12 }, opacity: 1,
+          angle: 47, useGlobalLight: false
+        }))
+      };
+      const fineBlurEffect = window.SpineLayerEffects.rasterizeLayerEffects({
+        width: groupCanvas.width, height: groupCanvas.height,
+        data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
+        effects: fineBlurEffects, resolutionScale, globalAngle: 47
+      });
+      const fineBlurCanvas = document.createElement('canvas');
+      fineBlurCanvas.width = fineBlurEffect.width; fineBlurCanvas.height = fineBlurEffect.height;
+      fineBlurCanvas.getContext('2d').putImageData(
+        new ImageData(fineBlurEffect.data, fineBlurEffect.width, fineBlurEffect.height), 0, 0);
+      const fineBlurOrders = {
+        backgroundThenGroup: compare(true, fineBlurCanvas, groupLeft + fineBlurEffect.offset.x, groupTop + fineBlurEffect.offset.y),
+        groupThenBackground: compare(false, fineBlurCanvas, groupLeft + fineBlurEffect.offset.x, groupTop + fineBlurEffect.offset.y)
+      };
+      const fineBlurBest = fineBlurOrders.backgroundThenGroup.mismatchRatio <= fineBlurOrders.groupThenBackground.mismatchRatio
+        ? fineBlurOrders.backgroundThenGroup : fineBlurOrders.groupThenBackground;
+      variants.push({
+        variant: 'blur-16.25-choke-12-opacity-1-angle-47',
+        size: 65 / 4, choke: 12, opacity: 1, globalAngle: 47,
+        offset: fineBlurEffect.offset, unsupported: fineBlurEffect.unsupported,
+        orders: fineBlurOrders, best: fineBlurBest
+      });
+      variantMaskCandidates.push({
+        variant: 'blur-16.25-choke-12-opacity-1-angle-47',
+        canvas: fineBlurCanvas, x: groupLeft + fineBlurEffect.offset.x, y: groupTop + fineBlurEffect.offset.y
+      });
+    }
     const bestOverall = variants.reduce((bestVariant, variant) =>
       !bestVariant || variant.best.mismatchRatio < bestVariant.best.mismatchRatio ? variant : bestVariant, null);
     const makeComposite = (foregroundCanvas, x, y) => {
