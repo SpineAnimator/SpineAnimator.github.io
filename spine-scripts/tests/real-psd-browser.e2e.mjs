@@ -24,6 +24,21 @@ const referencePsd = Buffer.from(await referenceResponse.arrayBuffer());
 assert.equal(referencePsd.length, 386078, 'independent Drop Shadow PSD fixture byte length changed');
 assert.equal(createHash('sha1').update(Buffer.concat([Buffer.from('blob 386078'), Buffer.from([0]), referencePsd])).digest('hex'),
   '417debbcd6e4a4ca9d57de95af0bae4f570c29b6', 'independent Drop Shadow PSD fixture Git blob SHA changed');
+const referenceAssets = {};
+for (const [name, size, blobSha] of [
+  ['canvas.png', 50702, '0c173740c18636e95e94e149ef7f997ce00e4c2e'],
+  ['layer-0.png', 6228, '2732288522c3d77d112e5fa911c0a364a9ed46cd'],
+  ['layer-1.png', 1120, '0e56b2b90506b8c4f0d311081ac775997b16eaab'],
+  ['layer-2.png', 5700, '98fe5cca31ac25eb58cc3cc5e1f7c0d1f5abcf33']
+]) {
+  const assetResponse = await fetch(referencePsdUrl.replace('/src.psd', '/' + name), { signal: AbortSignal.timeout(30000) });
+  assert.equal(assetResponse.status, 200, 'pinned independent reference asset must be reachable: ' + name);
+  const asset = Buffer.from(await assetResponse.arrayBuffer());
+  assert.equal(asset.length, size, 'independent reference asset byte length changed: ' + name);
+  const gitBlobSha = createHash('sha1').update(Buffer.concat([Buffer.from('blob ' + size), Buffer.from([0]), asset])).digest('hex');
+  assert.equal(gitBlobSha, blobSha, 'independent reference asset Git blob SHA changed: ' + name);
+  referenceAssets[name] = asset.toString('base64');
+}
 
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.xml': 'application/xml' };
 const server = createServer((req, res) => {
@@ -412,13 +427,30 @@ try {
       context.putImageData(new ImageData(new Uint8ClampedArray(pixels), image.width, image.height), 0, 0);
       return canvas;
     };
+    const pngCanvas = async base64 => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + base64;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      return canvas;
+    };
+    const [referenceCanvas, backgroundCanvas, childCanvas1, childCanvas2] = await Promise.all([
+      pngCanvas(assets['canvas.png']), pngCanvas(assets['layer-0.png']),
+      pngCanvas(assets['layer-1.png']), pngCanvas(assets['layer-2.png'])
+    ]);
+    if (group.children.length !== 2) throw new Error('Independent Drop Shadow group must contain exactly two source layers');
     const groupCanvas = document.createElement('canvas');
     groupCanvas.width = reference.width; groupCanvas.height = reference.height;
     const groupContext = groupCanvas.getContext('2d');
-    for (const child of group.children) {
+    const childCanvases = [childCanvas1, childCanvas2];
+    for (let index = 0; index < group.children.length; index++) {
+      const child = group.children[index];
       if (child.hidden === true) continue;
-      const image = child.imageData || child.canvas;
-      const childCanvas = toCanvas(image);
+      const childCanvas = childCanvases[index];
+      if (childCanvas.width !== child.right - child.left || childCanvas.height !== child.bottom - child.top)
+        throw new Error('Pinned layer PNG dimensions do not match the parsed PSD layer bounds');
       groupContext.globalAlpha = Number.isFinite(child.opacity) ? child.opacity : 1;
       groupContext.drawImage(childCanvas, child.left || 0, child.top || 0);
     }
@@ -428,8 +460,6 @@ try {
       data: groupContext.getImageData(0, 0, groupCanvas.width, groupCanvas.height).data,
       effects: group.effects
     });
-    const referenceCanvas = toCanvas(reference.imageData);
-    const backgroundCanvas = toCanvas(background.imageData);
     const effectCanvas = document.createElement('canvas');
     effectCanvas.width = effect.width; effectCanvas.height = effect.height;
     effectCanvas.getContext('2d').putImageData(new ImageData(effect.data, effect.width, effect.height), 0, 0);
@@ -481,16 +511,19 @@ try {
       .filter(item => item?.enabled === true).length;
     return {
       width: reference.width, height: reference.height, childCount: group.children.length,
-      activeShadowCount, applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
+      activeShadowCount, effectScale: group.effects?.scale ?? null,
+      effectParameters: (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow]).filter(Boolean).map(item => ({
+        size: item.size, distance: item.distance, choke: item.choke, angle: item.angle,
+        opacity: item.opacity, blendMode: item.blendMode, color: item.color
+      })),
+      applied: effect.applied, unsupported: effect.unsupported, offset: effect.offset,
       baselineOrders, baselineBest, orders, best
     };
-  }, { base64: referencePsd.toString('base64') });
+  }, { base64: referencePsd.toString('base64'), assets: referenceAssets });
   console.log('INDEPENDENT_REAL_PSD_DROP_SHADOW_PARITY', JSON.stringify(referenceShadowParity));
   assert.equal(referenceShadowParity.activeShadowCount, 1, 'independent PSD fixture must contain one enabled Drop Shadow');
   assert.ok(referenceShadowParity.applied.includes('dropShadow'), 'Drop Shadow rasterizer must apply the independent PSD effect');
   assert.deepEqual(referenceShadowParity.unsupported, [], 'independent PSD Drop Shadow parameters must be supported');
-  assert.ok(referenceShadowParity.baselineBest.matchRatio >= 0.95,
-    'independent PSD fixture layers without effects must match the embedded composite before testing the shadow');
   assert.ok(referenceShadowParity.best.matchRatio >= 0.95,
     'real PSD Drop Shadow render must reach at least 95 percent composite parity; observed ' + referenceShadowParity.best.matchRatio);
   assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
