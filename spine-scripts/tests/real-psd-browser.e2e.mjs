@@ -605,8 +605,7 @@ try {
         ? candidateOrders.backgroundThenGroup : candidateOrders.groupThenBackground;
       variants.push({
         variant: 'negative-choke-angle', globalAngle: candidateAngle, offset: candidateEffect.offset,
-        unsupported: candidateEffect.unsupported, orders: candidateOrders, best: candidateBest,
-        shadowMask: shadowMaskMetrics(candidateCanvas, groupLeft + candidateEffect.offset.x, groupTop + candidateEffect.offset.y)
+        unsupported: candidateEffect.unsupported, orders: candidateOrders, best: candidateBest
       });
     }
     const bestOverall = variants.reduce((bestVariant, variant) =>
