@@ -135,7 +135,8 @@ jobs:
           class FakeCanvas {}
           function canvas(){
             return Object.assign(new FakeCanvas(),{width:0,height:0,
-              getContext(){return {putImageData(){},drawImage(){}};},
+              getContext(){return {putImageData(){},drawImage(){},
+                getImageData(x,y,w,h){return new FakeImageData(new Uint8ClampedArray(w*h*4).fill(255),w,h);}};},
               toDataURL(){return 'data:image/png;base64,AA==';}});
           }
           function element(id){
@@ -144,7 +145,8 @@ jobs:
               handlers:{},className:'',style:{},classList:{add(){},remove(){}},
               addEventListener(type,fn){(this.handlers[type]??=[]).push(fn)},
               setAttribute(){},getAttribute(){return null},appendChild(){},append(){},remove(){},scrollIntoView(){},
-              getContext(){return {putImageData(){},drawImage(){}};}};
+              getContext(){return {putImageData(){},drawImage(){},
+                getImageData(x,y,w,h){return new FakeImageData(new Uint8ClampedArray(w*h*4).fill(255),w,h);}};}};
             elements.set(id,value);return value;
           }
           const document={body:{classList:{add(){},remove(){}},appendChild(){}},
