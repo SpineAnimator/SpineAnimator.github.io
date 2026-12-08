@@ -107,9 +107,14 @@
         const sourceBounds={x:left,y:top,width:rawCanvas?.width||Math.max(0,Number(layer.right||left)-left),height:rawCanvas?.height||Math.max(0,Number(layer.bottom||top)-top)};
         const record={id,sourceName,sourceIndex:index,sourceRecordId:sourceRecordId===null?null:String(sourceRecordId),
           kind:isGroup?'group':'raster',visible,opacity,depth,groupPath:[...groupPath],bounds:sourceBounds,selected:false};
+        if(inheritedExcludedReason){
+          record.excludedReason=inheritedExcludedReason;sourceLayers.push(record);
+          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],inheritedExcludedReason);
+          continue;
+        }
         if(/\[ignore\]/i.test(sourceName)){
           record.kind='ignored';record.excludedReason='ignore-tag';sourceLayers.push(record);
-          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName]);
+          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],'ignore-tag');
           continue;
         }
         sourceLayers.push(record);
@@ -120,7 +125,7 @@
         }
         if(ignoreBg&&((sourceName||'').toLowerCase()==='background'||layer.isBackground)){
           record.excludedReason='background-layer';
-          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName]);
+          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],'background-layer');
           continue;
         }
         const tagMatch=sourceName.match(/\[(bone|slot|skin|mesh|linkedmesh|clip|overlay|merge|draworder|event)\]/i);
