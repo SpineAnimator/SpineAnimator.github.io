@@ -57,6 +57,8 @@ try {
         return out;
       };
       const summary = { layerCount: 0, groupCount: 0, smartObjectCount: 0, smartObjectRasterCount: 0, maskedLayerCount: 0, vectorMaskedLayerCount: 0, clippingLayerCount: 0, nonDefaultOpacityLayerCount: 0, nonDefaultFillOpacityLayerCount: 0, nonPassThroughGroupCount: 0, groupOpacityCount: 0, disabledEffectLayerCount: 0, blendModeCounts: {}, enabledEffectCounts: {} };
+      const layerInventory = [];
+      let layerIndex = 0;
       const walk = container => {
         for (const layer of container.children || []) {
           summary.layerCount++;
@@ -79,6 +81,33 @@ try {
             if (enabledCount) summary.enabledEffectCounts[effectName] = (summary.enabledEffectCounts[effectName] || 0) + enabledCount;
           }
           const image = layer.imageData || layer.canvas || null;
+          const index = layerIndex++;
+          const pixels = image?.data || (image instanceof HTMLCanvasElement
+            ? image.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, image.width, image.height).data
+            : null);
+          let alphaPixels = 0, opaquePixels = 0, partialAlphaPixels = 0;
+          if (pixels && pixels.length % 4 === 0) for (let p = 3; p < pixels.length; p += 4) {
+            if (pixels[p] > 0) alphaPixels++;
+            if (pixels[p] === 255) opaquePixels++;
+            else if (pixels[p] > 0) partialAlphaPixels++;
+          }
+          layerInventory.push({
+            index, left: Number.isFinite(layer.left) ? layer.left : null,
+            top: Number.isFinite(layer.top) ? layer.top : null,
+            right: Number.isFinite(layer.right) ? layer.right : null,
+            bottom: Number.isFinite(layer.bottom) ? layer.bottom : null,
+            width: Number.isFinite(image?.width) ? image.width : null,
+            height: Number.isFinite(image?.height) ? image.height : null,
+            alphaPixels, opaquePixels, partialAlphaPixels,
+            pixelBufferLength: pixels?.length ?? null,
+            hidden: layer.hidden === true,
+            opacity: Number.isFinite(layer.opacity) ? layer.opacity : null,
+            fillOpacity: Number.isFinite(layer.fillOpacity) ? layer.fillOpacity : null,
+            blendMode: typeof layer.blendMode === 'string' ? layer.blendMode : 'normal',
+            clipping: layer.clipping === true,
+            hasMask: !!(layer.mask || layer.userMask || layer.realMask || layer.layerMask),
+            smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer)
+          });
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
           if (smart) {
             summary.smartObjectCount++;
@@ -121,6 +150,7 @@ try {
           height: Number.isFinite(psd.height) ? psd.height : null
         },
         summary,
+        layerInventory,
         layers: rows
       };
       return psd;
@@ -155,10 +185,25 @@ try {
       if (value.includes(reason)) { unsupportedReasonCounts[reason] = (unsupportedReasonCounts[reason] || 0) + 1; break; }
     }
   }
-  console.log('PSD_COMPOSITE_RAW_DIAGNOSTIC', JSON.stringify({unsupportedReasonCounts,status:state.compositeAudit?.status,rawCandidates:state.compositeAudit?.rawCandidates,visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,warning:state.warning}));
+  console.log('PSD_COMPOSITE_RAW_DIAGNOSTIC', JSON.stringify({
+    unsupportedReasonCounts, status:state.compositeAudit?.status,
+    alphaStats: Object.fromEntries(['forward','reverse'].map(direction => [direction, {
+      originalAlphaPixels: state.compositeAudit?.candidates?.[direction]?.originalAlphaPixels ?? null,
+      rebuiltAlphaPixels: state.compositeAudit?.candidates?.[direction]?.rebuiltAlphaPixels ?? null,
+      alphaMismatchPixels: state.compositeAudit?.candidates?.[direction]?.alphaMismatchPixels ?? null,
+      channelMismatchPixels: state.compositeAudit?.candidates?.[direction]?.channelMismatchPixels ?? null
+    }])),
+    rawCandidates:state.compositeAudit?.rawCandidates,
+    visualMismatchOver2Ratio:state.compositeAudit?.visualMismatchOver2Ratio,
+    warning:state.warning
+  }));
     assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
   assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
+  assert.equal(state.dropShadowDiagnostic?.layerInventory?.length, 38, 'numeric layer inventory must cover every source layer');
+  assert.ok(state.dropShadowDiagnostic.layerInventory.every(layer => Number.isInteger(layer.alphaPixels) &&
+    Number.isInteger(layer.opaquePixels) && Number.isInteger(layer.partialAlphaPixels) &&
+    Number.isInteger(layer.pixelBufferLength)), 'layer inventory must contain alpha aggregates only');
   assert.equal(state.dropShadowDiagnostic?.summary?.smartObjectCount, 4, 'four Smart Object layers must be identified');
   assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four drop-shadow records must be discovered');
   assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
