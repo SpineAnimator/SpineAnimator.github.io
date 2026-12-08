@@ -86,7 +86,7 @@
   function gaussianBlur(mask,width,height,radius){
     if(!(radius>0))return new Float32Array(mask);
     if(radius>128)throw new Error('dropShadow blur exceeds 128 pixels');
-    const sigma=Math.max(0.35,radius/2),n=3,ideal=Math.sqrt(12*sigma*sigma/n+1);
+    const sigma=Math.max(0.5,radius),n=3,ideal=Math.sqrt(12*sigma*sigma/n+1);
     let lower=Math.floor(ideal);if(lower%2===0)lower--;
     lower=Math.max(1,lower);
     const upper=lower+2;
