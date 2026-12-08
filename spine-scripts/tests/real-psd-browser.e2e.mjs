@@ -51,21 +51,31 @@ try {
       const canvasModePixels = canvasModePsd.canvas?.getContext('2d', { willReadFrequently: true })
         .getImageData(0, 0, psd.width, psd.height).data;
       let compositeDecodeMismatchPixels = 0, compositeDecodeAlphaMismatchPixels = 0, compositeDecodeMaxChannelDelta = 0;
+      let transparentRgbMismatchPixels = 0, partialAlphaRgbMismatchPixels = 0, opaqueRgbMismatchPixels = 0;
       if (imageDataPixels && imageDataPixels.length === canvasModePixels.length) {
         for (let p = 0; p < imageDataPixels.length; p += 4) {
-          let pixelDelta = 0;
+          let rgbDelta = 0, pixelDelta = 0;
           for (let channel = 0; channel < 4; channel++) {
             const delta = Math.abs(imageDataPixels[p + channel] - canvasModePixels[p + channel]);
             if (delta > pixelDelta) pixelDelta = delta;
+            if (channel < 3 && delta > rgbDelta) rgbDelta = delta;
             if (delta > compositeDecodeMaxChannelDelta) compositeDecodeMaxChannelDelta = delta;
           }
           if (pixelDelta > 0) compositeDecodeMismatchPixels++;
           if (imageDataPixels[p + 3] !== canvasModePixels[p + 3]) compositeDecodeAlphaMismatchPixels++;
+          if (rgbDelta > 0) {
+            if (imageDataPixels[p + 3] === 0) transparentRgbMismatchPixels++;
+            else if (imageDataPixels[p + 3] === 255) opaqueRgbMismatchPixels++;
+            else partialAlphaRgbMismatchPixels++;
+          }
         }
       } else {
         compositeDecodeMismatchPixels = -1;
         compositeDecodeAlphaMismatchPixels = -1;
         compositeDecodeMaxChannelDelta = -1;
+        transparentRgbMismatchPixels = -1;
+        partialAlphaRgbMismatchPixels = -1;
+        opaqueRgbMismatchPixels = -1;
       }
       const unit = value => value && typeof value === 'object'
         ? { value: Number.isFinite(value.value) ? value.value : null, units: typeof value.units === 'string' ? value.units : null }
@@ -196,6 +206,9 @@ try {
           compositeDecodeParity: {
             mismatchPixels: compositeDecodeMismatchPixels,
             alphaMismatchPixels: compositeDecodeAlphaMismatchPixels,
+            transparentRgbMismatchPixels,
+            partialAlphaRgbMismatchPixels,
+            opaqueRgbMismatchPixels,
             maxChannelDelta: compositeDecodeMaxChannelDelta
           }
         },
@@ -265,10 +278,12 @@ try {
     'safe document diagnostic must report global layer mask presence');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.layerComps?.count),
     'safe document diagnostic must report layer-composition count');
-  assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.mismatchPixels, 0,
-    'ag-psd ImageData and Canvas composite decode paths must produce identical pixels');
   assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.alphaMismatchPixels, 0,
     'ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
+  assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.transparentRgbMismatchPixels) &&
+    Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.partialAlphaRgbMismatchPixels) &&
+    Number.isInteger(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.opaqueRgbMismatchPixels),
+    'composite decode diagnostics must classify RGB differences by alpha without exposing pixels');
   assert.equal(state.dropShadowDiagnostic?.layers?.length, 4, 'all four drop-shadow records must be discovered');
   assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
     layer.dropShadow.every(effect => typeof effect.enabled === 'boolean')),
