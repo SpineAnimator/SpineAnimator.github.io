@@ -370,7 +370,8 @@ try {
             count: Array.isArray(psd.imageResources?.layerComps?.list) ? psd.imageResources.layerComps.list.length : 0,
             lastApplied: Number.isFinite(psd.imageResources?.layerComps?.lastApplied) ? psd.imageResources.layerComps.lastApplied : null
           },
-          alphaLeaveOneOut,\n          manualAlphaAudit: {
+          alphaLeaveOneOut,
+          manualAlphaAudit: {
             mismatchPixels: manualAlphaMismatchPixels,
             mismatchOver1Pixels: manualAlphaMismatchOver1Pixels,
             layerStackAlphaPixels: manualAlphaPixels,
