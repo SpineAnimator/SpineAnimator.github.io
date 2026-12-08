@@ -340,6 +340,20 @@ try {
         disableDropShadows(psd.children);
         window.__saShadowAblationCount = disabledShadowCount;
       }
+      if (new URL(location.href).searchParams.get('sa-hide-smart-objects') === '1') {
+        let hiddenSmartObjectCount = 0;
+        const hideSmartObjects = layers => {
+          for (const layer of layers || []) {
+            if (layer.smartObject || layer.placedLayer || layer.linkedLayer) {
+              layer.hidden = true;
+              hiddenSmartObjectCount++;
+            }
+            if (Array.isArray(layer.children)) hideSmartObjects(layer.children);
+          }
+        };
+        hideSmartObjects(psd.children);
+        window.__saHiddenSmartObjectCount = hiddenSmartObjectCount;
+      }
       return psd;
     };
   });
@@ -407,6 +421,33 @@ try {
   assert.equal(shadowAblation.disabledShadowCount, 4, 'counterfactual must disable exactly four active drop shadows');
   assert.ok(Number.isFinite(shadowAblation.audit?.visualMismatchOver2Ratio),
     'drop-shadow ablation must report aggregate visual composition parity');
+  await page.evaluate(() => history.replaceState({}, '', '/spine-scripts/?sa-hide-smart-objects=1'));
+  await page.locator('#reset').click();
+  await page.locator('#sourceFile').setInputFiles({ name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
+  await page.locator('#prepare').click();
+  await page.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 90000 });
+  const smartObjectAblation = await page.evaluate(() => ({
+    hiddenSmartObjectCount: window.__saHiddenSmartObjectCount ?? 0,
+    audit: window.__saPsdAudit || null,
+    warning: document.getElementById('layerWarning')?.textContent || ''
+  }));
+  console.log('PSD_SMART_OBJECT_ABLATION_DIAGNOSTIC', JSON.stringify({
+    hiddenSmartObjectCount: smartObjectAblation.hiddenSmartObjectCount,
+    status: smartObjectAblation.audit?.status ?? null,
+    mismatchRatio: smartObjectAblation.audit?.mismatchRatio ?? null,
+    visualMismatchOver2Ratio: smartObjectAblation.audit?.visualMismatchOver2Ratio ?? null,
+    forward: smartObjectAblation.audit?.candidates?.forward ? {
+      originalAlphaPixels: smartObjectAblation.audit.candidates.forward.originalAlphaPixels,
+      rebuiltAlphaPixels: smartObjectAblation.audit.candidates.forward.rebuiltAlphaPixels,
+      alphaMismatchPixels: smartObjectAblation.audit.candidates.forward.alphaMismatchPixels,
+      channelMismatchPixels: smartObjectAblation.audit.candidates.forward.channelMismatchPixels
+    } : null,
+    warning: smartObjectAblation.warning
+  }));
+  assert.equal(smartObjectAblation.hiddenSmartObjectCount, 4,
+    'counterfactual must hide exactly four Smart Objects with raster previews');
+  assert.ok(Number.isFinite(smartObjectAblation.audit?.visualMismatchOver2Ratio),
+    'Smart Object ablation must report aggregate visual composition parity');
   await page.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects,
     null, { timeout: 30000 });
