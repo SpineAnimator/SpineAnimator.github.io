@@ -67,7 +67,7 @@
       let sum=0;for(let x=0;x<=Math.min(width-1,radius);x++)sum+=input[y*width+x];
       for(let x=0;x<width;x++){
         horizontal[y*width+x]=sum/span;
-        const remove=x-radius-1,add=x+radius;
+        const remove=x-radius,add=x+radius+1;
         if(remove>=0)sum-=input[y*width+remove];
         if(add<width)sum+=input[y*width+add];
       }
@@ -76,7 +76,7 @@
       let sum=0;for(let y=0;y<=Math.min(height-1,radius);y++)sum+=horizontal[y*width+x];
       for(let y=0;y<height;y++){
         output[y*width+x]=sum/span;
-        const remove=y-radius-1,add=y+radius;
+        const remove=y-radius,add=y+radius+1;
         if(remove>=0)sum-=horizontal[remove*width+x];
         if(add<height)sum+=horizontal[add*width+x];
       }
