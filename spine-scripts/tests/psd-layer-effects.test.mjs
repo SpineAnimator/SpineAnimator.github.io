@@ -114,3 +114,14 @@ test('solid-color stroke accepts ag-psd FRGB effect colors',()=>{
   const edge=((2*result.width)+1)*4;
   assert.equal(result.data[edge],255);assert.equal(result.data[edge+1],128);assert.equal(result.data[edge+2],0);
 });
+test('mixed effect stacks fail closed atomically with per-effect diagnostics',()=>{
+  const source=pixel();
+  const result=rasterizeLayerEffects({...source,effects:{
+    stroke:[{enabled:true,size:{units:'Pixels',value:2},position:'outside',fillType:'color',color:{r:255,g:0,b:0},opacity:1}],
+    bevel:{enabled:true,size:{units:'Pixels',value:2},style:'inner bevel',technique:'smooth',angle:135,altitude:45}
+  }});
+  assert.deepEqual([...result.data],[40,80,120,255]);
+  assert.deepEqual(result.applied,[]);
+  assert.ok(result.unsupported.some(item=>item.startsWith('stroke[0]: mixed Photoshop effect ordering is not verified')));
+  assert.ok(result.unsupported.some(item=>item.startsWith('bevel: mixed Photoshop effect ordering is not verified')));
+});
