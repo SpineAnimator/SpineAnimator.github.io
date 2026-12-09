@@ -168,7 +168,7 @@ test('ag-psd vectorMaskDensity uses normalized 0..1 values',()=>{
   globalThis.document={createElement(){return {width:0,height:0,getContext(){return context;}};}};
   try{
     const source={width:1,height:1,data:new Uint8ClampedArray([1,2,3,200])};
-    const layer={vectorMask:{paths:[{open:false,fillRule:'non-zero',knots:[
+    const layer={vectorMask:{invert:true,paths:[{open:false,fillRule:'non-zero',knots:[
       {points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}
     ]}]},mask:{vectorMaskDensity:0.5}};
     const result=rasterizeLayerSource({...source,layer,bounds:{x:0,y:0},documentSize:{width:1,height:1}});
