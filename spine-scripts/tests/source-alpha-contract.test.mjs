@@ -38,3 +38,20 @@ test('comparison implementation documents its straight-alpha input contract', ()
   assert.match(composition, /reference\[i\+c\]\s*\*\s*alphaA/);
   assert.match(composition, /candidate\[i\+c\]\s*\*\s*alphaB/);
 });
+
+test('every constructed ImageData passes the exact RGBA byte-length contract', () => {
+  assert.match(app, /function checkedImageData\(data,width,height,stage\)/);
+  assert.match(app, /width\*height\*4/);
+  assert.match(app, /actualLength!==expectedLength/);
+  assert.match(app, /console\.error\('\[PSD ImageData construction failed\]',diagnostic\)/);
+  assert.match(app, /throw new RangeError\('PSD ImageData construction failed at '\+stage/);
+  assert.match(app, /return new ImageData\(data,width,height\)/);
+  assert.doesNotMatch(app, /new ImageData\((?!data,width,height)/);
+});
+
+test('PSD ImageData diagnostics identify composite, layer, opacity and effect boundaries', () => {
+  assert.match(app, /PSD composite candidate '\+index/);
+  assert.match(app, /PSD layer '\+index\+' \"'\+sourceName/);
+  assert.match(app, /opacity output/);
+  assert.match(app, /effects output/);
+});
