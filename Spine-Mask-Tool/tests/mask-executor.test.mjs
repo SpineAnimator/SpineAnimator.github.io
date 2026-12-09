@@ -455,6 +455,7 @@ test('filters tiny disconnected alpha noise with the default minimum area while 
 
   // One meaningful artwork island and more than 150 isolated 2x2 alpha specks.
   paint(10, 10, 46, 46);
+  paint(20, 100, 3, 3); // A 9-pixel accent is above the new noise cutoff.
   let specks = 0;
   for (let row = 0; row < 13 && specks < 151; row++) {
     for (let column = 0; column < 12 && specks < 151; column++) {
@@ -464,9 +465,10 @@ test('filters tiny disconnected alpha noise with the default minimum area while 
   }
 
   const result = imageMask({ width, height, data });
-  assert.equal(result.stats.shapes, 1, 'tiny isolated noise must not create hundreds of mask shapes');
+  assert.equal(result.stats.shapes, 2, 'tiny isolated noise must be removed while the 3x3 accent remains');
   assert.ok(result.stats.ignored >= specks, 'the adaptive minimum area must report every discarded noise island');
   assert.equal(result.visibleAlpha[20 * width + 20], 255, 'the main artwork must remain selected');
+  assert.equal(result.visibleAlpha[101 * width + 21], 255, 'a 9-pixel accent must remain selected');
   assert.equal(result.visibleAlpha[9 * width + 71], 0, 'a tiny disconnected speck must be excluded');
   assert.ok(result.points.length >= 3 && result.points.length <= 240);
   assert.equal(result.stats.mobileQualityPassed, true);
