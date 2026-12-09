@@ -515,6 +515,8 @@
         canvas.width = original.width; canvas.height = original.height;
         const context = canvas.getContext('2d');
         context.globalAlpha = alpha; context.drawImage(original, 0, 0);
+        const sourceCanvas = canvas;
+        const sourceBounds = { x:Number(layer.left || 0), y:Number(layer.top || 0), width:original.width, height:original.height };
         const effectRasterizer = window.SpineLayerEffects;
         if (!effectRasterizer?.rasterizeLayerEffects) throw Error('PSD layer-effect rasterizer failed to load');
         const effectResult = effectRasterizer.rasterizeLayerEffects({
@@ -550,9 +552,11 @@
         layers.push({ id, image: effectedCanvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
         const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
-        renderLayers.push({ canvas: effectedCanvas, bounds, diagnostic: { id, name: String(layer.name || id), path: layerPath,
-          sourceBounds:{x:Number(layer.left || 0),y:Number(layer.top || 0),width:original.width,height:original.height},
-          sourceOpacity:layer.opacity ?? null, effectiveOpacity:alpha, blendMode:layer.blendMode || 'normal',
+        renderLayers.push({ canvas: effectedCanvas, sourceCanvas, sourceBounds, bounds, diagnostic: { id, name: String(layer.name || id), path: layerPath,
+          sourceBounds, sourceOpacity:layer.opacity ?? null, effectiveOpacity:alpha, blendMode:layer.blendMode || 'normal',
+          smartObject:!!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
+          transparencyProtected:layer.transparencyProtected === true,
+          protected:layer.protected ? {transparency:!!layer.protected.transparency,composite:!!layer.protected.composite,position:!!layer.protected.position} : null,
           effects, appliedEffects:effectResult.applied, effectOffset, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
       }
     }
@@ -577,12 +581,29 @@
     const bestIsForward = forward.meanAbsoluteError <= reverse.meanAbsoluteError;
     const best = bestIsForward ? forward : reverse;
     if (window.__SA_DEBUG_PSD__ === true) {
+      const compareOrders = items => {
+        const forwardResult = composition.compareRGBA(sourcePixels, renderLayerOrder(items));
+        const reverseResult = composition.compareRGBA(sourcePixels, renderLayerOrder(items.slice().reverse()));
+        return {forward:forwardResult,reverse:reverseResult,
+          bestOrder:forwardResult.meanAbsoluteError <= reverseResult.meanAbsoluteError ? 'current' : 'reverse'};
+      };
+      const sourceOnlyLayers = renderLayers.map(item => ({canvas:item.sourceCanvas,bounds:item.sourceBounds,
+        diagnostic:item.diagnostic}));
+      const withoutSmartObjects = renderLayers.filter(item => !item.diagnostic.smartObject);
+      const withoutOutOfBounds = renderLayers.filter(item => item.bounds.x >= 0 && item.bounds.y >= 0 &&
+        item.bounds.x + item.bounds.width <= psd.width && item.bounds.y + item.bounds.height <= psd.height);
       window.__SA_PSD_DIAGNOSTICS__ = {
         version:1, width:psd.width, height:psd.height, colorMode:psd.colorMode ?? null,
         bitsPerChannel:psd.bitsPerChannel ?? null, channels:psd.channels ?? null,
         rootChildCount:(psd.children || []).length, groupCount:groupDiagnostics.length,
         groups:groupDiagnostics, leaves:renderLayers.map(item=>item.diagnostic),
         comparison:{forward,reverse,bestOrder:bestIsForward?'current':'reverse'},
+        ablation:{
+          noEffects:compareOrders(sourceOnlyLayers),
+          noSmartObjects:compareOrders(withoutSmartObjects),
+          noOutOfBounds:compareOrders(withoutOutOfBounds),
+          noEffectsNoSmartObjects:compareOrders(sourceOnlyLayers.filter(item=>!item.diagnostic.smartObject))
+        },
         compositeSource:psd.imageData ? 'imageData' : psd.canvas ? 'canvas' : 'root'
       };
     }
