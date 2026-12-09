@@ -42,4 +42,4 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sa-psd-e2e/node_modules/playwright/index.mjs
         run: node spine-scripts/tests/real-psd-browser.e2e.mjs
       - name: Check browser scripts parse
-        run: node --check spine-scripts/app.js && node --check spine-scripts/sa-handoff.js
+        run: node --check spine-scripts/app.js && node --check spine-scripts/pixel-data.js && node --check spine-scripts/sa-handoff.js

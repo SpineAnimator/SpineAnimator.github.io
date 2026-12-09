@@ -56,6 +56,51 @@ await new Promise((resolveListen, reject) => { server.once('error', reject); ser
 
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
+  // Exercise the real browser canvasOf() boundary with 1-, 2-, 3- and 4-channel ag-psd layer buffers.
+  const channelPage = await browser.newPage();
+  await channelPage.route('https://**/*', route => route.abort());
+  await channelPage.route('https://cdn.jsdelivr.net/npm/ag-psd@34.2.4/dist/bundle.js', route => route.fulfill({
+    status: 200, contentType: 'text/javascript',
+    body: String.raw`window.agPsd = {
+      readPsd() {
+        const width = 4, height = 1;
+        const rgba = [
+          [20, 40, 60, 255],
+          [100, 0, 0, 255],
+          [80, 80, 80, 255],
+          [10, 10, 10, 255]
+        ];
+        const composite = new Uint8ClampedArray(width * height * 4);
+        rgba.forEach((pixel, x) => composite.set(pixel, x * 4));
+        return {
+          width, height,
+          imageData: { width, height, data: composite },
+          children: [
+            { name: 'RGBA', left: 0, top: 0, imageData: { width: 1, height: 1, data: new Uint8Array([20, 40, 60, 255]) } },
+            { name: 'RGB', left: 1, top: 0, imageData: { width: 1, height: 1, data: new Uint8Array([100, 0, 0]) } },
+            { name: 'Grayscale alpha', left: 2, top: 0, imageData: { width: 1, height: 1, data: new Uint8Array([80, 255]) } },
+            { name: 'Grayscale', left: 3, top: 0, imageData: { width: 1, height: 1, data: new Uint8Array([10]) } }
+          ]
+        };
+      }
+    };`
+  }));
+  const channelErrors = [];
+  channelPage.on('pageerror', error => channelErrors.push(error.message));
+  const channelResponse = await channelPage.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  assert.equal(channelResponse.status(), 200);
+  await channelPage.waitForFunction(() => !!window.SpinePixelData?.toRgba && !!window.agPsd?.readPsd);
+  await channelPage.locator('#sourceFile').setInputFiles({
+    name: 'channel-layout-fixture.psd', mimeType: 'image/vnd.adobe.photoshop',
+    buffer: Buffer.from([0x38, 0x42, 0x50, 0x53, 0, 1, ...new Array(20).fill(0)])
+  });
+  await channelPage.locator('#prepare').click();
+  await channelPage.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 30000 });
+  assert.equal(await channelPage.locator('#layerCount').textContent(), '4 layers');
+  assert.deepEqual(channelErrors, [], 'all channel layouts must pass through the browser parser without ImageData exceptions');
+  console.log('PSD_BROWSER_CHANNEL_NORMALIZATION_PASS ' + JSON.stringify({ channelLayouts: ['RGBA', 'RGB', 'grayscale-alpha', 'grayscale'], layerCount: 4 }));
+  await channelPage.close();
+
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await page.addInitScript(() => { window.__SA_DEBUG_PSD__ = true; });
   const errors = [], failedRequests = [];

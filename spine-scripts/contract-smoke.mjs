@@ -18,7 +18,9 @@ assert.ok(html.includes('Parser provenance:'),'visible parser provenance note is
 assert.ok(html.includes('no external image editor is invoked'),'UI must not imply external editor execution');
 assert.ok(html.includes('Pixel-level equivalence is not certified'),'pixel-level parity must remain unclaimed');
 assert.ok(html.includes('Real PSB compatibility remains experimental'),'PSB support must remain qualified');
-assert.ok(html.includes('app.js?v=20261206b'),'app.js cache key must match the reviewed source');
+assert.ok(html.includes('app.js?v=20261209a'),'app.js cache key must match the reviewed source');
+assert.ok(html.includes('pixel-data.js?v=20261209a'),'PSD pixel normalizer must load before the parser');
+assert.ok(app.includes('SpinePixelData?.toRgba'),'PSD layer buffers must be normalized before ImageData construction');
 assert.ok(!html.includes('GitHub + Photoshop'),'misleading Photoshop branding must be absent');
 assert.ok(!/checked/.test(inputTag('ignoreHidden')),'hidden layers must be retained by default');
 assert.ok(!/checked/.test(inputTag('ignoreBackground')),'background layer must be retained by default');
@@ -46,4 +48,4 @@ assert.ok(app.includes('API.planner')&&app.includes('spine-plan-api.spine-animat
 assert.ok(app.includes('Not release-ready'),'UI must not claim production completion');
 assert.ok(app.includes('Spine Editor 4.3.26'),'native editor validation requirement must remain visible');
 
-console.log(JSON.stringify({ok:true,checks:28,scope:'spine-scripts static contract only'}));
+console.log(JSON.stringify({ok:true,checks:30,scope:'spine-scripts static contract only'}));
