@@ -167,3 +167,13 @@ test("new pull-request mask commits supersede stale validation runs without canc
   assert.match(workflow, /group:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*&&\s*format\('public-pages-pr-/);
   assert.match(workflow, /cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*\}\}/);
 });
+
+test("exported Spine JSON points packed attachments at their resolved atlas region", () => {
+  const source = app();
+  const start = source.indexOf("function normalizeWildcardTexturePaths");
+  const end = source.indexOf("function colorRulesForChoice", start);
+  const normalizer = source.slice(start, end);
+  assert.match(normalizer, /findAtlasRegion\\(state\\.atlases,choice\\)/);
+  assert.match(normalizer, /region\\.path=asset\\.region\\?\\.name\\|\\|basename\\(asset\\.file\\.name\\)/);
+  assert.match(normalizer, /if\\(!hasWildcard&&!atlasMatch\\)continue/);
+});
