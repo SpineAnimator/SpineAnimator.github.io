@@ -52,32 +52,41 @@
     if(!vectorMask||vectorMask.disable===true)return {data:new Uint8ClampedArray(input.data),width:input.width,height:input.height,applied:false};
     const paths=vectorMask.paths;
     if(!Array.isArray(paths)||!paths.length)throw new Error('Vector mask path data is empty');
-    if(paths.some(path=>path.operation&&path.operation!=='combine'))
-      throw new Error('Vector mask boolean path operations require a dedicated compositor');
-    const fillRules=new Set(paths.map(path=>path.fillRule||'non-zero'));
-    if(fillRules.size>1)throw new Error('Mixed vector mask fill rules require a dedicated compositor');
     if(typeof document==='undefined')throw new Error('Vector mask rasterization requires a browser canvas');
     const canvas=document.createElement('canvas');canvas.width=input.width;canvas.height=input.height;
     const ctx=canvas.getContext('2d');
-    ctx.beginPath();
+    if(!ctx)throw new Error('Vector mask canvas context is unavailable');
+    if(vectorMask.fillStartsWithAllPixels===true){
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,input.width,input.height);
+    }
+    const operations={combine:'source-over',subtract:'destination-out',intersect:'destination-in',exclude:'xor'};
     for(const path of paths){
       const knots=path.knots||[];
-      if(knots.length<2)continue;
+      if(path.open===true)throw new Error('Open Bézier subpaths cannot define a filled vector mask');
+      if(knots.length<2)throw new Error('Vector mask contains a subpath with fewer than two knots');
+      const operation=path.operation||'combine';
+      const composite=operations[operation];
+      if(!composite)throw new Error('Unsupported vector mask path operation: '+operation);
+      const shape=document.createElement('canvas');shape.width=input.width;shape.height=input.height;
+      const shapeCtx=shape.getContext('2d');
+      if(!shapeCtx)throw new Error('Vector mask path canvas context is unavailable');
+      shapeCtx.beginPath();
       const firstAnchor=pointXY(knots[0],1);
-      ctx.moveTo(firstAnchor.x-layerBounds.x,firstAnchor.y-layerBounds.y);
+      shapeCtx.moveTo(firstAnchor.x-layerBounds.x,firstAnchor.y-layerBounds.y);
       for(let i=1;i<knots.length;i++){
         const prev=knots[i-1],next=knots[i];
-        const c1=pointXY(prev,2);
-        const c2=pointXY(next,0);
-        const end=pointXY(next,1);
-        ctx.bezierCurveTo(c1.x-layerBounds.x,c1.y-layerBounds.y,c2.x-layerBounds.x,c2.y-layerBounds.y,end.x-layerBounds.x,end.y-layerBounds.y);
+        const c1=pointXY(prev,2),c2=pointXY(next,0),end=pointXY(next,1);
+        shapeCtx.bezierCurveTo(c1.x-layerBounds.x,c1.y-layerBounds.y,c2.x-layerBounds.x,c2.y-layerBounds.y,end.x-layerBounds.x,end.y-layerBounds.y);
       }
-      if(!path.open)ctx.closePath();
+      shapeCtx.closePath();
+      shapeCtx.fill(path.fillRule==='even-odd'?'evenodd':'nonzero');
+      ctx.globalCompositeOperation=composite;
+      ctx.drawImage(shape,0,0);
     }
-    ctx.fill(vectorMask.fillRule==='even-odd'?'evenodd':'nonzero');
+    ctx.globalCompositeOperation='source-over';
     const alpha=ctx.getImageData(0,0,input.width,input.height).data;
     const data=new Uint8ClampedArray(input.data);
-    const invert=(vectorMask.invert===true)!==(vectorMask.fillStartsWithAllPixels===true);
+    const invert=vectorMask.invert===true;
     const density=Math.max(0,Math.min(255,Number.isFinite(vectorMask.density)?vectorMask.density:255))/255;
     for(let p=0;p<data.length;p+=4){let a=alpha[p/4]/255;if(invert)a=1-a;a=1-(1-a)*density;data[p+3]=Math.round(data[p+3]*a);}
     return {data,width:input.width,height:input.height,applied:true};
