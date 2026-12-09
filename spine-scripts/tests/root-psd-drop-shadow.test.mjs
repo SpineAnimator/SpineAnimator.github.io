@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
 test('PSD layer effects construct ImageData with the rasterized output dimensions', () => {
   assert.match(
     source,
-    /new ImageData\(effectResult\.data,\s*effectResult\.width,\s*effectResult\.height\)/,
+    //new ImageData\\\(new Uint8ClampedArray\\\(effectResult\\.data\\\),\\s\*effectWidth,\\s\*effectHeight\\\)//,
     'expanded drop-shadow pixels must use the dimensions returned by the rasterizer'
   );
 });
