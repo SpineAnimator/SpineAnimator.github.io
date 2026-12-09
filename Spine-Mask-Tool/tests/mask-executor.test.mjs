@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, normalizeSpineImagePath, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, normalizeSpineImagePath, safeSlit, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -740,4 +740,43 @@ test('allows per-slot contour optimization to use its allocated share of the mob
   assert.ok(result.points.length <= 80);
   assert.equal(result.stats.mobileVertexBudget, 80);
   assert.equal(result.stats.mobileQualityPassed, true);
+});
+
+
+test('routes a letter counter around enclosed cavities when no straight slit is safe', () => {
+  const width = 21, height = 21, mask = new Uint8Array(width * height);
+  const outside = new Uint8Array(width * height);
+  // Thick square ring with a central counter.
+  for (let y = 3; y <= 17; y++) for (let x = 3; x <= 17; x++) {
+    if (!(x >= 7 && x <= 13 && y >= 7 && y <= 13)) mask[y * width + x] = 1;
+  }
+  // An enclosed antialiasing cavity blocks the only straight ray from this
+  // sampled counter boundary; a curved route around it remains available.
+  mask[5 * width + 10] = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (x < 3 || x > 17 || y < 3 || y > 17) outside[y * width + x] = 1;
+  }
+  const hole = { border: [7 * width + 10] };
+  const cut = safeSlit(hole, mask, outside, width, height);
+  assert.ok(cut, 'a connected curved slit should be found');
+  assert.ok(Array.isArray(cut.path), 'fallback must return the validated foreground route');
+  assert.ok(cut.path.length > 1);
+  const opened = new Uint8Array(mask);
+  for (const pixel of cut.path) opened[pixel] = 0;
+  const seen = new Uint8Array(opened.length), queue = [];
+  for (let i = 0; i < opened.length; i++) {
+    if (opened[i] && !seen[i]) {
+      queue.push(i); seen[i] = 1;
+      for (let k = 0; k < queue.length; k++) {
+        const p = queue[k], x = p % width, y = (p / width) | 0;
+        for (const n of [x ? p - 1 : -1, x < width - 1 ? p + 1 : -1,
+          y ? p - width : -1, y < height - 1 ? p + width : -1]) {
+          if (n >= 0 && opened[n] && !seen[n]) { seen[n] = 1; queue.push(n); }
+        }
+      }
+      break;
+    }
+  }
+  assert.equal(queue.length, opened.reduce((sum, value) => sum + value, 0),
+    'opening the counter must not disconnect the foreground ring');
 });
