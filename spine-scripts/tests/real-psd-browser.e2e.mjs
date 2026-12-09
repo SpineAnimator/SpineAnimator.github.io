@@ -90,6 +90,11 @@ try {
         width: psd.width, height: psd.height,
         colorMode: psd.colorMode ?? null, bitsPerChannel: psd.bitsPerChannel ?? null,
         channels: psd.channels ?? null,
+        artboards: psd.artboards ? {
+          count: Number.isFinite(psd.artboards.count) ? psd.artboards.count : null,
+          docDefaultNewArtboardBackgroundColor: color(psd.artboards.docDefaultNewArtboardBackgroundColor),
+          docDefaultNewArtboardBackgroundType: psd.artboards.docDefaultNewArtboardBackgroundType ?? null
+        } : null,
         compositorUsed: psd.compositorUsed ? {
           engine: psd.compositorUsed.engine ?? null,
           version: psd.compositorUsed.version ?? null,
@@ -101,6 +106,8 @@ try {
           compCoreGPUSupport: psd.compositorUsed.compCoreGPUSupport ?? null
         } : null,
         imageResources: psd.imageResources ? {
+          keys: Object.keys(psd.imageResources).sort(),
+          backgroundColor: color(psd.imageResources.backgroundColor),
           versionInfo: psd.imageResources.versionInfo ? {
             writerName: psd.imageResources.versionInfo.writerName ?? null,
             readerName: psd.imageResources.versionInfo.readerName ?? null,
