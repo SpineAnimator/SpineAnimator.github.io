@@ -380,8 +380,7 @@ function scheduleSelectionMask(){
   selectionMaskTimer=setTimeout(()=>{
     selectionMaskTimer=null;
     if(revision!==selectionMaskRevision||!state.json||!state.selectedChoiceIndexes.size)return;
-    automaticMakeClick=true;
-    $("do-all").click();
+    status("Selection ready · "+state.selectedChoiceIndexes.size+" layer(s). Review the preview and press Make Mask when ready.");
   },SELECTION_MASK_DELAY_MS);
 }
 async function generateSelectedObjects(){
