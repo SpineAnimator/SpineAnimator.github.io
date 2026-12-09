@@ -131,6 +131,41 @@ async function importWildcardTextureFixture(page) {
     return false;
   });
 }
+
+async function importAtlasFixture(page) {
+  const project=skeleton(["fr"]);
+  project.skins[0].attachments.fr.fr.path="total win/editable/btn_again/fr";
+  const atlas=[
+    "TOTAL_WIN.png",
+    "size: 64, 64",
+    "format: RGBA8888",
+    "filter: Linear,Linear",
+    "repeat: none",
+    "fr",
+    "  rotate: false",
+    "  xy: 0, 0",
+    "  size: 64, 64",
+    "  orig: 64, 64",
+    "  offset: 0, 0",
+    ""
+  ].join("\n");
+  await page.locator("#project-files").setInputFiles([
+    {name:"fixture.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(project))},
+    {name:"TOTAL_WIN.png",mimeType:"image/png",buffer:png(64,64)},
+    {name:"total win.atlas",mimeType:"text/plain",buffer:Buffer.from(atlas)}
+  ]);
+  await page.waitForFunction(()=>
+    document.querySelectorAll("#selection-tree input[type=checkbox]").length===3);
+  await page.waitForFunction(()=>
+    (document.querySelector("#source-name")?.textContent||"").includes("atlas region fr"));
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector("#scene-preview");
+    if(!canvas||!canvas.width||!canvas.height)return false;
+    const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=3;i<pixels.length;i+=4)if(pixels[i])return true;
+    return false;
+  });
+}
 async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
   await download.saveAs(path);
@@ -560,6 +595,18 @@ try {
   const fallback=await makeZip(page,outDir);
   assert.equal(fallback.exported.skeleton.spine,'4.3.26');
   assert.equal(fallback.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
+
+  // Regression: nested attachment paths packed as an atlas region must render,
+  // generate a mask and retain the source atlas metadata in the exported ZIP.
+  await importAtlasFixture(page);
+  const atlasTree=page.locator('#selection-tree input[type="checkbox"]');
+  await atlasTree.nth(2).check();
+  const atlasZip=await makeZip(page,outDir);
+  assert.ok(atlasZip.entries.includes('images/TOTAL_WIN.png'),
+    'atlas page texture must be preserved in the exported Spine project');
+  assert.ok(atlasZip.entries.includes('images/total win.atlas'),
+    'atlas metadata must be preserved alongside its page texture');
+  assert.equal(atlasZip.exported.skins[0].attachments[atlasZip.exported.slots.find(slot=>slot.attachment==='clip').name].clip.type,'clipping');
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
   console.log('SPINE_MASK_TOOL_CHROMIUM_E2E_PASS',JSON.stringify({
     single:{selected:1,zipEntries:single.entries.length},
