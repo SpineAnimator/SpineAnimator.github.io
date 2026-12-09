@@ -188,3 +188,13 @@ test("compact artist layout hides advanced controls without implicit grid rows",
   assert.ok(hiddenRule.includes("display:none!important"), "compact controls must be hidden with CSS");
   assert.ok(page.includes('grid-template-areas:"header" "panels" "quick" "status"'), "compact grid must contain only its visible rows");
 });
+
+test("exported Spine JSON points packed attachments at their resolved atlas region", () => {
+  const source = app();
+  const start = source.indexOf("function normalizeWildcardTexturePaths");
+  const end = source.indexOf("function colorRulesForChoice", start);
+  const normalizer = source.slice(start, end);
+  assert.ok(normalizer.includes("findAtlasRegion(state.atlases,choice)"));
+  assert.ok(normalizer.includes("region.path=asset.region?.name||basename(asset.file.name)"));
+  assert.ok(normalizer.includes("if(!hasWildcard&&!atlasMatch)continue"));
+});
