@@ -7,7 +7,7 @@ const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
 const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
 const SELECTION_MASK_DELAY_MS = 1200;
-let selectionMaskTimer = null, selectionMaskRevision = 0;
+let selectionMaskTimer = null, selectionMaskRevision = 0, automaticMakeClick = false;
 let quickPickerArmed = false;
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
@@ -377,17 +377,11 @@ function scheduleSelectionMask(){
   if(!state.json||!state.selectedChoiceIndexes.size)return;
   const revision=selectionMaskRevision,count=state.selectedChoiceIndexes.size;
   status("Selected "+count+" scene layer(s). Add another object if needed; automatic mask starts in 1.2 seconds.");
-  selectionMaskTimer=setTimeout(async()=>{
+  selectionMaskTimer=setTimeout(()=>{
     selectionMaskTimer=null;
     if(revision!==selectionMaskRevision||!state.json||!state.selectedChoiceIndexes.size)return;
-    try{
-      status("Automatically tracing and optimizing the selected scene contour…");
-      await generateSelectedObjects();
-      if(state.bridge&&state.result){
-        const saved=await writeToEditor(++bridgeWriteEpoch);
-        if(saved===false)status("Mask generated locally; Bridge synchronization was not confirmed.",true);
-      }
-    }catch(error){state.result=null;status("Automatic mask generation failed: "+error.message,true);}
+    automaticMakeClick=true;
+    $("do-all").click();
   },SELECTION_MASK_DELAY_MS);
 }
 async function generateSelectedObjects(){
@@ -939,6 +933,8 @@ $("generate").addEventListener("click", generate);
 // Reuse the validated generator and preserved-project ZIP exporter. Never
 // replace the original upload or silently choose an ambiguous Spine region.
 async function doEverything() {
+  const automatic=automaticMakeClick;
+  automaticMakeClick=false;
   cancelSelectionMaskTimer();
   if (quickBusy) return;
   if (!state.source && !state.json && !state.binary) {
@@ -986,6 +982,23 @@ async function doEverything() {
   button.textContent = "Creating…";
   try {
     let editorWriteResult = null;
+    if(automatic){
+      if(state.json){
+        await generateSelectedObjects();
+        if(!state.result)throw Error("Automatic mask generation failed.");
+        if(state.bridge){
+          editorWriteResult=await writeToEditor(++bridgeWriteEpoch);
+          if(editorWriteResult===false)
+            status("Mask generated locally; automatic Bridge synchronization was not confirmed.",true);
+        }
+      }else{
+        await generate();
+        if(!state.result)throw Error("Automatic mask generation failed.");
+      }
+      if(editorWriteResult!==false)
+        status("Automatic mask ready · "+state.result.mask.stats.vertices+" optimized vertices.");
+      return;
+    }
     if (state.json) {
       await generateSelectedObjects();
       if (!state.result) throw Error("Mask generation failed.");
