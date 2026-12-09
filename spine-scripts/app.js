@@ -221,6 +221,18 @@
           fillOpacity:layer.fillOpacity??null,
           blendMode:layer.blendMode??'normal',clipping:layer.clipping===true,
           knockout:layer.knockout??null,masks,
+          blendSemantics:{
+            blendClippendElements:layer.blendClippendElements===true,
+            blendInteriorElements:layer.blendInteriorElements===true,
+            transparencyShapesLayer:layer.transparencyShapesLayer===true,
+            transparencyProtected:layer.transparencyProtected===true,
+            protectedComposite:layer.protected?.composite===true,
+            protectedPosition:layer.protected?.position===true,
+            hasBlendingRanges:!!layer.blendingRanges,
+            blendingRangeCount:Array.isArray(layer.blendingRanges?.ranges)?layer.blendingRanges.ranges.length:0,
+            channelBlendingRestrictionCount:Array.isArray(layer.channelBlendingRestrictions)?layer.channelBlendingRestrictions.length:0,
+            filterEffectsMaskCount:Array.isArray(layer.filterEffectsMasks)?layer.filterEffectsMasks.length:0
+          },
           effects:effects?Object.keys(effects):[],
           flags:{adjustment:!!layer.adjustment,text:!!(layer.text||layer.textData||layer.typeTool),
             vector:!!(layer.vectorFill||layer.shape),smartObject:!!(layer.smartObject||layer.placedLayer||layer.linkedLayer),
@@ -237,6 +249,13 @@
         bitsPerChannel:psd.bitsPerChannel??null,channels:psd.channels??null},
       compositePixelData:{type:psd.imageData?.data?.constructor?.name||null,
         semantics:pixelDataSemantics(psd.imageData?.data),length:psd.imageData?.data?.length??null},
+      compositeAlphaSemantics:{
+        rawGlobalAlpha:psd.rawCompositeDataInfo?.globalAlpha??null,
+        signedLayerCountNegative:psd.rawCompositeDataInfo?.globalAlpha===true,
+        alphaChannelNames:Array.isArray(psd.imageResources?.alphaChannelNames)?psd.imageResources.alphaChannelNames:[],
+        globalLayerMaskPresent:!!psd.globalLayerMaskInfo,
+        mergedTransparencyChannelExpected:psd.rawCompositeDataInfo?.globalAlpha===true
+      },
       layerCount:diagnosticLayers.length,truncated:diagnosticLayers.length>=1000,
       layers:diagnosticLayers
     };
