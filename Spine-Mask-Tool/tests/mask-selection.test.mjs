@@ -208,11 +208,11 @@ second/fr
 test("live Make Mask path imports and extracts atlas-backed textures with an updated Bridge capability", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(app, /parseSpineAtlas\\(await file\\.text\\(\\)\\)/);
-  assert.match(app, /findAtlasRegion\\(state\\.atlases,\\s*c\\)/);
-  assert.match(app, /context\\.drawImage\\(pageImage/);
-  assert.match(app, /atlas-region-page-textures/);
-  assert.match(app, /state\\.atlases\\s*=\\s*\\[\\]/);
-  assert.match(app, /images\\/\\+name/);
-  assert.match(html, /app\\.js\\?v=atlas-region-textures-20261209/);
+  assert.ok(app.includes("parseSpineAtlas(await file.text())"));
+  assert.ok(app.includes("findAtlasRegion(state.atlases,c)"));
+  assert.ok(app.includes("context.drawImage(pageImage"));
+  assert.ok(app.includes("atlas-region-page-textures"));
+  assert.ok(app.includes("state.images = []; state.atlases = []"));
+  assert.ok(app.includes('const path="images/"+name'));
+  assert.ok(html.includes("app.js?v=atlas-region-textures-20261209"));
 });
