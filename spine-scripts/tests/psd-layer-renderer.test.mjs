@@ -92,6 +92,13 @@ test('raster mask density reduces mask strength instead of multiplying coverage'
   assert.equal(result.data[3],200);
 });
 
+test('ag-psd userMaskDensity uses normalized 0..1 values',()=>{
+  const source={width:1,height:1,data:new Uint8ClampedArray([10,20,30,200])};
+  const mask={userMaskDensity:0.5,imageData:{width:1,height:1,data:new Uint8ClampedArray([0,0,0,255])}};
+  const result=rasterizeLayerSource({...source,layer:{mask},bounds:{x:0,y:0}});
+  assert.equal(result.data[3],100);
+});
+
 test('feathered raster masks fail closed instead of silently dropping feather',()=>{
   const source={width:1,height:1,data:new Uint8ClampedArray([10,20,30,255])};
   const result=rasterizeLayerSource({...source,
@@ -153,6 +160,25 @@ test('vector mask boolean path operations map to Photoshop compositing operators
 
 
 
+
+test('ag-psd vectorMaskDensity uses normalized 0..1 values',()=>{
+  const previousDocument=globalThis.document;
+  const context={beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(){},fillRect(){},drawImage(){},
+    getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4).map((value,index)=>index%4===3?255:0)};}};
+  globalThis.document={createElement(){return {width:0,height:0,getContext(){return context;}};}};
+  try{
+    const source={width:1,height:1,data:new Uint8ClampedArray([1,2,3,200])};
+    const layer={vectorMask:{paths:[{open:false,fillRule:'non-zero',knots:[
+      {points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}
+    ]}]},mask:{vectorMaskDensity:0.5}};
+    const result=rasterizeLayerSource({...source,layer,bounds:{x:0,y:0},documentSize:{width:1,height:1}});
+    assert.equal(result.data[3],100);
+    assert.deepEqual(result.unsupported,[]);
+  }finally{
+    if(previousDocument===undefined)delete globalThis.document;
+    else globalThis.document=previousDocument;
+  }
+});
 
 test('vector mask density zero leaves source fully visible',()=>{
   const previousDocument=globalThis.document;
