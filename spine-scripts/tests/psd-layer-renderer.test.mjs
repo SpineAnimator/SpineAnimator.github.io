@@ -61,3 +61,22 @@ test('vector mask Bézier coordinates remain document pixels, including values b
     else globalThis.document=previousDocument;
   }
 });
+
+
+test('rasterizer accepts ag-psd mask objects that expose pixels directly',()=>{
+  const source={width:1,height:1,data:new Uint8ClampedArray([11,22,33,255])};
+  const directMask={width:1,height:1,data:new Uint8ClampedArray([0,0,0,128]),defaultColor:0};
+  const result=rasterizeLayerSource({...source,layer:{mask:directMask},bounds:{x:0,y:0}});
+  assert.deepEqual(result.applied,['mask']);
+  assert.deepEqual(result.unsupported,[]);
+  assert.equal(result.data[3],128);
+});
+
+test('raster mask coordinates are layer-relative when positionRelativeToLayer is true',()=>{
+  const source={width:2,height:1,data:new Uint8ClampedArray([1,2,3,255,4,5,6,255])};
+  const mask={positionRelativeToLayer:true,left:100,top:200,defaultColor:0,
+    imageData:{width:1,height:1,data:new Uint8ClampedArray([255,255,255,255])}};
+  const result=applyRasterMask(source,mask,{x:100,y:200});
+  assert.equal(result.data[3],255);
+  assert.equal(result.data[7],0);
+});
