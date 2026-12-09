@@ -330,6 +330,12 @@ try {
     .filter(x=>x.selected).length),0,
     'multi-region import must not guess which Spine attachment to mask');
   await page.mouse.click(sceneTarget.clientX,sceneTarget.clientY);
+  const pickDiagnostic=await page.evaluate(()=>({
+    selection:window.SpineMaskAgentControl.getSelectableObjects()
+      .filter(x=>x.selected).map(x=>({slot:x.slot,attachment:x.attachment})),
+    pick:window.SpineMaskAgentControl.getScenePickDiagnostic()
+  }));
+  console.log('MASK_SCENE_PICK_DIAGNOSTIC',JSON.stringify(pickDiagnostic));
 
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
