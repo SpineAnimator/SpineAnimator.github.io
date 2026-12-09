@@ -1126,10 +1126,12 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
     // the visible Make Mask / Generate mask button's one-shot user action.
     makeMask:async()=>{
       if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate and open the selected mask in Spine.");
+      explicitMakeMaskAction=false;
       return doEverything();
     },
     runFullWorkflow:async()=>{
       if(!explicitMakeMaskAction)throw Error("Press Make Mask to run the agent workflow and open the mask in Spine.");
+      explicitMakeMaskAction=false;
       if(!state.json)throw Error("A Spine JSON skeleton with region images is required for automated masking.");
       const hasLayerSelection=state.selectedChoiceIndexes.size>0;
       const hasColorOnlySelection=!!state.source&&state.colorSelections.length>0&&!!selectedRegion();
@@ -1154,6 +1156,7 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
     },
     generate:async()=>{
       if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate the selected mask.");
+      explicitMakeMaskAction=false;
       return doEverything();
     },
     verifyLinuxCI:()=>verifyLinuxZip(),
