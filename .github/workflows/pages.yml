@@ -90,7 +90,7 @@ jobs:
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
-    if: github.repository == 'SpineAnimator/SpineAnimator.github.io' && github.event_name != 'pull_request' && !contains(github.event.head_commit.message, 'seo-allowlist')
+    if: github.repository == 'SpineAnimator/SpineAnimator.github.io' && github.event_name == 'push' && !contains(github.event.head_commit.message, 'seo-allowlist')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
