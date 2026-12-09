@@ -68,6 +68,7 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
         run: node Spine-Mask-Tool/tests/ui.e2e.mjs
+      # Covers both the deterministic adapter and the pinned real ag-psd PSD fixture.
       - name: Exercise root PSD Drop Shadow handling with parser adapter fixture in Chromium
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
