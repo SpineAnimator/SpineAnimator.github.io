@@ -131,6 +131,38 @@ async function importWildcardTextureFixture(page) {
     return false;
   });
 }
+async function importPackedAtlasRegionFixture(page) {
+  const project=skeleton(['fr-slot']);
+  project.skins[0].attachments['fr-slot']['fr-slot'].path='total win/editable/btn_again/fr';
+  project.skins[0].attachments['fr-slot']['fr-slot'].width=48;
+  project.skins[0].attachments['fr-slot']['fr-slot'].height=48;
+  const atlas=`TOTAL_WIN.png
+size: 48, 48
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+
+total win/editable/btn_again/fr
+  rotate: false
+  xy: 0, 0
+  size: 48, 48
+  orig: 48, 48
+  offset: 0, 0
+  index: -1
+`;
+  await page.locator('#project-files').setInputFiles([
+    {name:'editor-export.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))},
+    {name:'total win.atlas',mimeType:'text/plain',buffer:Buffer.from(atlas)},
+    {name:'TOTAL_WIN.png',mimeType:'image/png',buffer:png()}
+  ]);
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector('#scene-preview');
+    if(!canvas)return false;
+    const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=3;i<data.length;i+=4)if(data[i])return true;
+    return false;
+  });
+}
 async function importUnmatchedTextureFallbackFixture(page) {
   const project=skeleton(['body-slot']);
   project.skins[0].attachments['body-slot']['body-slot'].path='atlas/body-region';
@@ -231,6 +263,13 @@ try {
   // If an Editor export contains a texture filename that does not resolve
   // against its attachment path, the imported PNG must still be visible in
   // the fallback scene and must not be classified as a preview error.
+  await importPackedAtlasRegionFixture(page);
+  const atlasPreview=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus().preview);
+  assert.equal(atlasPreview.visible,true,
+    'a folder-qualified Spine atlas region must render from its packed page texture');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
+
   await importUnmatchedTextureFallbackFixture(page);
   const fallbackPreview=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus().preview);
   assert.deepEqual(fallbackPreview,{visible:true,mode:'texture-fallback',imageCount:1},
