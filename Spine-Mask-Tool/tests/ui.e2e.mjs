@@ -113,6 +113,21 @@ async function importFixture(page,names,texture=png) {
     return false;
   });
 }
+async function importSingleUnmatchedTextureFixture(page) {
+  const files = [
+    {name:'mismatch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(['sprite-region'])))},
+    {name:'texture-export.png',mimeType:'image/png',buffer:png()}
+  ];
+  await page.locator('#project-files').setInputFiles(files);
+  await page.waitForFunction(() =>
+    (document.querySelector('#source-name')?.textContent || '').startsWith('texture-export.png'));
+  const visible = await page.locator('#preview').evaluate(el => {
+    const pixels = el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+    for (let i=3; i<pixels.length; i+=4) if (pixels[i] > 0) return true;
+    return false;
+  });
+  assert.equal(visible,true,'the sole supplied PNG must appear in the source preview even when its filename differs from the Spine region path');
+}
 async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
   await download.saveAs(path);
@@ -175,6 +190,10 @@ try {
   }
   assert.equal(await page.locator('#quick-from-spine').isVisible(),false,
     'quick controls must not overlap the advanced Agents interface');
+  // Regression: a JSON project plus one PNG must show the PNG immediately,
+  // even when its filename does not match the selected region path.
+  await importSingleUnmatchedTextureFixture(page);
+  await page.locator('#reset').click();
   await modeToggle.click();
   assert.equal(await modeToggle.textContent(),'Agents');
   assert.equal(await page.locator('#agent-controls').isVisible(),false);
