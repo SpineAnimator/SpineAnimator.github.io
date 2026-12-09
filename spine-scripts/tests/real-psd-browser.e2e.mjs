@@ -266,6 +266,51 @@ try {
       let mergedAlphaExceedsLayerStackPixels = 0, layerStackAlphaExceedsMergedPixels = 0;
       let alphaDeltaSum = 0, alphaDeltaMax = 0;
       const mergedAlpha = psd.imageData?.data || null;
+      const manualAlphaMismatchDetail = (() => {
+        if (!mergedAlpha || mergedAlpha.length !== manualAlpha.length * 4) return null;
+        const histogram = {
+          zero: 0, one: 0, twoToThree: 0, fourToEight: 0,
+          nineToThirtyTwo: 0, thirtyThreeToOneTwentySeven: 0, oneTwentyEightToTwoFiftyFour: 0, twoFiftyFive: 0
+        };
+        const samples = [];
+        for (let pixel = 0; pixel < manualAlpha.length; pixel++) {
+          const merged = mergedAlpha[pixel * 4 + 3];
+          const stacked = manualAlpha[pixel];
+          const delta = Math.abs(merged - stacked);
+          if (delta === 0) histogram.zero++;
+          else if (delta === 1) histogram.one++;
+          else if (delta <= 3) histogram.twoToThree++;
+          else if (delta <= 8) histogram.fourToEight++;
+          else if (delta <= 32) histogram.nineToThirtyTwo++;
+          else if (delta <= 127) histogram.thirtyThreeToOneTwentySeven++;
+          else if (delta <= 254) histogram.oneTwentyEightToTwoFiftyFour++;
+          else histogram.twoFiftyFive++;
+          if (!delta) continue;
+          const candidate = {
+            pixel, x: pixel % psd.width, y: Math.floor(pixel / psd.width),
+            mergedAlpha: merged, layerStackAlpha: stacked,
+            effectAwareAlpha: effectAwareAlpha[pixel], delta
+          };
+          let insertAt = samples.findIndex(sample => candidate.delta > sample.delta);
+          if (insertAt < 0) insertAt = samples.length;
+          samples.splice(insertAt, 0, candidate);
+          if (samples.length > 12) samples.pop();
+        }
+        for (const sample of samples) {
+          sample.contributors = [];
+          for (let index = 0; index < alphaLeaves.length; index++) {
+            const layer = alphaLeaves[index], image = layer.imageData;
+            const sx = sample.x - (Number.isFinite(layer.left) ? layer.left : 0);
+            const sy = sample.y - (Number.isFinite(layer.top) ? layer.top : 0);
+            if (sx < 0 || sy < 0 || sx >= image.width || sy >= image.height) continue;
+            const alpha = image.data[(sy * image.width + sx) * 4 + 3];
+            if (alpha > 0) sample.contributors.push({
+              index, name: String(layer.name || ''), alpha
+            });
+          }
+        }
+        return { histogram, largestMismatchSamples: samples };
+      })();
       const effectAwareAlphaAudit = (() => {
         if (!mergedAlpha || mergedAlpha.length !== effectAwareAlpha.length * 4) return null;
         let mismatchPixels = 0, mismatchOver1Pixels = 0, deltaSum = 0, maxAlphaDelta = 0;
@@ -1039,6 +1084,7 @@ try {
             meanAbsoluteAlphaDelta: mergedAlpha?.length ? alphaDeltaSum / (mergedAlpha.length / 4) : null,
             maxAlphaDelta: alphaDeltaMax,
             translationScan: alphaTranslationScan,
+            mismatchDetail: manualAlphaMismatchDetail,
             withLayerEffects: effectAwareAlphaAudit
           },
           compositeChannels: {
