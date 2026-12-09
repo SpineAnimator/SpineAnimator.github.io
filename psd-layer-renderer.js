@@ -37,12 +37,11 @@
     }
     return {data,width,height,applied:true};
   }
-  function pointXY(knot,index,width,height){
+  function pointXY(knot,index){
     const p=knot.points||[];
-    let x=Number(p[index*2]),y=Number(p[index*2+1]);
+    const x=Number(p[index*2]),y=Number(p[index*2+1]);
     if(!Number.isFinite(x)||!Number.isFinite(y))throw new Error('Vector mask contains invalid Bézier coordinates');
-    // ag-psd stores Photoshop path coordinates normalized to the document canvas.
-    if(Math.abs(x)<=1&&Math.abs(y)<=1){x*=width;y*=height;}
+    // ag-psd exposes Photoshop path coordinates in document pixels, including fractions.
     return {x,y};
   }
   function applyVectorMask(input,vectorMask,documentSize,layerBounds){
@@ -56,14 +55,13 @@
     for(const path of paths){
       const knots=path.knots||[];
       if(knots.length<2)continue;
-      const first=pointXY(knots[0],0,documentSize.width,documentSize.height);
-      const firstAnchor=pointXY(knots[0],1,documentSize.width,documentSize.height);
+      const firstAnchor=pointXY(knots[0],1);
       ctx.moveTo(firstAnchor.x-layerBounds.x,firstAnchor.y-layerBounds.y);
       for(let i=1;i<knots.length;i++){
         const prev=knots[i-1],next=knots[i];
-        const c1=pointXY(prev,2,documentSize.width,documentSize.height);
-        const c2=pointXY(next,0,documentSize.width,documentSize.height);
-        const end=pointXY(next,1,documentSize.width,documentSize.height);
+        const c1=pointXY(prev,2);
+        const c2=pointXY(next,0);
+        const end=pointXY(next,1);
         ctx.bezierCurveTo(c1.x-layerBounds.x,c1.y-layerBounds.y,c2.x-layerBounds.x,c2.y-layerBounds.y,end.x-layerBounds.x,end.y-layerBounds.y);
       }
       if(!path.open)ctx.closePath();
