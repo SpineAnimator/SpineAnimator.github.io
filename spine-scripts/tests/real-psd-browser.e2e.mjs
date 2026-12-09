@@ -125,6 +125,65 @@ try {
         }
       };
       compositeAlphaLayers(psd.children);
+      const effectAwareAlpha = new Uint8ClampedArray(psd.width * psd.height);
+      const effectAwareAlphaStats = {
+        rasterizedLayerCount: 0, effectLayerCount: 0, unsupportedEffectCount: 0,
+        invalidBufferCount: 0, rasterizerErrorCount: 0
+      };
+      const compositeAlphaWithLayerEffects = layers => {
+        for (const layer of layers || []) {
+          if (layer.hidden === true) continue;
+          if (Array.isArray(layer.children) && layer.children.length) {
+            compositeAlphaWithLayerEffects(layer.children);
+            continue;
+          }
+          const image = layer.imageData || null;
+          if (!image?.data || !Number.isInteger(image.width) || !Number.isInteger(image.height)) continue;
+          const opacityValue = Number.isFinite(layer.opacity) ? Number(layer.opacity) : 1;
+          const opacity = Math.max(0, Math.min(1, opacityValue > 1 ? opacityValue / 255 : opacityValue));
+          const pixels = new Uint8ClampedArray(image.data);
+          if (opacity !== 1) {
+            for (let p = 3; p < pixels.length; p += 4) pixels[p] = pixels[p] * opacity;
+          }
+          let result;
+          try {
+            if (!window.SpineLayerEffects?.rasterizeLayerEffects) {
+              effectAwareAlphaStats.rasterizerErrorCount++;
+              continue;
+            }
+            result = window.SpineLayerEffects.rasterizeLayerEffects({
+              width: image.width, height: image.height, data: pixels, effects: layer.effects
+            });
+          } catch {
+            effectAwareAlphaStats.rasterizerErrorCount++;
+            continue;
+          }
+          if (!result?.data || !Number.isInteger(result.width) || !Number.isInteger(result.height) ||
+              result.width < 1 || result.height < 1 || result.data.length !== result.width * result.height * 4) {
+            effectAwareAlphaStats.invalidBufferCount++;
+            continue;
+          }
+          effectAwareAlphaStats.rasterizedLayerCount++;
+          if (result.applied?.length) effectAwareAlphaStats.effectLayerCount++;
+          effectAwareAlphaStats.unsupportedEffectCount += result.unsupported?.length || 0;
+          const offset = result.offset || { x: 0, y: 0 };
+          const left = (Number.isFinite(layer.left) ? layer.left : 0) + (Number(offset.x) || 0);
+          const top = (Number.isFinite(layer.top) ? layer.top : 0) + (Number(offset.y) || 0);
+          for (let sy = 0; sy < result.height; sy++) {
+            const y = top + sy;
+            if (y < 0 || y >= psd.height) continue;
+            for (let sx = 0; sx < result.width; sx++) {
+              const x = left + sx;
+              if (x < 0 || x >= psd.width) continue;
+              const sourceAlpha = result.data[(sy * result.width + sx) * 4 + 3];
+              const index = y * psd.width + x;
+              const destinationAlpha = effectAwareAlpha[index];
+              effectAwareAlpha[index] = Math.round(sourceAlpha + destinationAlpha * (1 - sourceAlpha / 255));
+            }
+          }
+        }
+      };
+      compositeAlphaWithLayerEffects(psd.children);
       const alphaLeaves = (psd.children || []).filter(layer =>
         layer.hidden !== true && layer.imageData?.data &&
         Number.isInteger(layer.imageData.width) && Number.isInteger(layer.imageData.height));
@@ -207,6 +266,28 @@ try {
       let mergedAlphaExceedsLayerStackPixels = 0, layerStackAlphaExceedsMergedPixels = 0;
       let alphaDeltaSum = 0, alphaDeltaMax = 0;
       const mergedAlpha = psd.imageData?.data || null;
+      const effectAwareAlphaAudit = (() => {
+        if (!mergedAlpha || mergedAlpha.length !== effectAwareAlpha.length * 4) return null;
+        let mismatchPixels = 0, mismatchOver1Pixels = 0, deltaSum = 0, maxAlphaDelta = 0;
+        let effectAwareAlphaPixels = 0, mergedAlphaPixels = 0;
+        for (let pixel = 0; pixel < effectAwareAlpha.length; pixel++) {
+          const actual = mergedAlpha[pixel * 4 + 3];
+          const expected = effectAwareAlpha[pixel];
+          if (expected > 0) effectAwareAlphaPixels++;
+          if (actual > 0) mergedAlphaPixels++;
+          const delta = Math.abs(actual - expected);
+          if (delta) mismatchPixels++;
+          if (delta > 1) mismatchOver1Pixels++;
+          deltaSum += delta;
+          if (delta > maxAlphaDelta) maxAlphaDelta = delta;
+        }
+        return {
+          ...effectAwareAlphaStats, mismatchPixels, mismatchOver1Pixels,
+          effectAwareAlphaPixels, mergedAlphaPixels,
+          meanAbsoluteAlphaDelta: deltaSum / effectAwareAlpha.length,
+          maxAlphaDelta
+        };
+      })();
       if (mergedAlpha) for (let p = 0, index = 0; p < mergedAlpha.length; p += 4, index++) {
         if (manualAlpha[index] > 0) manualAlphaPixels++;
         if (mergedAlpha[p + 3] > 0) mergedAlphaPixels++;
@@ -957,7 +1038,8 @@ try {
             layerStackAlphaExceedsMergedPixels,
             meanAbsoluteAlphaDelta: mergedAlpha?.length ? alphaDeltaSum / (mergedAlpha.length / 4) : null,
             maxAlphaDelta: alphaDeltaMax,
-            translationScan: alphaTranslationScan
+            translationScan: alphaTranslationScan,
+            withLayerEffects: effectAwareAlphaAudit
           },
           compositeChannels: {
             count: Number.isFinite(psd.channels) ? psd.channels : null,
