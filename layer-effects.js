@@ -245,7 +245,9 @@
       const distance=unitPixels(effect.distance,'dropShadow.distance',scale,0);
       const spreadPercent=unitPixels(effect.choke,'dropShadow.spread',1,0);
       const localAngle=finite(effect.angle,NaN);
-      const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:localAngle;
+      if(effect.useGlobalLight===true&&!Number.isFinite(globalAngle))
+        throw new Error('dropShadow global-light angle is missing; refusing to substitute the local angle');
+      const angle=effect.useGlobalLight===true?globalAngle:localAngle;
       const opacity=finite(effect.opacity,1),color=effect.color;
       if(!Number.isFinite(angle)||size<0||distance<0||!Number.isFinite(spreadPercent)||opacity<0||opacity>1||
         !color||![color.r,color.g,color.b].every(Number.isFinite))
