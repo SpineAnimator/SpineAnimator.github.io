@@ -788,24 +788,39 @@ function applyColorSample(sample,event){
 }
 function handleSceneColorPick(event){
   const scene=state.scene,point=scenePointFromEvent(event);
-  if(!scene||!point)return;
+  if(!scene||!point){
+    state.lastScenePickDiagnostic={mode:"color",received:true,sceneReady:!!scene,canvasPoint:point||null,hit:null,checks:[]};
+    return;
+  }
   const world=[
     scene.minX+(point.x-scene.offsetX)/scene.scale,
     scene.maxY-(point.y-scene.offsetY)/scene.scale
   ];
   let sample=null;
+  const checks=[];
   try{
     for(let index=scene.items.length-1;index>=0;index--){
       const item=scene.items[index],local=pointThroughMatrix(item.inverse,world);
       const x=Math.floor(local[0]),y=Math.floor(local[1]);
-      if(x<0||y<0||x>=item.im.width||y>=item.im.height)continue;
+      const inBounds=x>=0&&y>=0&&x<item.im.width&&y<item.im.height;
+      if(!inBounds){
+        checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
+          imageSize:[item.im.width,item.im.height],inBounds:false,alpha:null,color:null});
+        continue;
+      }
       const candidate=imagePixelAt(item.im,x,y);
+      checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
+        imageSize:[item.im.width,item.im.height],inBounds:true,alpha:candidate.alpha,color:candidate.color});
       if(candidate.alpha>=24){sample=candidate;break;}
     }
   }catch(error){
+    state.lastScenePickDiagnostic={mode:"color",received:true,canvasPoint:point,worldPoint:world,checks,error:error.message};
     status("Full Preview eyedropper failed: "+error.message,true);
     return;
   }
+  state.lastScenePickDiagnostic={mode:"color",received:true,canvasPoint:point,worldPoint:world,
+    scene:{minX:scene.minX,maxY:scene.maxY,scale:scene.scale,offsetX:scene.offsetX,offsetY:scene.offsetY},
+    checks,sample:sample?{color:sample.color,alpha:sample.alpha}:null};
   if(!sample){
     status("No visible artwork at this point. Pick a non-transparent pixel.",true);
     return;
