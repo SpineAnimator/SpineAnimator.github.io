@@ -51,7 +51,7 @@ bgbb
 
 test('matches Spine atlas regions by full path before unique leaf name', () => {
   const regions = [
-    { page:'TOTAL_WIN.png', name:'total win/editable/btn_again/fr' },
+    { page:'TOTAL_WIN.png', name:'editable/btn_again/fr' },
     { page:'TOTAL_WIN_1.png', name:'other/fr' }
   ];
   assert.equal(findSpineAtlasRegion({path:'total win/editable/btn_again/fr',attachment:'fr'},regions), regions[0]);
