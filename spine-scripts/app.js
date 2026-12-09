@@ -66,11 +66,51 @@
     out.getContext('2d').drawImage(source,bounds.x,bounds.y,bounds.width,bounds.height,pad,pad,Math.round(bounds.width*scale),Math.round(bounds.height*scale));
     return{canvas:out,offset:{x:bounds.x,y:bounds.y},bounds:{width:w,height:h}};
   }
+  function parsePsdHeader(buffer){
+    const view=new DataView(buffer);
+    if(buffer.byteLength<26)return{byteLength:buffer.byteLength,headerComplete:false};
+    return{
+      byteLength:buffer.byteLength,version:view.getUint16(4,false),
+      channels:view.getUint16(12,false),height:view.getUint32(14,false),
+      width:view.getUint32(18,false),bitsPerChannel:view.getUint16(22,false),
+      colorMode:view.getUint16(24,false)
+    };
+  }
+  function readPsdWithImageDataAudit(parser,buffer){
+    const NativeImageData=window.ImageData;
+    let invalidBuffer=null;
+    const auditedImageData=new Proxy(NativeImageData,{construct(target,args){
+      const data=args[0],width=args[1],height=args[2];
+      if(ArrayBuffer.isView(data)&&Number.isInteger(width)&&Number.isInteger(height)){
+        const expectedLength=width*height*4;
+        if(data.length!==expectedLength){
+          invalidBuffer={
+            dataType:data.constructor?.name||'TypedArray',dataLength:data.length,
+            width,height,expectedLength,byteLength:data.byteLength,
+            bytesPerElement:data.BYTES_PER_ELEMENT||null,
+            stack:(new Error('ImageData construction trace')).stack?.split('\\n').slice(1,7)||[]
+          };
+        }
+      }
+      return Reflect.construct(target,args,target);
+    }});
+    try{
+      window.ImageData=auditedImageData;
+      return parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
+    }catch(error){
+      const header=parsePsdHeader(buffer);
+      if(invalidBuffer){
+        window.__saPsdImageDataFailure={header,invalidBuffer,error:String(error?.message||error)};
+        throw Error('PSD ImageData buffer mismatch: '+JSON.stringify(window.__saPsdImageDataFailure));
+      }
+      throw error;
+    }finally{window.ImageData=NativeImageData;}
+  }
   function parsePsd(buffer){
     const sig=new Uint8Array(buffer,0,Math.min(4,buffer.byteLength));
     if(sig.length!==4||String.fromCharCode(...sig)!=='8BPS')throw Error('Invalid PSD / PSB header.');
     const parser=window.agPsd||window['ag-psd'];if(!parser?.readPsd)throw Error('PSD parser failed to load.');
-    const psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
+    const psd=readPsdWithImageDataAudit(parser,buffer);
     const resolutionInfo=psd.imageResources?.resolutionInfo;
     const resolutionValue=Number.isFinite(resolutionInfo?.horizontalResolution)&&resolutionInfo.horizontalResolution>0
       ? resolutionInfo.horizontalResolution : null;
