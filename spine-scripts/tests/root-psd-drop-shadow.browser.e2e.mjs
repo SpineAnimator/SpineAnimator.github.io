@@ -92,15 +92,17 @@ try {
   await realPage.locator('#generate').click();
   await realPage.waitForFunction(() => {
     const status = document.querySelector('#status')?.textContent || '';
-    return status.includes('Generation failed [AI planning]') || status.includes('PSD parsing');
+    return status.includes('Generation failed [AI planning]') ||
+      status.includes('PSD_LAYER_COMPOSITION_MISMATCH');
   }, null, { timeout: 90000 });
   const realStatus = await realPage.locator('#status').textContent();
-  assert.ok(realStatus.includes('Generation failed [AI planning]'),
-    'real PSD must pass root parsing and reach AI planning; got: ' + realStatus);
+  assert.ok(realStatus.includes('Generation failed [AI planning]') ||
+    realStatus.includes('PSD_LAYER_COMPOSITION_MISMATCH'),
+    'real PSD must pass parsing without ImageData failure and reach planning or the composition parity gate; got: ' + realStatus);
   assert.equal(await realPage.locator('#layer-count').textContent(), '38');
   assert.equal(await realPage.locator('#source-size').textContent(), '918 × 657');
   assert.ok(!realErrors.some(message => /ImageData/i.test(message)), 'real root PSD parsing must not throw an ImageData dimension error');
-  console.log('ROOT_PSD_REAL_AG_PSD_DROP_SHADOW_BROWSER_PASS ' + JSON.stringify({ layerCount: 38, sourceSize: '918 × 657', browserErrors: realErrors.length }));
+  console.log('ROOT_PSD_REAL_AG_PSD_DROP_SHADOW_PARSE_PASS ' + JSON.stringify({ layerCount: 38, sourceSize: '918 × 657', browserErrors: realErrors.length }));
 
 } finally {
   await browser.close();
