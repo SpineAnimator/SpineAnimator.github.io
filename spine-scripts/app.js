@@ -27,14 +27,33 @@
     if(on){let i=0;const paint=()=>{$('processingTitle').textContent=messages[i%messages.length][0];$('processingSub').textContent=messages[i%messages.length][1];i++;};paint();state.timer=setInterval(paint,1250);}
   }
   function bytesLabel(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
-  function canvasOf(value){
+  function checkedImageData(data,width,height,stage){
+    const expectedLength=Number.isInteger(width)&&Number.isInteger(height)&&width>0&&height>0
+      ? width*height*4 : null;
+    const actualLength=data&&Number.isFinite(data.length)?data.length:null;
+    if(expectedLength===null||actualLength!==expectedLength){
+      const diagnostic={stage,width,height,expectedLength,actualLength,
+        dataType:data?.constructor?.name||typeof data};
+      console.error('[PSD ImageData construction failed]',diagnostic);
+      throw new RangeError('PSD ImageData construction failed at '+stage+
+        ': expected '+(expectedLength===null?'valid positive integer dimensions':expectedLength+' bytes')+
+        ', actual '+(actualLength===null?'unavailable':actualLength)+
+        ' (width='+width+', height='+height+').');
+    }
+    return new ImageData(data,width,height);
+  }
+  function canvasOf(value,stage='PSD canvas'){
     if(!value)return null;
     if(value instanceof HTMLCanvasElement)return value;
     const image=value.imageData||value;
-    if(image instanceof ImageData){const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(image,0,0);return c;}
+    if(image instanceof ImageData){
+      checkedImageData(image.data,image.width,image.height,stage+' (existing ImageData)');
+      const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+      c.getContext('2d').putImageData(image,0,0);return c;
+    }
     if(image.data&&Number.isFinite(image.width)&&Number.isFinite(image.height)){
       const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
-      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(image.data),image.width,image.height),0,0);return c;
+      c.getContext('2d').putImageData(checkedImageData(new Uint8ClampedArray(image.data),image.width,image.height,stage),0,0);return c;
     }
     if(image.canvas instanceof HTMLCanvasElement)return image.canvas;
     return null;
@@ -47,7 +66,7 @@
     if(x1<0)return{x:0,y:0,width:w,height:h};
     return{x:x0,y:y0,width:x1-x0+1,height:y1-y0+1};
   }
-  function applyOpacity(source,opacity){
+  function applyOpacity(source,opacity,stage='PSD layer opacity'){
     if(!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('PSD layer opacity must resolve to 0..1.');
     if(opacity===1)return source;
     const rasterizer=window.SpineLayerEffects;
@@ -55,7 +74,7 @@
     const pixels=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,source.width,source.height);
     const data=rasterizer.applyLayerOpacity(pixels.data,source.width,source.height,opacity*255);
     const out=document.createElement('canvas');out.width=source.width;out.height=source.height;
-    out.getContext('2d').putImageData(new ImageData(data,source.width,source.height),0,0);
+    out.getContext('2d').putImageData(checkedImageData(data,source.width,source.height,stage+' output'),0,0);
     return out;
   }
   function makeAttachment(source,scale,padding,trim){
@@ -79,7 +98,7 @@
       : resolutionInfo?.horizontalResolutionUnit==='PPCM'&&resolutionValue!==null ? resolutionValue*2.54 : null;
     const psdEffectResolutionScale=resolutionDpi!==null ? resolutionDpi/72 : 1;
     if(!Number.isInteger(psd.width)||!Number.isInteger(psd.height)||psd.width<1||psd.height<1||psd.width*psd.height>25000000)throw Error('Unsupported PSD canvas dimensions.');
-    const candidates=[psd.imageData,psd.canvas,psd].map(canvasOf).filter(Boolean);
+    const candidates=[psd.imageData,psd.canvas,psd].map((value,index)=>canvasOf(value,'PSD composite candidate '+index)).filter(Boolean);
     const composite=candidates.find(c=>c.width===psd.width&&c.height===psd.height);
     if(!composite)throw Error('PSD composite is missing or does not match the original canvas.');
     const rows=[],flat=[],sourceLayers=[],debugRawLayers=[],names=new Set(),unsupported=[];
@@ -124,7 +143,7 @@
         if(!Number.isFinite(effectiveOpacity)||effectiveOpacity<0||effectiveOpacity>1)addUnsupported(sourceName,'effective group/layer opacity is outside 0..1');
         const isGroup=Array.isArray(layer.children)&&layer.children.length>0;
         const left=Number(layer.left||0),top=Number(layer.top||0);
-        const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer);
+        const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer,'PSD layer '+index+' "'+sourceName+'"');
         const sourceBounds={x:left,y:top,width:rawCanvas?.width||Math.max(0,Number(layer.right||left)-left),height:rawCanvas?.height||Math.max(0,Number(layer.bottom||top)-top)};
         const hasSmartSource=hasData(layer.smartObject)||hasData(layer.placedLayer)||hasData(layer.linkedLayer);
         const record={id,sourceName,sourceIndex:index,sourceRecordId:sourceRecordId===null?null:String(sourceRecordId),
@@ -164,7 +183,7 @@
           else record.kind='empty';
           continue;
         }
-        let attachmentSource=applyOpacity(rawCanvas,Math.max(0,Math.min(1,effectiveOpacity))),effectOffset={x:0,y:0};
+        let attachmentSource=applyOpacity(rawCanvas,Math.max(0,Math.min(1,effectiveOpacity)),'PSD layer '+index+' "'+sourceName+'" opacity'),effectOffset={x:0,y:0};
         if(hasData(layer.effects)){
           const rasterizer=window.SpineLayerEffects;
           if(!rasterizer?.rasterizeLayerEffects)throw Error('PSD layer-effect rasterizer failed to load.');
@@ -180,7 +199,7 @@
           const baked=document.createElement('canvas');
           baked.width=effectResult.width||attachmentSource.width;
           baked.height=effectResult.height||attachmentSource.height;
-          baked.getContext('2d').putImageData(new ImageData(effectResult.data,baked.width,baked.height),0,0);
+          baked.getContext('2d').putImageData(checkedImageData(effectResult.data,baked.width,baked.height,'PSD layer '+index+' "'+sourceName+'" effects output'),0,0);
           attachmentSource=baked;
         }
         const attachment=makeAttachment(attachmentSource,scale,padding,trim);
