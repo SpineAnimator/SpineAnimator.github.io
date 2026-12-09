@@ -188,6 +188,14 @@ try {
   // Importing a one-region Spine project must not select, generate, download,
   // or open a mask. Color-only selection is a valid explicit target workflow.
   await importFixture(page,['body'],colorFixturePng);
+  await page.evaluate(()=>window.SpineMaskAgentControl.generate());
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'Agent generate must not make a mask without an explicit target selection');
+  assert.equal(downloadCount,0,'Agent generate without a selection must not export');
+  await page.evaluate(()=>window.SpineMaskAgentControl.verifyLinuxCI());
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'Linux verification must not create a missing mask implicitly');
+  assert.equal(downloadCount,0,'Linux verification without Make Mask must not export');
   const singleTree=page.locator('#selection-tree input[type="checkbox"]');
   assert.equal(await singleTree.count(),3);
   assert.equal(await singleTree.evaluateAll(boxes=>boxes.filter(box=>box.checked).length),0,
