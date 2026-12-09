@@ -35,7 +35,7 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.match(page, /..\/layer-effects\.js/);
   assert.match(app, /window\.SpineLayerEffects/);
   assert.match(app, /rasterizeLayerEffects\(/);
-  assert.match(app, /function applyOpacity\(source,opacity\)/);
+  assert.match(app, /function applyOpacity\\(source,opacity(?:,stage='PSD layer opacity')?\\)/);
   assert.match(app, /applyOpacity\(rawCanvas,Math\.max\(0,Math\.min\(1,effectiveOpacity\)\)\)/);
   assert.match(app, /parentOpacity=1/);
   assert.match(app, /effectOffset\.x\+attachment\.offset\.x/);
@@ -55,5 +55,5 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
 test('priority ag-psd parser keeps decoded pixel buffers as ImageData to avoid canvas premultiplied-alpha loss',()=>{
   assert.match(app,/readPsd\(buffer,\{skipThumbnail:true,useImageData:true\}\)/);
   assert.match(app,/image\.data&&Number\.isFinite\(image\.width\)&&Number\.isFinite\(image\.height\)/);
-  assert.match(app,/new ImageData\(new Uint8ClampedArray\(image\.data\),image\.width,image\.height\)/);
+  assert.match(app,/checkedImageData\\(new Uint8ClampedArray\\(image\\.data\\),image\\.width,image\\.height,stage\\)/);
 });
