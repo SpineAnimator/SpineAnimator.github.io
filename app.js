@@ -467,16 +467,23 @@
     throw Error('Source unavailable or empty. Choose the original PSD using File, or paste a working public Drive/storage.to link. Routes: ' +
       failures.slice(0, 5).join(' | ').slice(0, 600));
   }
-  function canvasOf(img) {
+  function canvasOf(img, label = 'image') {
     if (!img) return null;
     if (img instanceof HTMLCanvasElement) return img;
     const width = Number(img.width), height = Number(img.height);
-    if (!(width > 0 && height > 0)) return null;
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1)
+      throw new Error('PSD_IMAGE_DATA_DIMENSIONS_INVALID [' + label + ']: ' +
+        img.width + '×' + img.height + ' must be positive integer dimensions.');
     const c = document.createElement('canvas');
     c.width = width; c.height = height;
-    if (img.data && img.data.length === width * height * 4)
+    if (img.data != null) {
+      const expected = width * height * 4;
+      const actual = img.data && Number.isSafeInteger(img.data.length) ? img.data.length : -1;
+      if (actual !== expected)
+        throw new Error('PSD_IMAGE_DATA_BUFFER_INVALID [' + label + ']: ' + actual +
+          ' samples for ' + width + '×' + height + '; expected ' + expected + ' RGBA samples.');
       c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data), width, height), 0, 0);
-    else if (img.canvas instanceof HTMLCanvasElement) c.getContext('2d').drawImage(img.canvas, 0, 0);
+    } else if (img.canvas instanceof HTMLCanvasElement) c.getContext('2d').drawImage(img.canvas, 0, 0);
     else return null;
     return c;
   }
@@ -489,7 +496,7 @@
     const psd = parser.readPsd(buffer, { useImageData: true, skipThumbnail: true });
     if (!(psd.width > 0 && psd.height > 0) || psd.width * psd.height > 25000000)
       throw Error('Unsupported PSD dimensions');
-    const composite = canvasOf(psd.imageData || psd.canvas || psd);
+    const composite = canvasOf(psd.imageData || psd.canvas || psd, 'composite');
     if (!composite) throw Error('PSD composite is unavailable');
     const layers = [], renderLayers = [], names = new Set();
     function walk(container, visible = true, opacity = 1) {
@@ -502,7 +509,7 @@
         if (alpha > 1) alpha /= 255;
         alpha = Math.max(0, Math.min(1, alpha * opacity));
         if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
-        const original = canvasOf(layer.imageData || layer.canvas || layer);
+        const original = canvasOf(layer.imageData || layer.canvas || layer, 'layer "' + String(layer.name || 'unnamed') + '"');
         if (!original) continue;
         const canvas = document.createElement('canvas');
         canvas.width = original.width; canvas.height = original.height;
