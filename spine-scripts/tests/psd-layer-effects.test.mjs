@@ -74,3 +74,15 @@ test('gradient and pattern strokes remain fail-closed',()=>{
     assert.ok(result.unsupported.some(item=>item.startsWith('stroke')));
   }
 });
+
+test('active stroke diagnostics preserve original effect-array indices',()=>{
+  const result=rasterizeLayerEffects({...pixel(),effects:{stroke:[
+    {enabled:false},
+    {enabled:true,size:{units:'Pixels',value:2},position:'outside',fillType:'gradient',
+      color:{r:255,g:0,b:0},opacity:1}
+  ]}});
+  assert.ok(result.unsupported.some(item=>item.startsWith('stroke[1]:')),
+    'unsupported active stroke must retain its source array index');
+  assert.ok(!result.unsupported.some(item=>item.startsWith('stroke[0]:')),
+    'disabled stroke must not shift the diagnostic index');
+});
