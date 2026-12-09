@@ -122,7 +122,7 @@
     for(const effect of effects){
       const size=unitPixels(effect.size,'innerShadow.size',scale,0),distance=unitPixels(effect.distance,'innerShadow.distance',scale,0),choke=unitPixels(effect.choke,'innerShadow.choke',1,0),localAngle=finite(effect.angle,NaN);
       if(effect.useGlobalLight===true&&!Number.isFinite(globalAngle))throw new Error('innerShadow global-light angle is missing; refusing to substitute the local angle');
-      const angle=effect.useGlobalLight===true?globalAngle:localAngle,opacity=finite(effect.opacity,1),color=effect.color;
+      const angle=effect.useGlobalLight===true?globalAngle:localAngle,opacity=finite(effect.opacity,1),color=normalizeEffectColor(effect.color,'innerShadow');
       if(!Number.isFinite(angle)||size<0||size>512||distance<0||distance>512||!Number.isFinite(choke)||choke<0||choke>100||opacity<0||opacity>1||!color||![color.r,color.g,color.b].every(channel=>Number.isFinite(channel)&&channel>=0&&channel<=255))
         throw new Error('innerShadow requires angle, size/distance within 0..512 px, choke within 0..100, opacity within 0..1 and RGB channels within 0..255');
       if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('innerShadow blend mode '+effect.blendMode+' is not supported');
@@ -138,7 +138,7 @@
   function applyDropShadows(data,width,height,effects,scale,globalAngle){
     const specs=[];for(const effect of effects){const size=unitPixels(effect.size,'dropShadow.size',scale,0),distance=unitPixels(effect.distance,'dropShadow.distance',scale,0),spreadPercent=unitPixels(effect.choke,'dropShadow.spread',1,0),localAngle=finite(effect.angle,NaN);
       if(effect.useGlobalLight===true&&!Number.isFinite(globalAngle))throw new Error('dropShadow global-light angle is missing; refusing to substitute the local angle');
-      const angle=effect.useGlobalLight===true?globalAngle:localAngle,opacity=finite(effect.opacity,1),color=effect.color;
+      const angle=effect.useGlobalLight===true?globalAngle:localAngle,opacity=finite(effect.opacity,1),color=normalizeEffectColor(effect.color,'dropShadow');
       if(!Number.isFinite(angle)||size<0||distance<0||!Number.isFinite(spreadPercent)||opacity<0||opacity>1||!color||![color.r,color.g,color.b].every(Number.isFinite))throw new Error('dropShadow requires a valid angle, pixel size/distance, 0..1 opacity and RGB color');
       if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('dropShadow blend mode '+effect.blendMode+' is not supported');
       const spread=Math.max(0,Math.min(100,spreadPercent)),grow=size*spread/100,blurRadius=size-grow,sigma=blurRadius*0.45,radians=angle*Math.PI/180;specs.push({size,distance,spread,grow,blurRadius,sigma,dx:-Math.cos(radians)*distance,dy:Math.sin(radians)*distance,opacity,color});}
@@ -158,10 +158,10 @@
   }
   function applyOverlay(data,width,height,effect,kind){
     const opacity=clamp(finite(effect.opacity,1)),invalid=[];if(effect.blendMode&&effect.blendMode!=='normal')invalid.push('blendMode='+effect.blendMode);
-    if(kind==='solidFill'){if(invalid.length)throw new Error(invalid.join('; '));const c=effect.color;if(!c||![c.r,c.g,c.b].every(Number.isFinite))throw new Error('solidFill requires RGB color');
+    if(kind==='solidFill'){if(invalid.length)throw new Error(invalid.join('; '));const c=normalizeEffectColor(effect.color,'solidFill');
       for(let p=0;p<data.length;p+=4){const a=opacity;if(a===0||data[p+3]===0)continue;data[p]=Math.round(c.r*a+data[p]*(1-a));data[p+1]=Math.round(c.g*a+data[p+1]*(1-a));data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));}return;}
     if(effect.type!=='linear')invalid.push('type='+(effect.type||'missing'));const gradient=effect.gradient;if(!gradient||gradient.type!=='solid')invalid.push('gradient type='+(gradient?.type||'missing'));if(invalid.length)throw new Error(invalid.join('; '));
-    const colors=gradient.colorStops||[];if(!colors.length||colors.some(s=>!s.color||![s.color.r,s.color.g,s.color.b].every(Number.isFinite)))throw new Error('invalid color stops');const alphas=gradient.opacityStops||[];
+    const colors=(gradient.colorStops||[]).map(stop=>({...stop,color:normalizeEffectColor(stop.color,'gradientOverlay color stop')}));if(!colors.length)throw new Error('invalid color stops');const alphas=gradient.opacityStops||[];
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){const p=(y*width+x)*4,baseAlpha=data[p+3]/255;if(baseAlpha===0)continue;const t=gradientPosition(x,y,width,height,effect),c=colorAt(colors,t),a=opacity*clamp(stopValue(alphas,t,'opacity',1));data[p]=Math.round(c.r*a+data[p]*(1-a));data[p+1]=Math.round(c.g*a+data[p+1]*(1-a));data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));}
   }
   function applySolidStroke(data,width,height,effect,scale){
@@ -178,7 +178,7 @@
     return {data:expanded,width:outWidth,height:outHeight,offset:{x:-pad,y:-pad}};
   }
   function applySmoothInnerBevel(data,width,height,effect,scale,globalAngle){
-    const size=unitPixels(effect.size,'bevel.size',scale,0),angle=effect.useGlobalLight===true?globalAngle:effect.angle,altitude=finite(effect.altitude,30),strength=finite(effect.strength,100)/100,highlightOpacity=finite(effect.highlightOpacity,0.75),shadowOpacity=finite(effect.shadowOpacity,0.75),highlight=effect.highlightColor||{r:255,g:255,b:255},shadow=effect.shadowColor||{r:0,g:0,b:0};
+    const size=unitPixels(effect.size,'bevel.size',scale,0),angle=effect.useGlobalLight===true?globalAngle:effect.angle,altitude=finite(effect.altitude,30),strength=finite(effect.strength,100)/100,highlightOpacity=finite(effect.highlightOpacity,0.75),shadowOpacity=finite(effect.shadowOpacity,0.75),highlight=normalizeEffectColor(effect.highlightColor||{r:255,g:255,b:255},'bevel highlight'),shadow=normalizeEffectColor(effect.shadowColor||{r:0,g:0,b:0},'bevel shadow');
     if(!(size>0)||size>128||!Number.isFinite(angle)||!Number.isFinite(altitude)||altitude<0||altitude>90||!Number.isFinite(strength)||strength<0||strength>10||!Number.isFinite(highlightOpacity)||highlightOpacity<0||highlightOpacity>1||!Number.isFinite(shadowOpacity)||shadowOpacity<0||shadowOpacity>1||![highlight.r,highlight.g,highlight.b,shadow.r,shadow.g,shadow.b].every(v=>Number.isFinite(v)&&v>=0&&v<=255))throw new Error('bevel requires valid size, light angle/altitude, strength, opacities and RGB colors');
     if((effect.style||'inner bevel')!=='inner bevel')throw new Error('only inner bevel style is supported');if((effect.technique||'smooth')!=='smooth')throw new Error('only smooth bevel technique is supported');if(effect.direction&&effect.direction!=='up'&&effect.direction!=='down')throw new Error('unsupported bevel direction');if(effect.useTexture||effect.useShape||effect.contour||effect.shapeContour||effect.antialiasGloss)throw new Error('bevel texture, custom contours, shape contours and gloss antialiasing are not supported');if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('bevel requires normal highlight/shadow blend modes');
     const paddedWidth=width+2,paddedHeight=height+2;if(paddedWidth*paddedHeight>25000000)throw new Error('bevel distance field exceeds 25 megapixels');const transparent=new Uint8Array(paddedWidth*paddedHeight);
