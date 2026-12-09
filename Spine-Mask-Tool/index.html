@@ -58,7 +58,9 @@ h1 { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-
 .helper li { margin:8px 0; }
 .helper code { overflow-wrap:anywhere; }
 #bridge-setup:not([open]) { opacity:.94; }
-.panels { grid-area:panels; display:grid; grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:16px; min-height:0; }
+.panels { grid-area:panels; position:relative; z-index:1; display:grid; grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:16px; min-height:0; }
+.actions { position:relative; z-index:2; }
+.preview-panel { overflow-y:auto; overscroll-behavior:contain; }
 .preview-panel,.control-panel { min-width:0; min-height:0; background:var(--panel); border:1px solid var(--border); }
 .preview-panel { display:flex; flex-direction:column; gap:12px; padding:16px; border:2px dashed #444; background:rgba(0,0,0,.5); }
 .dragging .preview-panel { border-color:var(--accent); background:rgba(138,28,28,.20); }
