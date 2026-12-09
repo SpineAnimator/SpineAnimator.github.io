@@ -161,6 +161,59 @@ test('keeps bright faces, counters and shadow exclusions in automatic highlight 
 });
 
 
+test('falls back to the full alpha silhouette when light-face detail exceeds the mobile vertex budget', () => {
+  const cols = 10, rows = 5, shape = 13;
+  const width = cols * 22 + 12, height = rows * 20 + 12;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x, y, rgba) => data.set(rgba, (y * width + x) * 4);
+  for (let y = 5; y < height - 5; y++) for (let x = 5; x < width - 5; x++)
+    paint(x, y, [54, 24, 14, 255]);
+  for (let y = 8; y < height - 8; y++) for (let x = 8; x < width - 8; x++)
+    if (x % 23 < 14) paint(x, y, [150, 70, 35, 255]);
+
+  // Two transparent counters must remain open after the safe silhouette fallback.
+  for (const [x0, y0] of [[93, 46], [181, 66]]) {
+    for (let y = y0; y < y0 + 15; y++) for (let x = x0; x < x0 + 8; x++)
+      data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
+  }
+
+  // A deterministic set of irregular bright faces creates a detailed highlight
+  // contour that cannot meet the 240-vertex budget without losing face pixels.
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let row = 0; row < rows; row++) for (let column = 0; column < cols; column++) {
+    const x0 = 13 + column * 22, y0 = 13 + row * 20;
+    for (let y = 0; y < shape; y++) for (let x = 0; x < shape; x++) {
+      const edge = x === 0 || y === 0 || x === shape - 1 || y === shape - 1;
+      if (!edge || random() > .28) paint(x0 + x, y0 + y, [245, 226, 160, 255]);
+    }
+  }
+
+  const result = imageMask({ width, height, data }, { highlightFaces: true });
+  assert.equal(result.stats.highlightRequested, true);
+  assert.equal(result.stats.highlightApplied, false);
+  assert.equal(result.stats.highlightReason, 'mobile_quality_fallback');
+  assert.equal(result.stats.innerHolesPreserved, true);
+  assert.ok(result.stats.slits >= 2, 'both internal counters must be routed as invisible slits');
+  assert.equal(result.stats.mobileQualityPassed, true);
+  assert.ok(result.points.length <= 240);
+  assert.equal(result.visibleAlpha[10 * width + 10], 255,
+    'full silhouette fallback must retain the mid-tone artwork instead of clipping only bright faces');
+  assert.equal(result.visibleAlpha[50 * width + 97], 0,
+    'the first transparent counter must stay transparent');
+  assert.equal(result.visibleAlpha[70 * width + 185], 0,
+    'the second transparent counter must stay transparent');
+
+  assert.throws(() => imageMask({ width, height, data }, {
+    highlightFaces: true,
+    colorSelections: [{ mode: 'include', color: [245, 226, 160], tolerance: 0 }]
+  }), /Mobile clipping budget/,
+  'explicit eyedropper selections must fail closed instead of restoring excluded artwork');
+});
+
 test('traces a compact text-like layer with many counters and fragmented highlights', () => {
   const width = 182, height = 66;
   const data = new Uint8ClampedArray(width * height * 4);
@@ -352,4 +405,36 @@ test('applies eyedropper color rules before tracing one clipping contour', () =>
   assert.equal(at(10, 10), 0, 'Alt/Option-picked red must be subtracted');
   assert.equal(at(34, 10), 255, 'included blue remains selected');
   assert.equal(result.stats.mobileQualityPassed, true);
+});
+
+test('automatically smooths pixel-staircase mask contours without losing coverage or counters', () => {
+  const width = 120, height = 72;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const top = x => 12 + (Math.floor(x / 4) % 2);
+  const bottom = x => 58 - (Math.floor(x / 5) % 2);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (y >= top(x) && y <= bottom(x)) {
+      const p = (y * width + x) * 4;
+      data[p] = 190; data[p + 1] = 110; data[p + 2] = 55; data[p + 3] = 255;
+    }
+  }
+  // Preserve a transparent counter while smoothing the outer pixel staircase.
+  for (let y = 28; y < 40; y++) for (let x = 48; x < 70; x++) {
+    const p = (y * width + x) * 4;
+    data.fill(0, p, p + 4);
+  }
+
+  const result = imageMask({ width, height, data }, { smoothContour: true });
+  assert.equal(result.stats.smoothingRequested, true);
+  assert.equal(result.stats.smoothingApplied, true);
+  assert.ok(result.stats.smoothingDisplacementPixels > 0);
+  assert.ok(result.points.length >= 3 && result.points.length <= 240);
+  assert.equal(result.stats.mobileQualityPassed, true);
+  assert.equal(result.stats.innerHolesPreserved, true);
+  assert.equal(result.visibleAlpha[32 * width + 55], 0, 'transparent counter must remain excluded');
+  assert.equal(result.visibleAlpha[20 * width + 20], 255, 'interior artwork must remain covered');
+
+  const unchanged = imageMask({ width, height, data }, { smoothContour: false });
+  assert.equal(unchanged.stats.smoothingRequested, false);
+  assert.equal(unchanged.stats.smoothingApplied, false);
 });

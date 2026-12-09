@@ -89,8 +89,8 @@ function skeleton(names) {
     skeleton:{spine:'4.3.26',images:'./images/'},
     bones:[{name:'root'}],
     slots:names.map(name=>({name,bone:'root',attachment:name})),
-    skins:[{name:'default',attachments:Object.fromEntries(names.map(name=>[name,{
-      [name]:{type:'region',path:name,width:48,height:48,x:0,y:0}
+    skins:[{name:'default',attachments:Object.fromEntries(names.map((name,index)=>[name,{
+      [name]:{type:'region',path:name,width:48,height:48,x:index===0?-30:30,y:0}
     }]))}],
     animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
   };
@@ -103,6 +103,15 @@ async function importFixture(page,names,texture=png) {
   await page.locator('#project-files').setInputFiles(files);
   await page.waitForFunction(n => document.querySelectorAll('#selection-tree input[type="checkbox"]').length === 1 + 2*n,
     names.length);
+  await page.waitForFunction(() => {
+    const source=document.querySelector('#source-name')?.textContent||'';
+    if(source!=='No image supplied')return true;
+    const scene=document.querySelector('#scene-preview');
+    if(!scene||!scene.width||!scene.height)return false;
+    const pixels=scene.getContext('2d').getImageData(0,0,scene.width,scene.height).data;
+    for(let i=3;i<pixels.length;i+=4)if(pixels[i])return true;
+    return false;
+  });
 }
 async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
@@ -134,7 +143,7 @@ async function makeZip(page,outDir) {
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
-  const page=await browser.newPage({acceptDownloads:true});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:1000}});
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
@@ -181,6 +190,21 @@ try {
   assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
 
   // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
+  const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
+    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
+    const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
+    const x=Math.floor(el.width*.30),y=Math.floor(el.height*.5);
+    const point={x:left+w*.30,y:top+h*.5};
+    return {
+      sourceName:document.querySelector('#source-name')?.textContent,
+      canvas:{width:el.width,height:el.height,rect:{left:r.left,top:r.top,width:r.width,height:r.height},
+        pixel:Array.from(el.getContext('2d').getImageData(x,y,1,1).data),
+        pointerEvents:getComputedStyle(el).pointerEvents},
+      viewport:{width:innerWidth,height:innerHeight},
+      hitTarget:document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null
+    };
+  });
+  console.log('MASK_PREVIEW_E2E_DIAGNOSTIC',JSON.stringify(previewDiagnostic));
   const rendered=await page.locator('#preview').evaluate(el=>{
     const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
     const w=el.width*s,h=el.height*s;
@@ -197,6 +221,11 @@ try {
   await pick(.30);
   await pick(.70);
   await pick(.30,true);
+  console.log('MASK_PREVIEW_E2E_AFTER_PICK',JSON.stringify(await page.evaluate(()=>({
+    sourceName:document.querySelector('#source-name')?.textContent,
+    status:document.querySelector('#status')?.textContent,
+    colors:window.SpineMaskAgentControl.getColorSelections()
+  }))));
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.deepEqual(colors.map(rule=>rule.mode),['include','include','exclude']);
   assert.deepEqual(colors[0].color,[220,20,20]);
@@ -224,14 +253,72 @@ try {
   await page.reload({waitUntil:'domcontentloaded'});
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
   await importFixture(page,['body','eyes']);
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),0,
-    'ambiguous multi-attachment project must start with no selection');
-  assert.equal(await page.locator('#do-all').textContent(),'Make Mask');
-  await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),2,
-    'explicit attachment and its slot must be checked');
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]').nth(0).evaluate(el=>el.indeterminate),true,
-    'parent bone must show a partial selection when only one of its two attachments is selected');
+  const scene=page.locator('#scene-preview');
+  assert.equal(await scene.isVisible(),true,
+    'a loaded Spine project must show the full assembled scene');
+  const sceneBounds=await scene.evaluate(el=>{
+    const r=el.getBoundingClientRect(),fit=Math.min(r.width/el.width,r.height/el.height);
+    const width=el.width*fit,height=el.height*fit;
+    return {left:r.left+(r.width-width)/2,top:r.top+(r.height-height)/2,width,height};
+  });
+  const clickScene=async fraction=>page.mouse.click(
+    sceneBounds.left+sceneBounds.width*fraction,
+    sceneBounds.top+sceneBounds.height*.5
+  );
+  await clickScene(.48);
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).map(x=>x.slot)),['body'],
+    'clicking artwork in the assembled scene must select its Spine layer');
+  await page.waitForTimeout(500);
+  let autoStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(autoStatus.ready,false,
+    'mask generation must wait so the user can add a second object');
+  assert.equal(autoStatus.selectionPending,true,
+    'the selection debounce must stay pending during the selection window');
+  await page.locator('#selection-tree input[type="checkbox"]').nth(4).check();
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
+    'the side layer tree must add a second object to the scene selection');
+  await page.waitForTimeout(500);
+  autoStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(autoStatus.ready,false,
+    'adding a layer must restart the selection delay');
+  assert.equal(autoStatus.selectionPending,true);
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
+    'one automatically generated mask must include both scene and tree selections');
+  const imageChoices=page.locator('#preview-image-choices button');
+  assert.equal(await imageChoices.count(),2,
+    'every imported texture must have a visible thumbnail for color sampling');
+  assert.equal(await imageChoices.first().isVisible(),true,
+    'texture thumbnails must remain visible in Simple mode');
+  assert.match(await imageChoices.nth(0).textContent(),/body\.png/);
+  assert.match(await imageChoices.nth(1).textContent(),/eyes\.png/);
+  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),5,
+    'both attachments and slots plus their parent bone must be checked in the layer tree');
+  assert.match(await page.locator('#source-name').textContent(),/body\.png/,
+    'selecting a Spine attachment must load its matching picture into the color preview');
+  assert.ok(await page.locator('#preview').evaluate(el=>el.getContext('2d').getImageData(24,24,1,1).data[3]>0),
+    'the selected texture must be visibly rendered before color picking');
+  await imageChoices.nth(1).click();
+  assert.match(await page.locator('#source-name').textContent(),/eyes\.png/,
+    'clicking a texture thumbnail must switch the color-sampling picture');
+  assert.equal(await imageChoices.nth(1).getAttribute('aria-pressed'),'true');
+  await imageChoices.nth(0).click();
+  assert.match(await page.locator('#source-name').textContent(),/body\.png/);
+  const treeChecks=page.locator('#selection-tree input[type="checkbox"]');
+  const parentBone=treeChecks.nth(0), secondAttachment=treeChecks.nth(4);
+  assert.equal(await parentBone.isChecked(),true,
+    'a parent bone with all child attachments selected must be fully checked');
+  assert.equal(await parentBone.evaluate(el=>el.indeterminate),false);
+  await secondAttachment.uncheck();
+  assert.equal(await parentBone.evaluate(el=>el.indeterminate),true,
+    'a parent bone must show partial selection when only one child attachment remains selected');
+  await secondAttachment.check();
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
+  assert.equal(await parentBone.isChecked(),true,
+    'restoring the second attachment must restore the fully selected parent bone');
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
 

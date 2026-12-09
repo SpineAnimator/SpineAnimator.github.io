@@ -23,7 +23,7 @@ test("auto-selects only one well-formed region attachment", () => {
 
 test("the Make Mask UI wires the safe default and explains empty selection", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /import\s*\{[^}]*getUnambiguousRegionIndex[^}]*\}\s*from\s*["']\.\/core\.js\?v=canvas-eyedropper-alt-20261209/);
+  assert.match(app, /import\s*\{[^}]*getUnambiguousRegionIndex[^}]*\}\s*from\s*["']\.\/core\.js\?v=scene-selection-debounce-20261209/);
   assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
   assert.match(app, /const automaticIndex\s*=\s*getUnambiguousRegionIndex\(state\.treeChoices\)/);
   assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
@@ -44,7 +44,9 @@ test("canvas eyedropper adds colors normally and subtracts them with Option/Alt"
   assert.match(html, /<canvas id="preview"/);
   assert.match(html, /id="color-picks"/);
   assert.match(html, /title="Click a color to include it\. Hold Option\/Alt and click to exclude it\."/);
-  assert.match(html, /aria-label="Source artwork preview and color selection/);
+  assert.match(html, /aria-label="Selected texture preview and color selection/);
+  assert.match(html, /id="scene-preview"/,
+    "the complete Spine scene must have a dedicated, interactive preview");
   assert.match(app, /canvas\.addEventListener\("click",\s*handlePreviewColorPick\)/);
   assert.match(app, /const mode = event\.altKey \? "exclude" : "include"/);
   assert.match(app, /colorSelections:\s*state\.colorSelections/);
