@@ -111,6 +111,20 @@ try {
             : null
         } : null
       };
+      const alphaChannelNames = Array.isArray(psd.imageResources?.alphaChannelNames)
+        ? psd.imageResources.alphaChannelNames : [];
+      const transparencyNames = new Set([
+        'transparency', 'прозорість', 'прозрачность', 'transparence',
+        'transparencia', 'transparenz', 'trasparenza', 'transparência'
+      ]);
+      const firstAlphaChannelName = typeof alphaChannelNames[0] === 'string'
+        ? alphaChannelNames[0].normalize('NFKC').trim().toLocaleLowerCase()
+        : '';
+      // Photoshop localizes the merged-transparency channel name in some PSDs.
+      // ag-psd documents alphaChannelNames as saved alpha/spot channels, with
+      // merged transparency represented as the first channel in some documents.
+      const firstAlphaChannelIsTransparency =
+        transparencyNames.has(firstAlphaChannelName) && psdHeader.globalAlphaFlag === true;
       const manualAlpha = new Uint8ClampedArray(psd.width * psd.height);
       const compositeAlphaLayers = layers => {
         for (const layer of layers || []) {
@@ -1104,8 +1118,14 @@ try {
           },
           compositeChannels: {
             count: Number.isFinite(psd.channels) ? psd.channels : null,
-            alphaChannelNameCount: Array.isArray(psd.imageResources?.alphaChannelNames) ? psd.imageResources.alphaChannelNames.length : 0,
-            firstAlphaChannelIsTransparency: psd.imageResources?.alphaChannelNames?.[0] === 'Transparency',
+            alphaChannelNameCount: alphaChannelNames.length,
+            alphaChannelNames,
+            firstAlphaChannelName,
+            firstAlphaChannelIsTransparency,
+            firstAlphaChannelClassification: firstAlphaChannelIsTransparency
+              ? 'localized-name-and-global-alpha-flag' : 'not-confirmed',
+            alphaIdentifiers: Array.isArray(psd.imageResources?.alphaIdentifiers)
+              ? psd.imageResources.alphaIdentifiers : [],
             headerGlobalAlphaFlag: psdHeader.globalAlphaFlag,
             signedLayerCount: psdHeader.signedLayerCount,
             headerVersion: psdHeader.version
@@ -1558,10 +1578,16 @@ try {
     'alpha leave-one-out audit must report aggregate-only per-layer omission results');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.count) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.alphaChannelNameCount) &&
+    Array.isArray(state.dropShadowDiagnostic?.document?.compositeChannels?.alphaChannelNames) &&
     typeof state.dropShadowDiagnostic?.document?.compositeChannels?.firstAlphaChannelIsTransparency === 'boolean' &&
     typeof state.dropShadowDiagnostic?.document?.compositeChannels?.headerGlobalAlphaFlag === 'boolean' &&
     Number.isInteger(state.dropShadowDiagnostic.document.compositeChannels.signedLayerCount),
-    'safe document diagnostic must describe PSD composite alpha-channel semantics from the layer-info header');
+    'safe document diagnostic must describe localized PSD composite alpha-channel semantics');
+  assert.equal(state.dropShadowDiagnostic.document.compositeChannels.firstAlphaChannelIsTransparency, true,
+    'pinned PSD merged transparency must be recognized using its localized channel name');
+  assert.equal(state.dropShadowDiagnostic.document.compositeChannels.firstAlphaChannelClassification,
+    'localized-name-and-global-alpha-flag',
+    'transparency classification must require both a recognized localized name and the PSD global-alpha flag');
   assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.alphaMismatchPixels, 0,
     'ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
   assert.equal(state.dropShadowDiagnostic?.document?.layerCompositeDecodeParity?.comparedLayerCount, 38,
