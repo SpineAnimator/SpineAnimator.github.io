@@ -140,9 +140,15 @@ try{
  const scene=page.locator("#scene-preview");
  await scene.click({position:picks.red});
  await scene.click({position:picks.blue});
- await page.waitForFunction(()=>
-  window.SpineMaskAgentControl?.getStatus()?.selectedColorTargets===2);
- const selected=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+ await page.waitForTimeout(250);
+ const diagnostics=await page.evaluate(()=>({
+  status:window.SpineMaskAgentControl?.getStatus(),
+  colors:window.SpineMaskAgentControl?.getColorSelections(),
+  pick:window.SpineMaskAgentControl?.getScenePickDiagnostic()
+ }));
+ assert.equal(diagnostics.status?.selectedColorTargets,2,
+  "Expected one picked color in each slot; diagnostic="+JSON.stringify(diagnostics));
+ const selected=diagnostics.status;
  assert.equal(selected.selectedColorRules,2);
  assert.equal(selected.selectedColorTargets,2);
  const outDir=await mkdtemp(resolve(tmpdir(),"spine-mask-connected-"));
