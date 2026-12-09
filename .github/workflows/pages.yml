@@ -29,7 +29,8 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: public-pages-deploy
+  # Keep pull-request validation isolated so it cannot replace a queued production Pages deployment.
+  group: ${{ github.event_name == 'pull_request' && format('public-pages-pr-{0}', github.event.pull_request.number) || 'public-pages-deploy' }}
   cancel-in-progress: false
 jobs:
   mask-engine:
