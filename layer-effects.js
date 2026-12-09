@@ -356,21 +356,21 @@
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
         if(key==='dropShadow'){shadows.push(effect);continue;}
-        if(key==='stroke'){strokes.push(effect);continue;}
+        if(key==='stroke'){strokes.push({effect,index:i});continue;}
         try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
     if(strokes.length){
-      for(let i=0;i<strokes.length;i++){
+      for(const entry of strokes){
         try{
           const effectScale=finite(effects.scale,finite(input.resolutionScale,1));
           if(!(effectScale>0))throw new Error('stroke resolution scale must be positive');
-          const result=applySolidStroke(data,outWidth,outHeight,strokes[i],effectScale);
+          const result=applySolidStroke(data,outWidth,outHeight,entry.effect,effectScale);
           data=result.data;outWidth=result.width;outHeight=result.height;
           offset={x:offset.x+result.offset.x,y:offset.y+result.offset.y};
           if(!applied.includes('stroke'))applied.push('stroke');
-        }catch(error){unsupported.push('stroke['+i+']: '+String(error.message||error));}
+        }catch(error){unsupported.push('stroke['+entry.index+']: '+String(error.message||error));}
       }
     }
     if(shadows.length){
