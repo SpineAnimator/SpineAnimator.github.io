@@ -321,10 +321,12 @@ test('keeps every Spine attachment unselected until an explicit Make Mask select
     'one available attachment must not be silently selected during import');
   assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS|queueBridgeWrite\(\)/,
     'selection changes must never trigger delayed mask generation');
-  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
-    'the explicit Agent API action must use the Make Mask workflow');
-  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    'the visible Make Mask button must use the same explicit workflow');
+  assert.match(app, /makeMask:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the Agent API must reject generation without the explicit user action');
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    'the visible Make Mask button must authorize the shared agent workflow');
+  assert.match(app, /async function invokeMakeMaskFromButton\(\)/,
+    'the user button must provide a one-shot authorization to the Agent API');
 });
 
 
