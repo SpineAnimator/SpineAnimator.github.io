@@ -21,6 +21,46 @@ test('normalizes absolute Spine texture paths for portable project ZIPs without 
   assert.notEqual(portable, original);
 });
 
+test('replaces multiple stale generated masks while preserving slots, skins and draw-order animations', () => {
+  const skeleton = {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'before', bone: 'root', attachment: 'before' },
+      { name: 'auto_mask_old_a', bone: 'root', attachment: 'clip' },
+      { name: 'target', bone: 'root', attachment: 'target' },
+      { name: 'auto_mask_old_b', bone: 'root', attachment: 'clip' },
+      { name: 'after', bone: 'root', attachment: 'after' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      before: { before: { type: 'region', path: 'before' } },
+      auto_mask_old_a: { clip: { type: 'clipping', end: 'target', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      target: { target: { type: 'region', path: 'target', width: 20, height: 20 } },
+      auto_mask_old_b: { clip: { type: 'clipping', end: 'after', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      after: { after: { type: 'region', path: 'after' } }
+    }}],
+    animations: { idle: { drawOrder: [{ time: 0, offsets: [
+      { slot: 'before', offset: 4 },
+      { slot: 'auto_mask_old_a', offset: 1 }
+    ] }] } }
+  };
+  const before = JSON.stringify(skeleton);
+  const output = exportLocalEditorMultiMask(
+    skeleton, ['target'], [[0,0],[20,0],[20,20],[0,20]],
+    'root', 'target', 'target', null
+  );
+  assert.equal(JSON.stringify(skeleton), before, 'source project must remain unchanged');
+  assert.deepEqual(output.json.slots.map(slot => slot.name),
+    ['before', 'auto_mask_multi', 'target', 'after']);
+  const attachments = output.json.skins[0].attachments;
+  assert.equal(attachments.auto_mask_old_a, undefined);
+  assert.equal(attachments.auto_mask_old_b, undefined);
+  assert.equal(attachments.auto_mask_multi.clip.end, 'target');
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.deepEqual(offsets, [{ slot: 'before', offset: 3 }],
+    'draw-order offsets must be remapped after removing old masks and inserting the replacement');
+});
+
 test('exports a single selected wild_txt slot from a legacy Spine skin dictionary', () => {
   const skeleton = {
     skeleton: { spine: '4.3.26', images: '/Users/artist/project/images/' },
