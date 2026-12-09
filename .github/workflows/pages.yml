@@ -903,9 +903,12 @@ jobs:
               {name:'other.png',mimeType:'image/png',buffer:png},
               {name:'real.png',mimeType:'image/png',buffer:png}
             ]);
-            await page.locator('#generate').click();
-            await page.waitForFunction(()=>document.getElementById('status')?.textContent.includes('Select the exact PNG'));
+            await page.waitForFunction(()=>document.querySelectorAll('#selection-tree input[type="checkbox"]').length===3);
+            assert.equal(await page.locator('#generate').isDisabled(),true,
+              'Spine import must not enable mask generation before an explicit layer or color selection');
             assert.equal(await page.locator('#download-json').isDisabled(),true);
+            assert.match(await page.locator('#status').textContent(),/Select one or more layers or sample colors/,
+              'the UI must explain the manual selection requirement');
             await page.locator('#image-source').selectOption({label:'real.png'});
             const attachmentTarget=page.locator('#selection-tree input[type="checkbox"]').nth(2);
             await attachmentTarget.check();
