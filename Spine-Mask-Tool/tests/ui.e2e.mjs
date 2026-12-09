@@ -287,7 +287,11 @@ try {
         isCanvas:target===el||el.contains(target)};
     },point);
     assert.equal(client.isCanvas,true,label+' click must hit Full Spine canvas: '+JSON.stringify(client));
-    await page.mouse.click(client.x,client.y,altKey?{modifiers:['Alt']}:undefined);
+    if(altKey){
+      await page.keyboard.down('Alt');
+      try{await page.mouse.click(client.x,client.y);}
+      finally{await page.keyboard.up('Alt');}
+    }else await page.mouse.click(client.x,client.y);
     await page.waitForTimeout(40);
     const details=await page.evaluate(()=>({
       modes:window.SpineMaskAgentControl.getColorSelections().map(rule=>rule.mode+':'+rule.color.join(',')),
