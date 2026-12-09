@@ -374,7 +374,7 @@ try {
   assert.equal(downloadCount,0,'selecting multiple layers must not trigger export');
   const apiTriggerResults=await page.evaluate(async()=>{
     const results=[];
-    for(const name of ['makeMask','runFullWorkflow']){
+    for(const name of ['makeMask','runFullWorkflow','generate']){
       try{await window.SpineMaskAgentControl[name]();results.push({name,blocked:false});}
       catch(error){results.push({name,blocked:true,message:String(error.message)});}
     }
