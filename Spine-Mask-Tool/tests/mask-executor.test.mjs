@@ -61,6 +61,36 @@ test('replaces multiple stale generated masks while preserving slots, skins and 
     'draw-order offsets must be remapped after removing old masks and inserting the replacement');
 });
 
+test('single-region export also removes multiple stale generated masks safely', () => {
+  const skeleton = {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'before', bone: 'root', attachment: 'before' },
+      { name: 'auto_mask_old_a', bone: 'root', attachment: 'clip' },
+      { name: 'target', bone: 'root', attachment: 'target' },
+      { name: 'auto_mask_old_b', bone: 'root', attachment: 'clip' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      before: { before: { type: 'region', path: 'before' } },
+      auto_mask_old_a: { clip: { type: 'clipping', end: 'target', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      target: { target: { type: 'region', path: 'target', width: 20, height: 20 } },
+      auto_mask_old_b: { clip: { type: 'clipping', end: 'target', vertexCount: 3, vertices: [0,0,1,0,0,1] } }
+    }}],
+    animations: { idle: { drawOrder: [{ time: 0, offsets: [
+      { slot: 'before', offset: 3 }
+    ] }] } }
+  };
+  const target = availableRegions(skeleton).find(region => region.slot === 'target');
+  const output = exportJson(skeleton, target, [[0,0],[20,0],[20,20],[0,20]], 20, 20);
+  assert.deepEqual(output.json.slots.map(slot => slot.name),
+    ['before', 'auto_mask_target', 'target']);
+  assert.equal(output.json.skins[0].attachments.auto_mask_old_a, undefined);
+  assert.equal(output.json.skins[0].attachments.auto_mask_old_b, undefined);
+  assert.equal(output.json.skins[0].attachments[output.slot].clip.end, 'target');
+  assert.ok(output.json.animations.idle);
+});
+
 test('exports a single selected wild_txt slot from a legacy Spine skin dictionary', () => {
   const skeleton = {
     skeleton: { spine: '4.3.26', images: '/Users/artist/project/images/' },
