@@ -540,6 +540,97 @@ try {
       } catch {
         rawCompositeAlphaDecodeParity.decodeErrorCount++;
       }
+      const rawCompositeRgbDecodeParity = {
+        compression: null, channelsCompared: 0,
+        channelMismatchPixels: { red: 0, green: 0, blue: 0 },
+        maxChannelDelta: { red: 0, green: 0, blue: 0 },
+        meanAbsoluteChannelDelta: { red: 0, green: 0, blue: 0 },
+        mismatchByAlpha: {
+          transparent: { red: 0, green: 0, blue: 0 },
+          partial: { red: 0, green: 0, blue: 0 },
+          opaque: { red: 0, green: 0, blue: 0 }
+        },
+        decodeErrorCount: 0
+      };
+      try {
+        const rawComposite = rawChannelPsd.rawCompositeData;
+        const channels = Number(rawChannelPsd.channels);
+        const pixelCount = psd.width * psd.height;
+        const compression = rawComposite?.length >= 2 ? (rawComposite[0] << 8) | rawComposite[1] : -1;
+        const mergedPixels = psd.imageData?.data;
+        rawCompositeRgbDecodeParity.compression = compression;
+        if (!rawComposite || channels < 3 || rawChannelPsd.bitsPerChannel !== 8 ||
+            !mergedPixels || mergedPixels.length !== pixelCount * 4) {
+          throw new Error('raw merged composite RGB is unavailable or has an unsupported format');
+        }
+        const compareRawCompositeChannel = (channelIndex, decoded) => {
+          const key = ['red', 'green', 'blue'][channelIndex];
+          let deltaSum = 0;
+          for (let pixel = 0; pixel < pixelCount; pixel++) {
+            const delta = Math.abs(decoded[pixel] - mergedPixels[pixel * 4 + channelIndex]);
+            deltaSum += delta;
+            if (delta > rawCompositeRgbDecodeParity.maxChannelDelta[key])
+              rawCompositeRgbDecodeParity.maxChannelDelta[key] = delta;
+            if (delta > 0) {
+              rawCompositeRgbDecodeParity.channelMismatchPixels[key]++;
+              const alpha = mergedPixels[pixel * 4 + 3];
+              const bucket = alpha === 0 ? 'transparent' : alpha === 255 ? 'opaque' : 'partial';
+              rawCompositeRgbDecodeParity.mismatchByAlpha[bucket][key]++;
+            }
+          }
+          rawCompositeRgbDecodeParity.meanAbsoluteChannelDelta[key] = deltaSum / pixelCount;
+          rawCompositeRgbDecodeParity.channelsCompared++;
+        };
+        if (compression === 0) {
+          for (let channelIndex = 0; channelIndex < 3; channelIndex++) {
+            const offset = 2 + pixelCount * channelIndex;
+            if (rawComposite.length < offset + pixelCount)
+              throw new Error('truncated raw merged composite RGB plane');
+            compareRawCompositeChannel(
+              channelIndex, rawComposite.subarray(offset, offset + pixelCount)
+            );
+          }
+        } else if (compression === 1) {
+          const rowTableLength = channels * psd.height * rowCountBytes;
+          const rowTableEnd = 2 + rowTableLength;
+          if (rawComposite.length < rowTableEnd)
+            throw new Error('truncated merged composite RGB row-length table');
+          const rowLengths = new Uint32Array(channels * psd.height);
+          let tableOffset = 2;
+          for (let index = 0; index < rowLengths.length; index++) {
+            if (rowCountBytes === 2) {
+              rowLengths[index] = (rawComposite[tableOffset] << 8) | rawComposite[tableOffset + 1];
+            } else {
+              rowLengths[index] = ((rawComposite[tableOffset] * 0x1000000) +
+                (rawComposite[tableOffset + 1] << 16) + (rawComposite[tableOffset + 2] << 8) +
+                rawComposite[tableOffset + 3]) >>> 0;
+            }
+            tableOffset += rowCountBytes;
+          }
+          let channelDataOffset = rowTableEnd;
+          for (let channelIndex = 0; channelIndex < channels; channelIndex++) {
+            let channelLength = 0;
+            for (let y = 0; y < psd.height; y++)
+              channelLength += rowLengths[channelIndex * psd.height + y];
+            if (channelIndex < 3) {
+              const channelTableStart = 2 + channelIndex * psd.height * rowCountBytes;
+              const channelTableEnd = channelTableStart + psd.height * rowCountBytes;
+              const payload = new Uint8Array(psd.height * rowCountBytes + channelLength);
+              payload.set(rawComposite.subarray(channelTableStart, channelTableEnd), 0);
+              payload.set(rawComposite.subarray(channelDataOffset, channelDataOffset + channelLength),
+                psd.height * rowCountBytes);
+              compareRawCompositeChannel(
+                channelIndex, decodeRawAlphaChannel({ compression: 1, data: payload }, psd.width, psd.height)
+              );
+            }
+            channelDataOffset += channelLength;
+          }
+        } else {
+          throw new Error('unsupported raw merged composite compression');
+        }
+      } catch {
+        rawCompositeRgbDecodeParity.decodeErrorCount++;
+      }
       const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
       const bufferView = args[0] instanceof ArrayBuffer
         ? new DataView(args[0])
@@ -801,6 +892,7 @@ try {
           rawAlphaDecodeParity,
           rawRgbDecodeParity,
           rawLayerGeometryParity,
+          rawCompositeRgbDecodeParity,
           rawCompositeAlphaDecodeParity
         },
         summary,
