@@ -909,6 +909,82 @@ export function findSpineTextureIndex(choice, textureNames) {
   return -1;
 }
 
+function atlasPathKey(value) {
+  return String(value ?? "").trim().replaceAll("\\", "/").replace(/^\.\//, "")
+    .replace(/\/+/g, "/").replace(/\.(png|jpe?g|webp)$/i, "").toLowerCase();
+}
+function atlasPair(value) {
+  const values=String(value??"").split(",").map(part=>Number(part.trim()));
+  return values.length>=2&&values.every(Number.isFinite)?values:null;
+}
+export function parseSpineAtlas(source) {
+  const lines=String(source??"").replace(/^\uFEFF/,"").replace(/\r/g,"").split("\n");
+  const blocks=[];
+  for(let index=0;index<lines.length;){
+    const line=lines[index];
+    if(!line.trim()||/^\s/.test(line)){index++;continue;}
+    const name=line.trim(),properties={};index++;
+    while(index<lines.length&&(/^\s/.test(lines[index])||!lines[index].trim())){
+      const match=lines[index].match(/^\s+([a-zA-Z][\w-]*):\s*(.*?)\s*$/);
+      if(match)properties[match[1].toLowerCase()]=match[2];
+      index++;
+    }
+    blocks.push({name,properties});
+  }
+  const regions=[];let page=null;
+  for(const block of blocks){
+    const p=block.properties;
+    if(/\.(png|jpe?g|webp)$/i.test(block.name)||
+       ((p.format||p.filter||p.repeat)&&p.xy===undefined&&p.bounds===undefined)){
+      page=block.name;continue;
+    }
+    if(!page)continue;
+    const bounds=atlasPair(p.bounds),xy=atlasPair(p.xy),size=atlasPair(p.size);
+    const rect=bounds||(xy&&size?[...xy,...size]:null);
+    if(!rect)continue;
+    const orig=atlasPair(p.orig)||[rect[2],rect[3]];
+    let offset=atlasPair(p.offset)||[0,0],originalWidth=orig[0],originalHeight=orig[1];
+    if(p.offsets){
+      const offsets=String(p.offsets).split(",").map(part=>Number(part.trim()));
+      if(offsets.length>=4&&offsets.every(Number.isFinite)){
+        offset=[offsets[0],offsets[1]];
+        originalWidth=offsets[2];originalHeight=offsets[3];
+      }
+    }
+    const rotateText=String(p.rotate??"false").toLowerCase();
+    const rotate=rotateText==="true"?90:rotateText==="false"?0:Number(rotateText);
+    if(![0,90,180,270].includes(rotate))continue;
+    if(![...rect,...orig,...offset,originalWidth,originalHeight].every(Number.isFinite)||
+       rect[2]<=0||rect[3]<=0||originalWidth<=0||originalHeight<=0)continue;
+    regions.push({page,name:block.name,rotate,x:rect[0],y:rect[1],width:rect[2],height:rect[3],
+      originalWidth,originalHeight,offsetX:offset[0],offsetY:offset[1]});
+  }
+  return regions;
+}
+export function findSpineAtlasRegion(choice, regions) {
+  if(!choice||typeof choice!=="object"||!Array.isArray(regions))return null;
+  const values=[choice.path,choice.attachment].filter(value=>typeof value==="string"&&value.trim());
+  for(const value of values){
+    const key=atlasPathKey(value);
+    const exact=regions.filter(region=>atlasPathKey(region.name)===key);
+    if(exact.length===1)return exact[0];
+    if(exact.length>1)return null;
+    const suffix=regions.filter(region=>{
+      const regionKey=atlasPathKey(region.name);
+      return key.endsWith("/"+regionKey)||regionKey.endsWith("/"+key);
+    });
+    if(suffix.length===1)return suffix[0];
+    if(suffix.length>1)return null;
+  }
+  const leaves=[...new Set(values.map(value=>atlasPathKey(value).split("/").pop()).filter(Boolean))];
+  for(const leaf of leaves){
+    const matches=regions.filter(region=>atlasPathKey(region.name).split("/").pop()===leaf);
+    if(matches.length===1)return matches[0];
+    if(matches.length>1)return null;
+  }
+  return null;
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
