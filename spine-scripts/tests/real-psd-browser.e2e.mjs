@@ -1281,8 +1281,9 @@ try {
   }
   console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
   const alphaMetadata = state.layerTreeDiagnostic?.compositeAlphaSemantics ?? null;
-  assert.ok(alphaMetadata?.rawAudit, 'metadata-only PSD parse must expose raw composite alpha flags');
-  assert.equal(alphaMetadata.rawAudit.channels, 4, 'real PSD fixture must retain its four-channel header');
+  assert.equal(alphaMetadata?.signedLayerCount, -38, 'real PSD header must preserve the signed 38-layer count');
+  assert.equal(alphaMetadata?.globalAlphaFlag, true, 'negative PSD layer count must identify merged transparency');
+  assert.deepEqual(alphaMetadata?.alphaChannelNames, ['Прозорість'], 'localized alpha channel name must be preserved as metadata');
   console.log('PSD_REAL_FIXTURE_ALPHA_METADATA', JSON.stringify(alphaMetadata));
   console.log('PSD_REAL_FIXTURE_CHANNEL_SEMANTICS', JSON.stringify({
     header: state.layerTreeDiagnostic?.header ?? null,
