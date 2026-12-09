@@ -96,6 +96,9 @@
     const bounds=input.bounds||{x:0,y:0};
     for(const [key,mask] of [['mask',input.layer?.mask],['realMask',input.layer?.realMask],['userMask',input.layer?.userMask]]){
       if(!mask||mask.disabled===true)continue;
+      // ag-psd may attach vector-mask metadata to `mask` without raster pixels.
+      // Such metadata is consumed by applyVectorMask below, not a raster pass.
+      if(!maskPixels(mask)&&Number.isFinite(mask.vectorMaskDensity))continue;
       if(Number(mask.userMaskFeather||0)>0){result.unsupported.push(key+': Photoshop feathered raster masks are not yet supported');continue;}
       const next=applyRasterMask(result,mask,bounds);
       if(next.applied)result={...next,applied:[...result.applied,key],unsupported:result.unsupported};
