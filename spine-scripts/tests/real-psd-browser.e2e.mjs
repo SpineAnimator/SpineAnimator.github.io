@@ -762,7 +762,7 @@ try {
         alphaMismatchPixels: 0,
         channelMismatchPixels: { red: 0, green: 0, blue: 0 },
         maxChannelDelta: { red: 0, green: 0, blue: 0 },
-        whiteMatteRoundTrip: {
+        whiteMatteReconstruction: {
           comparedPixels: 0, channelMismatchPixels: { red: 0, green: 0, blue: 0 },
           belowMatteFloorPixels: { red: 0, green: 0, blue: 0 },
           maxChannelDelta: { red: 0, green: 0, blue: 0 }
@@ -831,14 +831,14 @@ try {
             if (alpha > 0 && alpha < 255) {
               const matteFloor = 255 * (1 - a);
               if (rawPlanes[channelIndex][pixel] < matteFloor)
-                rawCompositeOfficialParity.whiteMatteRoundTrip.belowMatteFloorPixels[key]++;
+                rawCompositeOfficialParity.whiteMatteReconstruction.belowMatteFloorPixels[key]++;
               const expectedMatted = Math.max(0, Math.min(255,
                 Math.round(official.data[pixel * 4 + channelIndex] * a + matteFloor)));
               const matteDelta = Math.abs(rawPlanes[channelIndex][pixel] - expectedMatted);
-              rawCompositeOfficialParity.whiteMatteRoundTrip.comparedPixels++;
-              if (matteDelta) rawCompositeOfficialParity.whiteMatteRoundTrip.channelMismatchPixels[key]++;
-              if (matteDelta > rawCompositeOfficialParity.whiteMatteRoundTrip.maxChannelDelta[key])
-                rawCompositeOfficialParity.whiteMatteRoundTrip.maxChannelDelta[key] = matteDelta;
+              rawCompositeOfficialParity.whiteMatteReconstruction.comparedPixels++;
+              if (matteDelta) rawCompositeOfficialParity.whiteMatteReconstruction.channelMismatchPixels[key]++;
+              if (matteDelta > rawCompositeOfficialParity.whiteMatteReconstruction.maxChannelDelta[key])
+                rawCompositeOfficialParity.whiteMatteReconstruction.maxChannelDelta[key] = matteDelta;
             }
           }
         }
