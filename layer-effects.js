@@ -60,6 +60,54 @@
     if(factor!==1)for(let p=3;p<data.length;p+=4)data[p]=Math.round(data[p]*factor);
     return data;
   }
+  function applyLayerMasks(input,width,height,options={}){
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
+      !input||input.length!==width*height*4)
+      throw new TypeError('Layer pixel buffer dimensions are invalid');
+    const layerLeft=finite(options.layerLeft,0),layerTop=finite(options.layerTop,0);
+    const masks=Array.isArray(options.masks)?options.masks:[];
+    const data=new Uint8ClampedArray(input),applied=[],unsupported=[];
+    for(const entry of masks){
+      const name=typeof entry?.name==='string'&&entry.name?entry.name:'mask';
+      const mask=entry?.mask||entry;
+      if(!mask||mask.disabled===true)continue;
+      const pixels=mask.imageData;
+      const maskWidth=Number(pixels?.width),maskHeight=Number(pixels?.height),maskData=pixels?.data;
+      if(!Number.isInteger(maskWidth)||!Number.isInteger(maskHeight)||maskWidth<1||maskHeight<1||
+        !maskData||maskData.length!==maskWidth*maskHeight*4){
+        unsupported.push(name+': decoded bitmap mask RGBA data is unavailable or invalid');
+        continue;
+      }
+      const feather=finite(mask.userMaskFeather,0);
+      if(feather<0||feather>0){
+        unsupported.push(name+': feathered bitmap masks are not supported');
+        continue;
+      }
+      const density=mask.userMaskDensity===undefined?1:Number(mask.userMaskDensity);
+      const defaultColor=mask.defaultColor===undefined?255:Number(mask.defaultColor);
+      if(!Number.isFinite(density)||density<0||density>1||
+        !Number.isFinite(defaultColor)||defaultColor<0||defaultColor>255){
+        unsupported.push(name+': invalid mask density or default color');
+        continue;
+      }
+      const relative=mask.positionRelativeToLayer===true;
+      const maskLeft=(relative?layerLeft:0)+finite(mask.left,0);
+      const maskTop=(relative?layerTop:0)+finite(mask.top,0);
+      for(let y=0;y<height;y++){
+        const maskY=layerTop+y-maskTop;
+        for(let x=0;x<width;x++){
+          const maskX=layerLeft+x-maskLeft;
+          const inside=maskX>=0&&maskY>=0&&maskX<maskWidth&&maskY<maskHeight;
+          const coverage=inside?maskData[(Math.floor(maskY)*maskWidth+Math.floor(maskX))*4]/255:defaultColor/255;
+          const factor=1-density*(1-clamp(coverage));
+          const alpha=(y*width+x)*4+3;
+          data[alpha]=Math.round(data[alpha]*factor);
+        }
+      }
+      applied.push(name);
+    }
+    return {data,applied,unsupported};
+  }
   function unitPixels(value,label,scale=1,defaultValue=0){
     if(value===undefined||value===null)return defaultValue;
     if(typeof value==='number')return value*scale;
@@ -323,7 +371,7 @@
     }
     return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
   }
-  const api={rasterizeLayerEffects,applyLayerOpacity};
+  const api={rasterizeLayerEffects,applyLayerOpacity,applyLayerMasks};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.SpineLayerEffects=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
