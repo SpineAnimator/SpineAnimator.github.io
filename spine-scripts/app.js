@@ -114,11 +114,26 @@
   function parsePsdHeader(buffer){
     const view=new DataView(buffer);
     if(buffer.byteLength<26)return{byteLength:buffer.byteLength,headerComplete:false};
+    const version=view.getUint16(4,false);
+    let signedLayerCount=null;
+    if(version===1){
+      try{
+        let offset=26;
+        const colorModeLength=view.getUint32(offset,false);offset+=4+colorModeLength;
+        const imageResourcesLength=view.getUint32(offset,false);offset+=4+imageResourcesLength;
+        const layerMaskLength=view.getUint32(offset,false);offset+=4;
+        if(layerMaskLength>=4&&offset+6<=buffer.byteLength){
+          const layerInfoLength=view.getUint32(offset,false);offset+=4;
+          if(layerInfoLength>=2&&offset+2<=buffer.byteLength)signedLayerCount=view.getInt16(offset,false);
+        }
+      }catch{}
+    }
     return{
-      byteLength:buffer.byteLength,version:view.getUint16(4,false),
+      byteLength:buffer.byteLength,version,
       channels:view.getUint16(12,false),height:view.getUint32(14,false),
       width:view.getUint32(18,false),bitsPerChannel:view.getUint16(22,false),
-      colorMode:view.getUint16(24,false),
+      colorMode:view.getUint16(24,false),signedLayerCount,
+      globalAlphaFlag:signedLayerCount!==null?signedLayerCount<0:null,
       colorModeName:({0:'bitmap',1:'grayscale',2:'indexed',3:'RGB',4:'CMYK',7:'multichannel',8:'duotone',9:'Lab'})[view.getUint16(24,false)]||'unknown'
     };
   }
@@ -167,19 +182,7 @@
     }});
     try{
       window.ImageData=auditedImageData;
-      const psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
-      if(window.__SA_DEBUG_PSD__===true){
-        // Metadata-only pass exposes the signed layer-count global-alpha flag.
-        // The useImageData pass does not retain rawCompositeDataInfo.
-        const rawAudit=parser.readPsd(buffer,{skipThumbnail:true,skipLayerImageData:true,skipCompositeImageData:true});
-        window.__saPsdRawCompositeMetadata={
-          rawCompositeDataInfo:rawAudit.rawCompositeDataInfo||null,
-          channels:rawAudit.channels??null,
-          alphaChannelNames:Array.isArray(rawAudit.imageResources?.alphaChannelNames)?rawAudit.imageResources.alphaChannelNames:[],
-          width:rawAudit.width??null,height:rawAudit.height??null
-        };
-      }
-      return psd;
+      return parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
     }catch(error){
       const header=parsePsdHeader(buffer);
       if(constructorFailure){
@@ -199,6 +202,7 @@
     const sig=new Uint8Array(buffer,0,Math.min(4,buffer.byteLength));
     if(sig.length!==4||String.fromCharCode(...sig)!=='8BPS')throw Error('Invalid PSD / PSB header.');
     const parser=window.agPsd||window['ag-psd'];if(!parser?.readPsd)throw Error('PSD parser failed to load.');
+    const headerAudit=parsePsdHeader(buffer);
     const psd=readPsdWithImageDataAudit(parser,buffer);
     if(window.__SA_DEBUG_PSD__===true){
       window.__saPsdPixelDataTestHooks={toRgba8:pixelDataToRgba8,semantics:pixelDataSemantics};
@@ -262,12 +266,11 @@
       compositePixelData:{type:psd.imageData?.data?.constructor?.name||null,
         semantics:pixelDataSemantics(psd.imageData?.data),length:psd.imageData?.data?.length??null},
       compositeAlphaSemantics:{
-        rawGlobalAlpha:window.__saPsdRawCompositeMetadata?.rawCompositeDataInfo?.globalAlpha??null,
-        signedLayerCountNegative:window.__saPsdRawCompositeMetadata?.rawCompositeDataInfo?.globalAlpha===true,
+        signedLayerCount:headerAudit.signedLayerCount,
+        globalAlphaFlag:headerAudit.globalAlphaFlag,
         alphaChannelNames:Array.isArray(psd.imageResources?.alphaChannelNames)?psd.imageResources.alphaChannelNames:[],
         globalLayerMaskPresent:!!psd.globalLayerMaskInfo,
-        mergedTransparencyChannelExpected:window.__saPsdRawCompositeMetadata?.rawCompositeDataInfo?.globalAlpha===true,
-        rawAudit:window.__saPsdRawCompositeMetadata||null
+        mergedTransparencyChannelExpected:headerAudit.globalAlphaFlag===true
       },
       layerCount:diagnosticLayers.length,truncated:diagnosticLayers.length>=1000,
       layers:diagnosticLayers
