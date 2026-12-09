@@ -1704,6 +1704,11 @@ try {
   assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
     layer.dropShadow.every(effect => typeof effect.enabled === 'boolean')),
     'safe diagnostic must capture effect-level enabled flags and layer-level disabled state');
+  assert.ok(Number.isInteger(state.compositeAudit?.alphaMismatchPixels) &&
+    Number.isFinite(state.compositeAudit?.alphaMismatchRatio),
+    'composition audit must expose merged-alpha mismatch metrics');
+  assert.ok(state.compositeAudit.alphaMismatchRatio > 0.05,
+    'the pinned inconsistent PSD must identify merged transparency outside the visible layer stack');
   const forwardAudit = state.compositeAudit?.candidates?.forward;
   assert.ok(Array.isArray(forwardAudit?.regions) && forwardAudit.regions.length === 9,
     'composition audit must report a 3×3 numeric mismatch map');
@@ -1728,6 +1733,8 @@ try {
     shadowLayerCount: state.dropShadowDiagnostic?.layers?.length ?? null,
     mismatchRatio: state.compositeAudit?.mismatchRatio ?? null,
     visualMismatchOver2Ratio: state.compositeAudit?.visualMismatchOver2Ratio ?? null,
+    alphaMismatchPixels: state.compositeAudit?.alphaMismatchPixels ?? null,
+    alphaMismatchRatio: state.compositeAudit?.alphaMismatchRatio ?? null,
     warningVisible: state.warningVisible,
     animateDisabled: state.animateDisabled
   }));
