@@ -185,6 +185,6 @@ test("compact artist layout hides advanced controls without implicit grid rows",
   for (const selector of [".chips", ".fields", ".control-panel", ".file-zone", ".preview-head", ".actions"]) {
     assert.ok(hiddenRule.includes("body:not(.agent-mode) " + selector), selector + " must stay hidden in compact mode");
   }
-  assert.match(hiddenRule, /display:\\s*none!important/);
-  assert.match(page, /body:not\\(\\.agent-mode\\) \\.app-shell[\\s\\S]*?grid-template-areas:[\\s\\S]*?"header"\\s*"panels"\\s*"quick"\\s*"status"/);
+  assert.ok(hiddenRule.includes("display:none!important"), "compact controls must be hidden with CSS");
+  assert.ok(page.includes('grid-template-areas:"header" "panels" "quick" "status"'), "compact grid must contain only its visible rows");
 });
