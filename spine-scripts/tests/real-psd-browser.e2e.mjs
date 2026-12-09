@@ -1619,6 +1619,69 @@ try {
     animateDisabled: state.animateDisabled
   }));
   }
+  if (process.env.PSD_DIAGNOSTIC_ONLY !== '1') {
+    const rootPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await rootPage.addInitScript(() => { window.__SA_DEBUG_PSD__ = true; });
+    const rootErrors = [];
+    rootPage.on('pageerror', error => rootErrors.push(String(error.message || error)));
+    await rootPage.goto('http://127.0.0.1:4173/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await rootPage.waitForFunction(() => !!window.agPsd?.readPsd &&
+      !!window.SpineSourceComposition?.compareRGBA, null, { timeout: 30000 });
+    await rootPage.locator('#prompt').fill('Preserve the source artwork and create a short idle animation');
+    await rootPage.locator('#source-file').setInputFiles({
+      name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd
+    });
+    await rootPage.locator('#generate').click();
+    await rootPage.waitForFunction(() =>
+      (document.getElementById('status')?.textContent || '').startsWith('Generation failed [PSD parsing]:'),
+      null, { timeout: 90000 });
+    const rootDiagnostic = await rootPage.evaluate(() => ({
+      status: document.getElementById('status')?.textContent || '',
+      diagnostics: window.__SA_PSD_DIAGNOSTICS__ || null,
+      plannerRequests: window.__SA_PLANNER_REQUEST_COUNT__ ?? null
+    }));
+    assert.match(rootDiagnostic.status, /PSD_LAYER_COMPOSITION_MISMATCH/,
+      'root app must fail closed on the pinned PSD composition mismatch');
+    const diagnostic = rootDiagnostic.diagnostics;
+    assert.ok(diagnostic, 'root parser must expose opt-in sanitized composition diagnostics');
+    assert.equal(diagnostic.width, 918);
+    assert.equal(diagnostic.height, 657);
+    assert.equal(diagnostic.leaves.length, 38, 'diagnostic must identify all visible source layers');
+    assert.ok(diagnostic.comparison?.forward && diagnostic.comparison?.reverse,
+      'diagnostic must compare both plausible source-layer orders');
+    assert.ok(diagnostic.rawImageDataComparison?.forward && diagnostic.rawImageDataComparison?.reverse,
+      'diagnostic must compare the raw merged ImageData buffer without a Canvas round-trip');
+    assert.ok(diagnostic.ablation?.noEffects && diagnostic.ablation?.noSmartObjects &&
+      diagnostic.ablation?.noOutOfBounds && diagnostic.ablation?.noEffectsNoSmartObjects,
+      'diagnostic must compare isolated layer-effect, Smart Object and out-of-bounds ablations');
+    assert.ok(diagnostic.leaves.every(layer => layer.path?.length &&
+      layer.sourceBounds && Number.isFinite(layer.sourceBounds.x) &&
+      Number.isFinite(layer.sourceBounds.y) && Number.isFinite(layer.sourceBounds.width) &&
+      Number.isFinite(layer.sourceBounds.height)),
+      'diagnostic must include layer identity and source bounds');
+    assert.ok(diagnostic.leaves.every(layer =>
+      !Object.hasOwn(layer, 'data') && !Object.hasOwn(layer, 'image') && !Object.hasOwn(layer, 'canvas')),
+      'diagnostic must never expose layer pixel data');
+    assert.deepEqual(rootErrors, [], 'root parser diagnostic must not create browser runtime errors');
+    console.log('ROOT_PSD_COMPOSITION_DIAGNOSTIC_CAPTURE_PASS', JSON.stringify({
+      status: rootDiagnostic.status,
+      width: diagnostic.width, height: diagnostic.height,
+      groupCount: diagnostic.groupCount,
+      bestOrder: diagnostic.comparison.bestOrder,
+      forward: diagnostic.comparison.forward,
+      reverse: diagnostic.comparison.reverse,
+      rawImageDataComparison: diagnostic.rawImageDataComparison,
+      ablation: diagnostic.ablation,
+      layers: diagnostic.leaves.map(layer => ({
+        id: layer.id, name: layer.name, path: layer.path,
+        sourceBounds: layer.sourceBounds, sourceOpacity: layer.sourceOpacity,
+        effectiveOpacity: layer.effectiveOpacity, blendMode: layer.blendMode,
+        effects: layer.effects, appliedEffects: layer.appliedEffects,
+        effectOffset: layer.effectOffset, masks: layer.masks
+      }))
+    }));
+    await rootPage.close();
+  }
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
