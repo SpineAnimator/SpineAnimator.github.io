@@ -80,3 +80,59 @@ test('raster mask coordinates are layer-relative when positionRelativeToLayer is
   assert.equal(result.data[3],255);
   assert.equal(result.data[7],0);
 });
+
+
+test('raster mask density reduces mask strength instead of multiplying coverage',()=>{
+  const source={width:1,height:1,data:new Uint8ClampedArray([10,20,30,200])};
+  const mask={positionRelativeToLayer:true,userMaskDensity:0,
+    imageData:{width:1,height:1,data:new Uint8ClampedArray([0,0,0,255])}};
+  const result=applyRasterMask(source,mask,{x:12,y:34});
+  assert.equal(result.data[3],200);
+});
+
+test('feathered raster masks fail closed instead of silently dropping feather',()=>{
+  const source={width:1,height:1,data:new Uint8ClampedArray([10,20,30,255])};
+  const result=rasterizeLayerSource({...source,
+    layer:{mask:{userMaskFeather:2,imageData:{width:1,height:1,data:new Uint8ClampedArray([0,0,0,255])}}},
+    bounds:{x:0,y:0}
+  });
+  assert.ok(result.unsupported.some(reason=>reason.includes('feathered raster masks')));
+  assert.deepEqual([...result.data],[10,20,30,255]);
+});
+
+test('vector mask initial all-pixels fill is respected',()=>{
+  const previousDocument=globalThis.document;
+  const context={
+    beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(){},
+    getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4)};}
+  };
+  globalThis.document={createElement(){return {width:0,height:0,getContext(){return context;}};}};
+  try{
+    const source={width:1,height:1,data:new Uint8ClampedArray([1,2,3,200])};
+    const result=applyVectorMask(source,{fillStartsWithAllPixels:true,paths:[{
+      open:false,fillRule:'non-zero',knots:[
+        {points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}
+      ]
+    }]},{width:1,height:1},{x:0,y:0});
+    assert.equal(result.data[3],200);
+  }finally{
+    if(previousDocument===undefined)delete globalThis.document;
+    else globalThis.document=previousDocument;
+  }
+});
+
+test('vector mask non-combine boolean operations fail closed',()=>{
+  const previousDocument=globalThis.document;
+  globalThis.document={createElement(){throw new Error('canvas should not be reached');}};
+  try{
+    const source={width:1,height:1,data:new Uint8ClampedArray([1,2,3,200])};
+    const result=rasterizeLayerSource({...source,layer:{vectorMask:{paths:[{
+      operation:'subtract',knots:[{points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}]
+    }]}},bounds:{x:0,y:0},documentSize:{width:1,height:1}});
+    assert.ok(result.unsupported.some(reason=>reason.includes('boolean path operations')));
+    assert.deepEqual([...result.data],[1,2,3,200]);
+  }finally{
+    if(previousDocument===undefined)delete globalThis.document;
+    else globalThis.document=previousDocument;
+  }
+});
