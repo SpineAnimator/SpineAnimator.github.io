@@ -32,12 +32,20 @@ test("mask creation and Spine opening require an explicit Make Mask or Agent API
     "selection must never schedule mask generation");
   assert.doesNotMatch(app, /queueBridgeWrite\(\)/,
     "preview generation and option changes must not open a project in Spine");
-  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
-    "the Agent API must expose the same explicit Make Mask action");
-  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    "the Make Mask button must delegate through the Agent API");
-  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    "the Agent Generate mask button must use the same explicit workflow");
+  assert.match(app, /let explicitMakeMaskAction = false/,
+    "Agent generation must start unauthorized");
+  assert.match(app, /makeMask:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    "direct Agent API generation must require a one-shot button authorization");
+  assert.match(app, /runFullWorkflow:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    "the full Agent workflow must require the same explicit button authorization");
+  assert.match(app, /generate:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    "the legacy Agent generate entry point must not bypass the explicit button");
+  assert.match(app, /async function invokeMakeMaskFromButton\(\)[\s\S]*?explicitMakeMaskAction=true[\s\S]*?SpineMaskAgentControl\.makeMask\(\)/,
+    "only the visible Make Mask button may authorize one Agent API call");
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    "the Make Mask button must grant the one-shot authorization");
+  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    "the Agent Generate button must use the same authorized action");
   assert.match(app, /const button = document\.body\.classList\.contains\("agent-mode"\) \? \$\("generate"\) : \$\("do-all"\)/,
     "the shared workflow must report progress on the active mode's button");
   assert.match(app, /generate:\(\)=>doEverything\(\)/,
