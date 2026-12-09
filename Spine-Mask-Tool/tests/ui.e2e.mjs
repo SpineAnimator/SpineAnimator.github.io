@@ -195,9 +195,15 @@ try {
   // Importing a one-region Spine project must not select, generate, download,
   // or open a mask. Color-only selection is a valid explicit target workflow.
   await importFixture(page,['body'],colorFixturePng);
-  await page.evaluate(()=>window.SpineMaskAgentControl.generate());
+  const earlyAgentGenerate = await page.evaluate(async()=>{
+    try{await window.SpineMaskAgentControl.generate();return {blocked:false};}
+    catch(error){return {blocked:true,message:String(error.message)};}
+  });
+  assert.equal(earlyAgentGenerate.blocked,true,
+    'Agent generate without a Make Mask button click must be rejected: '+JSON.stringify(earlyAgentGenerate));
+  assert.match(earlyAgentGenerate.message,/Press Make Mask/);
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
-    'Agent generate must not make a mask without an explicit target selection');
+    'Agent generate must not make a mask before an explicit button action');
   assert.equal(downloadCount,0,'Agent generate without a selection must not export');
   await page.evaluate(()=>window.SpineMaskAgentControl.verifyLinuxCI());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
