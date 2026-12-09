@@ -1,15 +1,13 @@
-import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, maskVertices, findSpineTextureIndex } from "./core.js?v=counter-curved-slit-20261209";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=single-region-autoselect-20261203";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
-const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
+const filesInput = $("files"), targetInput = $("target"), canvas = $("preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
-const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, sceneMode: "layers", lastScenePickDiagnostic: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
-
+const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [] };
+let quickPickerArmed = false;
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
-let explicitMakeMaskAction = false;
 let simpleBridgeRequested = false;
 let bridgeInstalled = false;
 let bridgeNeedsUpdate = false;
@@ -71,8 +69,8 @@ function setTargets() {
   for (let i = 0; i < state.images.length; i++) imagePicker.add(new Option(state.images[i].file.name, String(i)));
   $("image-row").hidden = state.images.length === 0;
   targetInput.replaceChildren();
-  if (choices.length > 1)
-    targetInput.add(new Option("Choose exact target region for color mask...", ""));
+  if (state.bridge && choices.length > 1)
+    targetInput.add(new Option("Select exact Spine region...", ""));
   for (let i = 0; i < choices.length; i++) {
     const c = choices[i], opt = document.createElement("option");
     opt.value = String(i);
@@ -89,19 +87,21 @@ function setTargets() {
 function boneMap(){return new Map((state.json?.bones||[]).map(b=>[b.name,b]));}
 function descendantsOf(name){const map=boneMap(),out=new Set([name]);let changed=true;while(changed){changed=false;for(const b of map.values())if(b.parent&&out.has(b.parent)&&!out.has(b.name)){out.add(b.name);changed=true;}}return out;}
 function updateMakeButton(){
- const button=$("do-all"),agentButton=$("generate"),n=state.selectedChoiceIndexes?.size||0;
- const colorOnlyTarget=!!state.source&&state.colorSelections.length>0&&(!state.json||!!selectedRegion());
- const canMake=n>0||colorOnlyTarget||(!state.json&&!state.binary&&!!state.source);
- const ready=canMake||!!state.binary,disabled=quickBusy||!ready;
- const countLabel=n?" · "+n:state.colorSelections.length?" · "+state.colorSelections.length+" colors":"";
- button.textContent="Make Mask"+countLabel;
- agentButton.textContent="Generate mask"+countLabel;
- button.disabled=agentButton.disabled=disabled;
- const title=canMake?"Selection is ready. Press Make Mask to generate and apply the clipping mask.":
-   state.json?"Select Spine layer(s), or choose a texture and sample colors, then press Make Mask.":
-   state.binary?"Import the binary project through Spine Editor.":
-   "Open a Spine project or image first.";
- button.title=agentButton.title=title;
+ const button=$("do-all"),n=state.selectedChoiceIndexes?.size||0;
+ button.textContent=n?"Make Mask · "+n:"Make Mask";
+ button.disabled=quickBusy||(!state.json&&!state.images.length&&!state.binary);
+ if (state.json && !state.selectedChoiceIndexes.size) {
+  button.disabled = true;
+  button.title = "Select an object in the tree before creating a mask.";
+  return;
+ }
+ const slots=state.json?.slots||[];
+ const chosen=[...new Set(state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex)).map(e=>e.choice.slot))];
+ const indices=chosen.map(name=>slots.findIndex(slot=>slot.name===name)).filter(i=>i>=0).sort((x,y)=>x-y);
+ const hasGap=indices.length>1&&indices.at(-1)-indices[0]+1>indices.length;
+ button.title=hasGap
+  ?"One mask covers the range from the first to the last selected slot; intermediate slots are clipped inside the contour."
+  :"";
 }
 function syncTreeChecks(){const root=$("selection-tree");if(!root)return;for(const box of root.querySelectorAll('input[type="checkbox"]')){const type=box.dataset.treeType,id=box.dataset.treeId;let keys=[];if(type==="bone"){const d=descendantsOf(id);keys=state.treeChoices.filter(e=>{const s=state.json.slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);}).map(e=>e.choiceIndex);}else if(type==="slot")keys=state.treeChoices.filter(e=>e.choice.slot===id).map(e=>e.choiceIndex);else keys=[Number(id)];const count=keys.filter(k=>state.selectedChoiceIndexes.has(k)).length;box.checked=keys.length>0&&count===keys.length;box.indeterminate=count>0&&count<keys.length;}}
 function renderSelectionTree(){
@@ -109,17 +109,20 @@ function renderSelectionTree(){
  if(!state.json)return;
  const slots=state.json.slots||[],seen=new Set();
  for(let i=0;i<(state.choices||[]).length;i++){const c=state.choices[i],k=c.slot+"|"+c.attachment+"|"+c.path;if(seen.has(k))continue;seen.add(k);state.treeChoices.push({choiceIndex:i,choice:c});}
+ const automaticIndex = getUnambiguousRegionIndex(state.treeChoices);
+ if (automaticIndex >= 0) state.selectedChoiceIndexes.add(state.treeChoices[automaticIndex].choiceIndex);
  const children=new Map();for(const b of state.json.bones||[]){const p=b.parent||"";if(!children.has(p))children.set(p,[]);children.get(p).push(b);}
  const entriesForSlot=name=>state.treeChoices.filter(e=>e.choice.slot===name);
- const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();renderScenePreview();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;selectSource(false,true);updateMakeButton();status("Layer selection updated. Press Make Mask when ready.");});return input;};
+ const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{root.removeAttribute("data-auto-selected");for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;updateMakeButton();});return input;};
  const drawBone=(bone,parent,level)=>{const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(bone.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,bone.name,"bone",bone.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
   for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
   for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
  };
  const boneNames=new Set((state.json.bones||[]).map(b=>b.name));for(const b of state.json.bones||[])if(!b.parent||!boneNames.has(b.parent))drawBone(b,root,0);
+ if (automaticIndex >= 0) root.dataset.autoSelected = "true";
+ else root.removeAttribute("data-auto-selected");
  syncTreeChecks();
  updateMakeButton();
- renderScenePreview();
 }
 function multiplyMatrix(a,b){return[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
 function invertMatrix(m){const z=m[0]*m[3]-m[1]*m[2];if(Math.abs(z)<1e-10)throw Error("Invalid bone transform.");const a=m[3]/z,b=-m[1]/z,c=-m[2]/z,d=m[0]/z;return[a,b,c,d,-a*m[4]-c*m[5],-b*m[4]-d*m[5]];}
@@ -145,32 +148,7 @@ function setupBoneMatrices(){
  return{bones,cache};
 }
 function commonBone(names,data){const chains=names.map(n=>{const a=[];let b=data.bones.get(n);while(b){a.push(b.name);b=b.parent?data.bones.get(b.parent):null;}return a;});return(chains[0]||[]).find(n=>chains.every(c=>c.includes(n)));}
-function sourceForChoice(c){
- const names=state.images.map(x=>x.file.name);
- const index=findSpineTextureIndex(c,names);
- if(index<0){
-  const imported=names.length?names.slice(0,20).join(", "):"none";
-  throw Error("Missing texture for "+c.attachment+" (Spine path: "+(c.path||"not specified")+
-    "). Imported textures: "+imported+(names.length>20?", …":""));
- }
- return state.images[index];
-}
-function normalizeWildcardTexturePaths(project,entries){
- const skins=Array.isArray(project.skins)?project.skins:
-  Object.entries(project.skins||{}).map(([name,attachments])=>({name,attachments}));
- for(const entry of entries){
-  const choice=entry.choice,pattern=String(choice.path||choice.attachment||"");
-  if(!pattern.includes("*")&&!pattern.includes("?"))continue;
-  const asset=sourceForChoice(choice);
-  const skin=skins.find(item=>item.name===(choice.skin||"default"));
-  const region=skin?.attachments?.[choice.slot]?.[choice.attachment];
-  if(!region||typeof region!=="object")throw Error("Could not normalize wildcard path for "+choice.slot+" / "+choice.attachment);
-  // The exported ZIP stores region PNGs under images/ using their exact names.
-  // Replace the glob only in the output copy so licensed Spine Editor can load
-  // the concrete texture while the imported source JSON remains unchanged.
-  region.path=basename(asset.file.name);
- }
-}
+function sourceForChoice(c){const names=[basename(c.path),basename(c.attachment)];const found=state.images.filter(x=>names.includes(basename(x.file.name)));if(found.length>1)throw Error("Multiple textures share the same filename: "+c.path);return found[0]||null;}
 function composeSelectedArtwork(entries){
  const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
  const first=slots.findIndex(s=>s.name===selectedSlots[0]),last=slots.findIndex(s=>s.name===selectedSlots.at(-1));
@@ -194,257 +172,6 @@ function composeSelectedArtwork(entries){
  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;const ctx=canvas.getContext("2d",{willReadFrequently:true});
  for(const item of items){const m=item.m;ctx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,(m[4]-minX)*scale,(maxY-m[5])*scale);ctx.drawImage(item.im,0,0);}ctx.setTransform(1,0,0,1,0,0);
  return{canvas,minX,maxY,scale,clipBone,selectedSlots,firstSlot:selectedSlots[0],lastSlot:selectedSlots.at(-1),items,boneData:bd};
-}
-
-function activeSceneSkinName() {
-  const skins=Array.isArray(state.json?.skins)?state.json.skins:
-    Object.entries(state.json?.skins||{}).map(([name,attachments])=>({name,attachments}));
-  const requested=String(state.json?.skeleton?.skin||"");
-  return skins.find(skin=>skin.name===requested)?.name||
-    skins.find(skin=>skin.name==="default")?.name||skins[0]?.name||"default";
-}
-function activeSceneItems() {
-  if(!state.json)return [];
-  const slots=state.json.slots||[],skinName=activeSceneSkinName(),items=[];
-  for(let slotIndex=0;slotIndex<slots.length;slotIndex++){
-    const slot=slots[slotIndex];
-    if(!slot.attachment||slot.attachment==="clip")continue;
-    const candidates=state.treeChoices.filter(entry=>
-      entry.choice.slot===slot.name&&entry.choice.attachment===slot.attachment);
-    if(!candidates.length)continue;
-    const entry=candidates.find(item=>(item.choice.skin||"default")===skinName)||candidates[0];
-    const asset=sourceForChoice(entry.choice);
-    if(!asset)continue;
-    items.push({entry,slot,slotIndex,im:asset.image,file:asset.file,data:entry.choice.data||{}});
-  }
-  return items;
-}
-function drawSceneColorSelectionOverlay(){
-  if(!state.colorSelections.length)return;
-  const pixels=sceneCtx.getImageData(0,0,sceneCanvas.width,sceneCanvas.height);
-  const data=pixels.data,includes=state.colorSelections.filter(rule=>rule.mode==="include"),
-    excludes=state.colorSelections.filter(rule=>rule.mode==="exclude");
-  const matches=(offset,rule)=>{
-    const r=data[offset]-rule.color[0],g=data[offset+1]-rule.color[1],b=data[offset+2]-rule.color[2];
-    const tolerance=Number(rule.tolerance??COLOR_SAMPLE_TOLERANCE);
-    return .299*r*r+.587*g*g+.114*b*b<=tolerance*tolerance;
-  };
-  for(let p=0;p<data.length;p+=4){
-    if(data[p+3]<24)continue;
-    const excluded=excludes.some(rule=>matches(p,rule));
-    const included=!includes.length||includes.some(rule=>matches(p,rule));
-    if(excluded){data[p]=255;data[p+1]=Math.round(data[p+1]*.28);data[p+2]=Math.round(data[p+2]*.28);}
-    else if(includes.length&&included){data[p]=Math.round(data[p]*.28);data[p+1]=255;data[p+2]=Math.round(data[p+2]*.58);}
-    else if(includes.length){data[p]=Math.round(data[p]*.3);data[p+1]=Math.round(data[p+1]*.3);data[p+2]=Math.round(data[p+2]*.3);}
-  }
-  sceneCtx.putImageData(pixels,0,0);
-}
-function renderScenePreview(){
-  sceneCanvas.width=1000;sceneCanvas.height=600;
-  sceneCtx.setTransform(1,0,0,1,0,0);
-  sceneCtx.clearRect(0,0,sceneCanvas.width,sceneCanvas.height);
-  sceneCtx.fillStyle="#101010";sceneCtx.fillRect(0,0,sceneCanvas.width,sceneCanvas.height);
-  if(!state.json){
-    const imageTiles=[];
-    if(state.images.length){
-      const gap=18,cols=Math.min(3,state.images.length),cellW=(sceneCanvas.width-gap*(cols+1))/cols;
-      const rows=Math.ceil(state.images.length/cols),cellH=(sceneCanvas.height-gap*(rows+1))/rows;
-      state.images.forEach((record,index)=>{
-        const col=index%cols,row=Math.floor(index/cols),x=gap+col*(cellW+gap),y=gap+row*(cellH+gap);
-        const fit=Math.min((cellW-12)/record.image.width,(cellH-32)/record.image.height);
-        const w=record.image.width*fit,h=record.image.height*fit;
-        const drawX=x+(cellW-w)/2,drawY=y+8+(cellH-32-h)/2;
-        sceneCtx.drawImage(record.image,drawX,drawY,w,h);
-        imageTiles.push({record,x:drawX,y:drawY,width:w,height:h});
-        sceneCtx.fillStyle="#bbb";sceneCtx.font="14px system-ui";sceneCtx.textAlign="center";
-        sceneCtx.fillText(record.file.name,x+cellW/2,y+cellH-8,cellW-12);
-      });
-      state.scene={items:[],imageTiles};
-      drawSceneColorSelectionOverlay();
-    }else{
-      sceneCtx.fillStyle="#888";sceneCtx.font="18px system-ui";sceneCtx.textAlign="center";
-      sceneCtx.fillText("Open a Spine project to preview its complete scene",500,300);
-      state.scene={items:[],imageTiles:[]};
-    }
-    return;
-  }
-  let bones,sourceItems;
-  try{bones=setupBoneMatrices();sourceItems=activeSceneItems();}
-  catch(error){
-    state.scene=null;sceneCtx.fillStyle="#e49c9c";sceneCtx.font="14px system-ui";sceneCtx.textAlign="center";
-    sceneCtx.fillText("Scene preview: "+error.message,500,300,920);return;
-  }
-  const items=[];
-  for(const source of sourceItems){
-    const bone=bones.cache.get(source.slot.bone);if(!bone)continue;
-    const d=source.data,im=source.im,w=Number(d.width)||im.width,h=Number(d.height)||im.height;
-    const angle=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1);
-    const co=Math.cos(angle),si=Math.sin(angle);
-    const a=co*w*sx/im.width,b=si*w*sx/im.width,cc=si*h*sy/im.height,dd=-co*h*sy/im.height;
-    const x=Number(d.x)||0,y=Number(d.y)||0;
-    const attachment=[a,b,cc,dd,x-a*im.width/2-cc*im.height/2,y-b*im.width/2-dd*im.height/2];
-    const matrix=multiplyMatrix(bone,attachment);
-    const corners=[[0,0],[im.width,0],[0,im.height],[im.width,im.height]]
-      .map(point=>pointThroughMatrix(matrix,point));
-    items.push({...source,matrix,inverse:invertMatrix(matrix),corners});
-  }
-  if(!items.length){
-    state.scene=null;sceneCtx.fillStyle="#888";sceneCtx.font="16px system-ui";sceneCtx.textAlign="center";
-    sceneCtx.fillText("No visible region attachments found in the active skin",500,300);return;
-  }
-  const xs=items.flatMap(item=>item.corners.map(point=>point[0]));
-  const ys=items.flatMap(item=>item.corners.map(point=>point[1]));
-  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-  const sceneWidth=Math.max(1,maxX-minX),sceneHeight=Math.max(1,maxY-minY);
-  const scale=Math.min(1,sceneCanvas.width*.86/sceneWidth,sceneCanvas.height*.82/sceneHeight);
-  const width=Math.max(1,Math.ceil(sceneWidth*scale)),height=Math.max(1,Math.ceil(sceneHeight*scale));
-  const offsetX=(sceneCanvas.width-width)/2,offsetY=(sceneCanvas.height-height)/2;
-  const ordered=[...items].sort((a,b)=>a.slotIndex-b.slotIndex);
-  for(const item of ordered){
-    const m=item.matrix;
-    const slotAlpha=typeof item.slot.color==="string"&&item.slot.color.length===8
-      ?parseInt(item.slot.color.slice(6,8),16)/255:1;
-    sceneCtx.save();sceneCtx.globalAlpha=Number.isFinite(slotAlpha)?slotAlpha:1;
-    const blend=String(item.slot.blend||"normal").toLowerCase();
-    sceneCtx.globalCompositeOperation=blend==="additive"?"lighter":
-      blend==="multiply"?"multiply":blend==="screen"?"screen":"source-over";
-    sceneCtx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,
-      offsetX+(m[4]-minX)*scale,offsetY+(maxY-m[5])*scale);
-    sceneCtx.drawImage(item.im,0,0);sceneCtx.restore();
-  }
-  drawSceneColorSelectionOverlay();
-  for(const item of ordered){
-    if(!state.selectedChoiceIndexes.has(item.entry.choiceIndex))continue;
-    const corners=item.corners.map(([x,y])=>[offsetX+(x-minX)*scale,offsetY+(maxY-y)*scale]);
-    sceneCtx.beginPath();corners.forEach(([x,y],index)=>index?sceneCtx.lineTo(x,y):sceneCtx.moveTo(x,y));
-    sceneCtx.closePath();sceneCtx.strokeStyle="#35d6a0";sceneCtx.lineWidth=2.5;sceneCtx.stroke();
-  }
-  state.scene={items,minX,maxY,scale,offsetX,offsetY,width,height,activeSkin:activeSceneSkinName()};
-}
-function scenePointFromEvent(event){
-  const rect=sceneCanvas.getBoundingClientRect();if(!rect.width||!rect.height||!state.scene)return null;
-  const fit=Math.min(rect.width/sceneCanvas.width,rect.height/sceneCanvas.height);
-  const drawWidth=sceneCanvas.width*fit,drawHeight=sceneCanvas.height*fit;
-  const left=rect.left+(rect.width-drawWidth)/2,top=rect.top+(rect.height-drawHeight)/2;
-  const x=event.clientX-left,y=event.clientY-top;
-  if(x<0||y<0||x>=drawWidth||y>=drawHeight)return null;
-  return{x:x/drawWidth*sceneCanvas.width,y:y/drawHeight*sceneCanvas.height};
-}
-function sceneHitAt(point){
-  const scene=state.scene;
-  if(!scene||!point)return null;
-  if(!state.json){
-    for(let index=(scene.imageTiles||[]).length-1;index>=0;index--){
-      const tile=scene.imageTiles[index];
-      if(point.x<tile.x||point.y<tile.y||point.x>=tile.x+tile.width||point.y>=tile.y+tile.height)continue;
-      const x=Math.max(0,Math.min(tile.record.image.width-1,Math.floor((point.x-tile.x)/tile.width*tile.record.image.width)));
-      const y=Math.max(0,Math.min(tile.record.image.height-1,Math.floor((point.y-tile.y)/tile.height*tile.record.image.height)));
-      const alpha=imagePixelAt(tile.record.image,x,y).alpha;
-      if(alpha>=24)return{tile,item:{im:tile.record.image},x,y,alpha};
-    }
-    return null;
-  }
-  const world=[scene.minX+(point.x-scene.offsetX)/scene.scale,scene.maxY-(point.y-scene.offsetY)/scene.scale];
-  const checks=[];
-  // renderScenePreview draws attachments in ascending slotIndex; the final
-  // attachment is visually topmost, so hit-testing must use that same order.
-  const drawOrder=[...scene.items].sort((a,b)=>a.slotIndex-b.slotIndex);
-  for(let index=drawOrder.length-1;index>=0;index--){
-    const item=drawOrder[index],local=pointThroughMatrix(item.inverse,world);
-    const x=Math.floor(local[0]),y=Math.floor(local[1]);
-    if(x<0||y<0||x>=item.im.width||y>=item.im.height){
-      checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
-        imageSize:[item.im.width,item.im.height],inBounds:false,alpha:null});
-      continue;
-    }
-    const alpha=imagePixelAt(item.im,x,y).alpha;
-    const sampled=alpha>=24?{x,y,alpha}:
-      state.sceneMode==="colors"?nearestVisibleTexel(item.im,local[0],local[1],2):null;
-    checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
-      imageSize:[item.im.width,item.im.height],inBounds:true,alpha,
-      sampledPixel:sampled?{x:sampled.x,y:sampled.y}:null});
-    if(sampled)return{item,x:sampled.x,y:sampled.y,alpha:sampled.alpha,world,checks};
-  }
-  return{item:null,world,checks};
-}
-function setSceneMode(mode){
-  state.sceneMode=mode==="colors"?"colors":"layers";
-  const selecting=state.sceneMode==="layers";
-  const layerButton=$("scene-select-mode"),colorButton=$("scene-color-mode");
-  layerButton?.setAttribute("aria-pressed",String(selecting));
-  colorButton?.setAttribute("aria-pressed",String(!selecting));
-  if(sceneCanvas)sceneCanvas.dataset.mode=state.sceneMode;
-  const instructions=$("scene-instructions");
-  if(instructions)instructions.textContent=
-    "Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.";
-}
-function addSceneColorSample(hit,event){
-  const image=hit.item.im, sample=imagePixelAt(image,hit.x,hit.y);
-  if(sample.alpha<24){status("Transparent pixel. Sample visible artwork on the scene.",true);return false;}
-  const mode=event.altKey?"exclude":"include";
-  const existing=state.colorSelections.findIndex(rule=>rule.mode===mode&&colorSamplesMatch(rule,sample.color));
-  if(existing>=0){
-    state.colorSelections.splice(existing,1);
-    status("Removed "+mode+" color #"+colorHex(sample.color)+". Press Make Mask to update the contour.");
-  }else{
-    if(state.colorSelections.length>=24){status("The color selection is limited to 24 samples. Remove a sample before adding another.",true);return false;}
-    state.colorSelections.push({mode,color:sample.color,tolerance:COLOR_SAMPLE_TOLERANCE});
-    state.editorOpenResult=null;
-    status((mode==="exclude"?"Excluded ":"Included ")+"color #"+colorHex(sample.color)+". Press Make Mask to update the contour.");
-  }
-  return true;
-}
-function handleSceneColorPick(event){
-  const point=scenePointFromEvent(event),hit=sceneHitAt(point);
-  if(!hit?.item){status("Click visible artwork in the full scene to sample a color.",true);return;}
-  if(hit.item.entry){
-    if(!state.selectedChoiceIndexes.has(hit.item.entry.choiceIndex))
-      state.selectedChoiceIndexes.add(hit.item.entry.choiceIndex);
-    syncTreeChecks();
-    selectSource(false,true);
-  }else if(hit.tile){
-    state.source=hit.tile.record.image;
-    state.sourceFile=hit.tile.record.file;
-    $("source-name").textContent=state.sourceFile.name+" · "+state.source.width+" × "+state.source.height;
-  }
-  if(!addSceneColorSample(hit,event))return;
-  clearResult();
-  renderScenePreview();
-  renderColorSelections();
-  updateMakeButton();
-}
-function selectSceneObject(event){
-  const scene=state.scene,point=scenePointFromEvent(event),hit=sceneHitAt(point);
-  if(!scene||!point||!hit?.item){
-    state.lastScenePickDiagnostic={received:true,sceneReady:!!scene,canvasPoint:point||null,hit:null,checks:hit?.checks||[]};
-    if(state.json)state.selectedChoiceIndexes.clear();
-    syncTreeChecks();renderScenePreview();clearResult();
-    state.editorOpenResult=null;state.actionErrorLabel=null;
-    selectSource(false,true);updateMakeButton();
-    status("Scene selection cleared. Choose a layer or sample colors, then press Make Mask.");
-    return;
-  }
-  if(hit.tile){
-    state.source=hit.tile.record.image;
-    state.sourceFile=hit.tile.record.file;
-    $("source-name").textContent=state.sourceFile.name+" · "+state.source.width+" × "+state.source.height;
-    state.editorOpenResult=null;state.actionErrorLabel=null;
-    showPreview();clearResult();updateMakeButton();
-    status("Selected "+state.sourceFile.name+". Switch to Sample colors to choose colors, then press Make Mask.");
-    return;
-  }
-  const choice=hit.item.entry.choice,hitChoice=choice;
-  state.lastScenePickDiagnostic={
-    received:true,canvasPoint:point,worldPoint:hit.world,
-    scene:{minX:scene.minX,maxY:scene.maxY,scale:scene.scale,offsetX:scene.offsetX,offsetY:scene.offsetY},
-    checks:hit.checks,hit:{choiceIndex:hit.item.entry.choiceIndex,slot:hitChoice.slot,attachment:hitChoice.attachment}
-  };
-  if(state.selectedChoiceIndexes.has(hit.item.entry.choiceIndex))state.selectedChoiceIndexes.delete(hit.item.entry.choiceIndex);
-  else state.selectedChoiceIndexes.add(hit.item.entry.choiceIndex);
-  syncTreeChecks();renderScenePreview();clearResult();
-  state.editorOpenResult=null;state.actionErrorLabel=null;
-  selectSource(false,true);updateMakeButton();
-  status("Selected "+choice.slot+" / "+choice.attachment+". Press Make Mask when the layer and color selections are ready.");
 }
 function pointThroughMatrix(matrix,point){
  return[
@@ -506,79 +233,14 @@ function weightedMaskVertices(composition,maskPoints){
  });
 }
 async function generateSelectedObjects(){
- const entries=state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex));
- if(!entries.length)throw Error("Select an object in the tree.");
- const groups=new Map();
- for(const entry of entries){
-  const skin=entry.choice.skin||"default",key=entry.choice.slot+"\u0000"+skin;
-  if(!groups.has(key))groups.set(key,{slot:entry.choice.slot,skin,entries:[]});
-  groups.get(key).entries.push(entry);
- }
- if(groups.size>80)throw Error("Select at most 80 slot/skin groups to preserve the 240-vertex mobile budget.");
- const perMaskBudget=Math.max(3,Math.floor(240/groups.size));
- const generated=[];
- for(const group of groups.values()){
-  const composition=composeSelectedArtwork(group.entries);
-  if(composition.selectedSlots.length!==1)
-   throw Error("Each independent clipping mask must target exactly one Spine slot.");
-  const image=composition.canvas.getContext("2d",{willReadFrequently:true})
-    .getImageData(0,0,composition.canvas.width,composition.canvas.height);
-  const mask=imageMask(image,{
-   highlightFaces:$("highlight-edges").checked,
-   colorSelections:state.colorSelections,
-   vertexBudget:perMaskBudget
-  });
-  const points=mask.points.map(([x,y])=>[
-   composition.minX+x/composition.scale,
-   composition.maxY-y/composition.scale
-  ]);
-  generated.push({
-   slot:group.slot,skin:group.skin,attachment:group.entries[0].choice.attachment,
-   composition,mask,points,clipBone:composition.clipBone
-  });
- }
- const totalVertices=generated.reduce((sum,item)=>sum+item.mask.points.length,0);
- if(totalVertices>240)
-  throw Error("Combined mobile clipping budget exceeded: "+totalVertices+" vertices for "+generated.length+" slot/skin masks.");
- const output=exportLocalEditorSlotMasks(state.json,generated.map(item=>({
-  slot:item.slot,skin:item.skin,attachment:item.attachment,
-  clipBone:item.clipBone,points:item.points
- })));
- normalizeWildcardTexturePaths(output.json,entries);
- const first=generated[0],stats={
-  ...first.mask.stats,
-  vertices:totalVertices,
-  mobileVertexBudget:240,
-  concurrentSkeletons:30,
-  totalSceneClippingVertices:totalVertices*30,
-  mobileQualityPassed:generated.every(item=>item.mask.stats.mobileQualityPassed),
-  innerHolesPreserved:generated.every(item=>item.mask.stats.innerHolesPreserved),
-  highlightApplied:generated.every(item=>item.mask.stats.highlightApplied),
-  shapes:generated.reduce((sum,item)=>sum+item.mask.stats.shapes,0),
-  darkLeakPercent:Math.max(...generated.map(item=>item.mask.stats.darkLeakPercent||0)),
-  missingLightPercent:Math.max(...generated.map(item=>item.mask.stats.missingLightPercent||0)),
-  slotMaskCount:generated.length,
-  perSlot:generated.map(item=>({
-   slot:item.slot,skin:item.skin,vertices:item.mask.stats.vertices,
-   mobileVertexBudget:item.mask.stats.mobileVertexBudget,
-   innerHolesPreserved:item.mask.stats.innerHolesPreserved,
-   highlightApplied:item.mask.stats.highlightApplied
-  }))
- };
- const aggregateMask={...first.mask,stats};
- state.source=first.composition.canvas;
- state.sourceFile=null;
- state.result={
-  mask:aggregateMask,masks:generated.map(item=>item.mask),json:output.json,
-  slot:output.clippingSlots[first.slot],clippingSlots:output.clippingSlots,
-  imageOnly:false,multi:true,selectedSlots:output.selectedSlots,
-  weightedBones:generated.length
- };
- showPreview(first.mask);
- $("download-json").disabled=false;$("native-preview").disabled=false;
- $("download-spine-zip").disabled=false;$("download-png").hidden=true;
- $("summary").textContent=generated.length+" SLOT MASKS · "+totalVertices+" vertices";
- status("Independent slot masks ready.");
+ const entries=state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex));if(!entries.length)throw Error("Select an object in the tree.");
+ const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked});
+ const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
+ const distinctBones=new Set(c.items.map(item=>item.boneName));
+ const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
+ const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
+ state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
+ showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;$("summary").textContent="ONE CLIPPING MASK · "+mask.stats.vertices+" vertices";status("Mask ready.");
 }
 
 async function decode(file) {
@@ -713,62 +375,14 @@ async function addFiles(fileList, fromBridge = false) {
     if (state.binary && !state.json && convertError)
       status("Native Spine conversion: "+convertError+" · Install Bridge or choose a JSON export with images.",true);
     else if (state.binary && !state.json) status("Binary .spine / .skel needs conversion. Import from Spine Editor using the Bridge, or supply its exported JSON with region PNGs.", true);
-    else if (state.json) status("Spine JSON loaded. Select one or more layers or sample colors, then press Make Mask.");
+    else if (state.json) status("Spine JSON loaded. Select a region and generate its clipping mask.");
     else if (state.images.length) status("Image loaded. A new Spine 4.3 skeleton with one clipping attachment will be created.");
     else status("No Spine JSON or region image found. Select a project ZIP, folder or exported Spine JSON with images.", true);
     // Generation is explicit: the artist chooses objects in the hierarchy first.
   } catch (e) { status(e.message, true); }
 }
-function imageThumbnail(image) {
-  const width = 84, height = 52;
-  const scale = Math.min(width / image.width, height / image.height);
-  const drawWidth = Math.max(1, Math.round(image.width * scale));
-  const drawHeight = Math.max(1, Math.round(image.height * scale));
-  const thumb = document.createElement("canvas");
-  thumb.width = width;
-  thumb.height = height;
-  const context = thumb.getContext("2d");
-  context.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
-  return thumb.toDataURL("image/png");
-}
-function renderPreviewImageChoices() {
-  const root = $("preview-image-choices");
-  if (!root) return;
-  root.replaceChildren();
-  if (!state.images.length) {
-    const empty = document.createElement("span");
-    empty.className = "preview-image-empty";
-    empty.textContent = "Open a Spine project with region images to see previews here.";
-    root.append(empty);
-    return;
-  }
-  state.images.forEach((record, index) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "preview-image-choice";
-    button.dataset.imageIndex = String(index);
-    button.setAttribute("aria-pressed", String(record.image === state.source));
-    button.setAttribute("aria-label", "Preview " + record.file.name + " for color sampling");
-    button.title = "Show " + record.file.name + " in the color-sampling preview";
-    const thumbnail = document.createElement("img");
-    thumbnail.alt = "";
-    thumbnail.src = record.thumbnail || (record.thumbnail = imageThumbnail(record.image));
-    const label = document.createElement("span");
-    label.textContent = record.file.name;
-    button.append(thumbnail, label);
-    button.addEventListener("click", () => {
-      $("image-source").value = String(index);
-      selectSource(true);
-      status("Previewing " + record.file.name + ". Click the large picture to include a color; hold Option/Alt and click to exclude it.");
-    });
-    root.append(button);
-  });
-}
-function selectSource(fromPicker = false, preserveColors = false) {
-  const previousSource = state.source;
-  const selected = targetInput.value === ""
-    ? state.treeChoices.find(entry => state.selectedChoiceIndexes.has(entry.choiceIndex))?.choice || null
-    : (state.choices?.[Number(targetInput.value)] || null);
+function selectSource(fromPicker = false) {
+  const selected = targetInput.value === "" ? null : (state.choices?.[Number(targetInput.value)] || null);
   const picker = $("image-source");
   if (!fromPicker) {
     let matched = -1;
@@ -780,22 +394,8 @@ function selectSource(fromPicker = false, preserveColors = false) {
   }
   const index = picker.value === "" ? -1 : Number(picker.value);
   const imageRecord = index >= 0 ? state.images[index] : null;
-  if (fromPicker && state.json && imageRecord) {
-    const imageName = basename(imageRecord.file.name);
-    const matching = (state.choices || []).map((choice, choiceIndex) => ({
-      choice, choiceIndex
-    })).filter(({choice}) =>
-      basename(choice.path) === imageName || basename(choice.attachment) === imageName
-    );
-    if (matching.length === 1) targetInput.value = String(matching[0].choiceIndex);
-    else if (!state.selectedChoiceIndexes.size && matching.length > 1) targetInput.value = "";
-  }
   state.source = imageRecord?.image || null;
   state.sourceFile = imageRecord?.file || null;
-  if (state.source !== previousSource) {
-    if(!preserveColors)state.editorOpenResult = null;
-    renderColorSelections();
-  }
   if (state.source) {
     $("source-name").textContent = state.sourceFile.name + " · " + state.source.width + " × " + state.source.height;
     showPreview();
@@ -803,9 +403,7 @@ function selectSource(fromPicker = false, preserveColors = false) {
     $("source-name").textContent = "No image supplied";
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
-  renderPreviewImageChoices();
   clearResult();
-  updateMakeButton();
 }
 // The Spine clipping attachment needs a connected polygon, but the visible
 // image must use the ORIGINAL artwork silhouette, never the bridge/slit map.
@@ -845,47 +443,6 @@ function createMaskedTexture(mask,w,h,secondImage=null){
   paint.globalCompositeOperation="source-over";
   return texture;
 }
-function drawColorSelectionPreview() {
-  if (!state.source || !state.colorSelections.length) return;
-  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const data = pixels.data, count = canvas.width * canvas.height;
-  const base = new Uint8Array(count);
-  for (let i = 0; i < count; i++) base[i] = data[i * 4 + 3] >= 24 ? 1 : 0;
-  const includes = state.colorSelections.filter(rule => rule.mode === "include");
-  const excludes = state.colorSelections.filter(rule => rule.mode === "exclude");
-  const included = includes.length
-    ? applyColorSelection(base, pixels, includes)
-    : base;
-  const excluded = new Uint8Array(count);
-  for (const rule of excludes) {
-    const matched = applyColorSelection(base, pixels, [
-      { mode: "include", color: rule.color, tolerance: rule.tolerance }
-    ]);
-    for (let i = 0; i < count; i++) if (matched[i]) excluded[i] = 1;
-  }
-  const overlay = ctx.createImageData(canvas.width, canvas.height);
-  for (let i = 0; i < count; i++) {
-    if (!base[i]) continue;
-    const p = i * 4;
-    if (excluded[i]) {
-      overlay.data[p] = 255;
-      overlay.data[p + 1] = 48;
-      overlay.data[p + 2] = 48;
-      overlay.data[p + 3] = 160;
-    } else if (included[i]) {
-      overlay.data[p] = 42;
-      overlay.data[p + 1] = 220;
-      overlay.data[p + 2] = 155;
-      overlay.data[p + 3] = 112;
-    } else if (includes.length) {
-      overlay.data[p] = 0;
-      overlay.data[p + 1] = 0;
-      overlay.data[p + 2] = 0;
-      overlay.data[p + 3] = 150;
-    }
-  }
-  ctx.putImageData(overlay, 0, 0);
-}
 function showPreview(mask) {
   if(!state.source)return;
   const w=state.source.width,h=state.source.height;
@@ -893,13 +450,7 @@ function showPreview(mask) {
   canvas.width=Math.max(1,Math.round(w*scale));
   canvas.height=Math.max(1,Math.round(h*scale));
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  if(!mask || state.colorSelections.length){
-    // While choosing colors, keep the original artwork visible so included
-    // and excluded regions can be inspected before regenerating the mask.
-    ctx.drawImage(state.source,0,0,canvas.width,canvas.height);
-    drawColorSelectionPreview();
-    return;
-  }
+  if(!mask){ctx.drawImage(state.source,0,0,canvas.width,canvas.height);return;}
   const texture=createMaskedTexture(mask,canvas.width,canvas.height,state.fillImage||null);
   ctx.drawImage(texture,0,0);
   if(!$("show-points").checked)return; // no routing outlines in normal preview
@@ -912,156 +463,6 @@ function showPreview(mask) {
   if(mask.points.length<1200)for(const [x,y] of mask.points)
     ctx.fillRect(x*sx-1,y*sy-1,2,2);
 }
-
-const COLOR_SAMPLE_TOLERANCE = 24;
-function colorHex(color) {
-  return color.map(value => Math.max(0, Math.min(255, Math.round(value)))
-    .toString(16).padStart(2, "0")).join("").toUpperCase();
-}
-function colorSamplesMatch(a, b) {
-  return a.color.every((value, i) => Math.abs(value - b[i]) <= 2);
-}
-function renderColorSelections() {
-  const root = $("color-picks");
-  if (!root) return;
-  root.replaceChildren();
-  state.colorSelections.forEach((rule, index) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "color-pick-chip " + rule.mode;
-    button.dataset.colorIndex = String(index);
-    button.style.setProperty("--sample-color", "rgb(" + rule.color.join(",") + ")");
-    const sign = rule.mode === "exclude" ? "−" : "+";
-    button.textContent = sign + " #" + colorHex(rule.color) + " ×";
-    button.title = "Remove this " + rule.mode + " color sample";
-    root.append(button);
-  });
-  $("clear-color-picks").disabled = state.colorSelections.length === 0;
-  $("color-pick-help").textContent = state.colorSelections.length
-    ? state.colorSelections.length + (state.colorSelections.length === 1 ? " color sample selected" : " color samples selected")
-    : "No color samples selected.";
-}
-function imagePixelAt(source, x, y) {
-  const probe = document.createElement("canvas");
-  probe.width = 1;
-  probe.height = 1;
-  const probeContext = probe.getContext("2d", { willReadFrequently: true });
-  probeContext.imageSmoothingEnabled = false;
-  probeContext.drawImage(source, x, y, 1, 1, 0, 0, 1, 1);
-  const pixel = probeContext.getImageData(0, 0, 1, 1).data;
-  return { color: [pixel[0], pixel[1], pixel[2]], alpha: pixel[3] };
-}
-function nearestVisibleTexel(source,localX,localY,radius=2){
-  const centerX=Math.floor(localX),centerY=Math.floor(localY);
-  const left=Math.max(0,centerX-radius),top=Math.max(0,centerY-radius);
-  const right=Math.min(source.width-1,centerX+radius),bottom=Math.min(source.height-1,centerY+radius);
-  if(right<left||bottom<top)return null;
-  const width=right-left+1,height=bottom-top+1,probe=document.createElement("canvas");
-  probe.width=width;probe.height=height;
-  const context=probe.getContext("2d",{willReadFrequently:true});
-  context.imageSmoothingEnabled=false;
-  context.drawImage(source,left,top,width,height,0,0,width,height);
-  const pixels=context.getImageData(0,0,width,height).data;
-  let best=null;
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const index=(y*width+x)*4,alpha=pixels[index+3];
-    if(alpha<24)continue;
-    const sourceX=left+x,sourceY=top+y;
-    const distance=(sourceX+.5-localX)**2+(sourceY+.5-localY)**2;
-    if(!best||distance<best.distance){
-      best={distance,x:sourceX,y:sourceY,alpha};
-    }
-  }
-  return best?{x:best.x,y:best.y,alpha:best.alpha}:null;
-}
-function previewPixelCoordinates(event) {
-  const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height || !canvas.width || !canvas.height) return null;
-  // The canvas uses object-fit:contain; account for the centered letterbox.
-  const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
-  const drawWidth = canvas.width * scale, drawHeight = canvas.height * scale;
-  const left = rect.left + (rect.width - drawWidth) / 2;
-  const top = rect.top + (rect.height - drawHeight) / 2;
-  const localX = event.clientX - left, localY = event.clientY - top;
-  if (localX < 0 || localY < 0 || localX >= drawWidth || localY >= drawHeight) return null;
-  return {
-    x: Math.max(0, Math.min(state.source.width - 1, Math.floor(localX / drawWidth * state.source.width))),
-    y: Math.max(0, Math.min(state.source.height - 1, Math.floor(localY / drawHeight * state.source.height)))
-  };
-}
-function handlePreviewColorPick(event) {
-  if (!state.source) return;
-  const point = previewPixelCoordinates(event);
-  if (!point) return;
-  let sample;
-  try {
-    sample = imagePixelAt(state.source, point.x, point.y);
-  } catch (error) {
-    status("Eyedropper could not sample this pixel: " + error.message, true);
-    return;
-  }
-  if (sample.alpha < 24) {
-    status("Transparent pixel. Sample a visible color on the artwork.", true);
-    return;
-  }
-  const mode = event.altKey ? "exclude" : "include";
-  const existing = state.colorSelections.findIndex(rule =>
-    rule.mode === mode && colorSamplesMatch(rule, sample.color));
-  if (existing >= 0) {
-    state.colorSelections.splice(existing, 1);
-    status("Removed " + mode + " color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
-  } else {
-    if (state.colorSelections.length >= 24) {
-      status("The color selection is limited to 24 samples. Remove a sample before adding another.", true);
-      return;
-    }
-    state.colorSelections.push({
-      mode,
-      color: sample.color,
-      tolerance: COLOR_SAMPLE_TOLERANCE
-    });
-    state.editorOpenResult = null;
-    status((mode === "exclude" ? "Excluded " : "Included ") +
-      "color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
-  }
-  clearResult();
-  showPreview();
-  renderColorSelections();
-  updateMakeButton();
-}
-sceneCanvas.addEventListener("click",event=>{
-  if(state.sceneMode==="colors"||event.altKey)handleSceneColorPick(event);
-  else selectSceneObject(event);
-});
-$("scene-select-mode").addEventListener("click",()=>setSceneMode("layers"));
-$("scene-color-mode").addEventListener("click",()=>setSceneMode("colors"));
-setSceneMode("layers");
-canvas.addEventListener("click", handlePreviewColorPick);
-canvas.addEventListener("contextmenu", event => {
-  if (event.altKey) event.preventDefault();
-});
-$("color-picks").addEventListener("click", event => {
-  const button = event.target.closest("button[data-color-index]");
-  if (!button) return;
-  const index = Number(button.dataset.colorIndex);
-  if (!Number.isInteger(index) || index < 0 || index >= state.colorSelections.length) return;
-  state.colorSelections.splice(index, 1);
-  clearResult();
-  showPreview();
-  renderColorSelections();
-  updateMakeButton();
-  status("Removed color sample. Press Make Mask to update the contour.");
-});
-$("clear-color-picks").addEventListener("click", () => {
-  if (!state.colorSelections.length) return;
-  state.colorSelections = [];
-  clearResult();
-  showPreview();
-  renderColorSelections();
-  updateMakeButton();
-  status("Cleared all eyedropper color rules. Press Make Mask to rebuild the silhouette.");
-});
-
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob), a = document.createElement("a");
   a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
@@ -1101,13 +502,14 @@ async function generate() {
     const wc = work.getContext("2d", { willReadFrequently: true });
     wc.clearRect(0, 0, aw, ah);
     wc.drawImage(state.source, 0, 0, aw, ah);
-    const settings = { highlightFaces: $("highlight-edges").checked, colorSelections: state.colorSelections };
+    const settings = { highlightFaces: $("highlight-edges").checked };
     const mask = imageMask(wc.getImageData(0,0,aw,ah), settings);
     if (mask.points.length < 3) throw Error("Clipping polygon must have at least 3 vertices.");
     const selected = selectedRegion();
     const points = mask.points.map(([x,y]) => [x / aw * originalW, y / ah * originalH]);
     const output = exportJson(state.json, selected, points, originalW, originalH);
     state.result = { mask, json: output.json, slot: output.slot, imageOnly: !state.json };
+    if(state.bridge && state.json && selectedRegion()) queueBridgeWrite();
     showPreview(mask);
     $("download-json").disabled = false;
     $("native-preview").disabled = false;
@@ -1135,43 +537,51 @@ filesInput.addEventListener("change", e => {
   const selected=Array.from(e.target.files||[]);
   void importProjectFiles(selected,selected.some(file=>/\.(zip|spine|skel|json)$/i.test(file.name)));
 });
-$("open-project").addEventListener("click",()=> $("project-files").click());
+$("open-project").addEventListener("click",()=> { quickPickerArmed = false; $("project-files").click(); });
 $("open-folder").addEventListener("click",()=> $("project-folder").click());
 $("open-editor").addEventListener("click",()=> void connectEditor(false));
 $("project-files").addEventListener("change", async e => {
+  const runQuick = quickPickerArmed;
+  quickPickerArmed = false;
   if (!e.target.files?.length) return;
   const result = await importProjectFiles(e.target.files, true);
   if (result.status === "loaded") {
     quickFileFallbackAvailable = false;
     $("quick-choose-project").hidden = true;
-    status("Project loaded. Select layers or sample colors, then press Make Mask.");
   }
+  if (runQuick) await doEverything();
 });
 $("project-folder").addEventListener("change",e=>{void importProjectFiles(e.target.files,true);});
-targetInput.addEventListener("change", () => {selectSource();status("Target region selected. Press Make Mask to generate.");});
-$("image-source").addEventListener("change", () => {selectSource(true);status("Preview texture selected. Sample colors if needed, then press Make Mask.");});
-$("generate").addEventListener("click", () => void invokeMakeMaskFromButton());
+targetInput.addEventListener("change", () => {selectSource();if(state.source)generate();});
+$("image-source").addEventListener("change", () => {selectSource(true);if(state.source)generate();});
+$("generate").addEventListener("click", generate);
 
 // Reuse the validated generator and preserved-project ZIP exporter. Never
 // replace the original upload or silently choose an ambiguous Spine region.
 async function doEverything() {
   if (quickBusy) return;
-  const button = document.body.classList.contains("agent-mode") ? $("generate") : $("do-all");
   if (!state.source && !state.json && !state.binary) {
+    quickPickerArmed = false;
+    // Prefer the already-open local Spine Editor project. The file picker is
+    // only a fallback when Native Messaging is unavailable or no project is open.
     simpleBridgeRequested = true;
     await connectEditor(false);
+    // If the page-load health check was already running, wait for its queued
+    // manual open-project request instead of racing straight to the file picker.
     const bridgeWaitStarted = Date.now();
     while ((connectEditor.busy || connectEditor.manualQueued) &&
            Date.now() - bridgeWaitStarted < 215000) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!state.source && !state.json && !state.binary) {
+      // Preserve the browser's user-activation requirement: show an explicit
+      // button instead of opening a hidden file input after an awaited bridge call.
       quickFileFallbackAvailable = true;
       const choose = $("quick-choose-project");
       choose.hidden = false;
       choose.textContent = "Choose project files";
       choose.setAttribute("aria-label", "Choose project files");
-      status("Bridge unavailable or no open project. Choose project files, select layers or colors, then press Make Mask.");
+      status("Bridge unavailable or no open project. Choose project files to continue.");
       return;
     }
   }
@@ -1180,12 +590,8 @@ async function doEverything() {
     status("This binary Spine project needs the native Bridge or an exported JSON with images.", true);
     return;
   }
-  const hasLayerSelection = !!state.json && state.selectedChoiceIndexes.size > 0;
-  const hasColorOnlySelection = !!state.source && state.colorSelections.length > 0 &&
-    (!state.json || !!selectedRegion());
-  if (state.json && !hasLayerSelection && !hasColorOnlySelection) {
-    status("Select one or more Spine layers, or choose a texture and sample colors, then press Make Mask.", true);
-    updateMakeButton();
+  if (state.json && !state.selectedChoiceIndexes.size) {
+    $("do-all").textContent = "Select an object";
     return;
   }
   if (!state.json && !state.source) {
@@ -1194,32 +600,28 @@ async function doEverything() {
     return;
   }
   quickBusy = true;
-  updateMakeButton();
+  const button = $("do-all");
+  button.disabled = true;
   button.textContent = "Creating…";
   try {
-    if (hasLayerSelection) await generateSelectedObjects();
-    else await generate();
-    if (!state.result) throw Error("Mask generation failed. Review the selection and preview.");
     let editorWriteResult = null;
-    if (state.bridge && state.json) {
-      editorWriteResult = await writeToEditor(++bridgeWriteEpoch);
-      if (editorWriteResult !== true) editorWriteResult = false;
-    }
+    if (state.json) {
+      await generateSelectedObjects();
+      if (!state.result) throw Error("Mask generation failed.");
+      if (state.bridge) editorWriteResult = await writeToEditor(++bridgeWriteEpoch);
+    } else if (!state.result) await generate();
+    if (!state.result) throw Error($("status").textContent || "Mask validation failed.");
     const zip = await buildPreservedSpineProjectZip();
     downloadBlob(new Blob([zip], { type: "application/zip" }),
       (state.base || "mask") + "-complete-spine-mask.zip");
     const editorFailure = editorWriteResult === false
       ? ($("bridge-status").textContent || "The local Spine Editor did not confirm the save.")
-      : state.json && !state.bridge
-        ? "Spine Bridge is not connected. Click Spine to import the live project; this ZIP is saved locally."
-        : null;
+      : null;
     status(editorFailure
       ? "Spine ZIP saved locally. Editor sync failed: " + editorFailure
-      : state.bridge && state.editorOpenResult === true
-        ? "Mask opened in Spine. Complete Spine ZIP also saved; verifying with licensed Editor…"
-        : "Mask generated by explicit Make Mask action. Complete Spine ZIP saved; verifying with licensed Editor…",
-      !!editorFailure);
-    void verifyLinuxZip(zip,{download:false}).then(result => {
+      : "Complete Spine ZIP saved locally. Queuing licensed Linux verification…", !!editorFailure);
+    // Public Ubuntu verification receives the project only after this user-triggered Make all.
+    void verifyLinuxZip(zip).then(result => {
       if (editorFailure) {
         const linux = result?.status === "ready"
           ? " Licensed Ubuntu Editor verification also produced a ZIP."
@@ -1229,20 +631,12 @@ async function doEverything() {
     });
   } catch (error) {
     state.actionErrorLabel = /continuous selected slot range|non-consecutive group/i.test(error.message) ? "Select consecutive items" : "Mask failed";
-    status("Make Mask failed: " + error.message, true);
+    status("Automatic mask export failed: " + error.message, true);
   } finally {
     quickBusy = false;
-    updateMakeButton();
-    if (state.actionErrorLabel) button.textContent = state.actionErrorLabel;
-    else if (state.editorOpenResult === true) button.textContent = "Opened in Spine";
-    else if (state.editorOpenResult === "saved") button.textContent = "Saved";
-    else if (state.editorOpenResult === false) button.textContent = "Spine error";
+    button.disabled = false;
+    button.textContent = state.actionErrorLabel || (state.editorOpenResult === true ? "Opened in Spine" : state.editorOpenResult === "saved" ? "Saved" : state.editorOpenResult === false ? "Spine error" : "Make Mask");
   }
-}
-async function invokeMakeMaskFromButton(){
-  explicitMakeMaskAction=true;
-  try{return await window.SpineMaskAgentControl.makeMask();}
-  finally{explicitMakeMaskAction=false;}
 }
 async function verifyLinuxZip(zip=null,{download=true}={}){
   if(linuxVerifyBusy)return {status:"busy"};
@@ -1251,7 +645,8 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
   control.disabled=true;
   try{
     if(!zip){
-      if(!state.result)throw Error("Press Make Mask before verifying the Spine project.");
+      if(!state.result)await generate();
+      if(!state.result)throw Error("Generate the clipping mask first.");
       zip=await buildPreservedSpineProjectZip();
     }
     const link=$("linux-result-link");
@@ -1282,7 +677,7 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
   }finally{linuxVerifyBusy=false;control.disabled=false;}
 }
 $("linux-verify").addEventListener("click",()=>void verifyLinuxZip());
-$("do-all").addEventListener("click", () => void invokeMakeMaskFromButton());
+$("do-all").addEventListener("click", () => void doEverything());
 $("quick-from-spine").addEventListener("click", () => {
   simpleBridgeRequested = true;
   $("quick-bridge-status").hidden = false;
@@ -1291,6 +686,7 @@ $("quick-from-spine").addEventListener("click", () => {
 });
 $("quick-choose-project").addEventListener("click", () => {
   if (quickFileFallbackAvailable || !bridgeInstalled) {
+    quickPickerArmed = true;
     $("project-files").click();
     return;
   }
@@ -1298,17 +694,12 @@ $("quick-choose-project").addEventListener("click", () => {
   void connectEditor(false, true);
 });
 $("highlight-edges").addEventListener("change", () => {
-  clearResult();
-  if(state.source)showPreview();
-  updateMakeButton();
-  status("Mask mode changed. Press Make Mask to rebuild the clipping mask.");
+  if(state.source&&(!state.json||selectedRegion()))generate();
 });
 // Stable agent interface. No image data is exposed here or transmitted.
 Object.defineProperty(window,"SpineMaskAgentControl",{
   value:Object.freeze({
     getHighlightEdges:()=>$("highlight-edges").checked,
-    getColorSelections:()=>state.colorSelections.map(rule=>({...rule,color:[...rule.color]})),
-    getScenePickDiagnostic:()=>state.lastScenePickDiagnostic,
     setHighlightEdges:enabled=>{
       $("highlight-edges").checked=!!enabled;
       return $("highlight-edges").checked;
@@ -1338,30 +729,15 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       if(new Set(matched.map(x=>x.choiceIndex)).size!==matched.length)
         throw Error("Duplicate mask targets are not allowed.");
       state.selectedChoiceIndexes=new Set(matched.map(x=>x.choiceIndex));
-      syncTreeChecks();renderScenePreview();updateMakeButton();clearResult();
+      syncTreeChecks();updateMakeButton();clearResult();
       return matched.map(entry=>({choiceIndex:entry.choiceIndex,slot:entry.choice.slot,
         attachment:entry.choice.attachment,skin:entry.choice.skin,path:entry.choice.path}));
     },
-    makeMask:async()=>{
-      if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate and open the selected mask in Spine.");
-      explicitMakeMaskAction=false;
-      return doEverything();
-    },
     runFullWorkflow:async()=>{
-      if(!explicitMakeMaskAction)throw Error("Press Make Mask to run the agent workflow and open the mask in Spine.");
-      explicitMakeMaskAction=false;
-      if(!state.json)throw Error("A Spine JSON skeleton with region images is required for automated masking.");
-      const hasLayerSelection=state.selectedChoiceIndexes.size>0;
-      const hasColorOnlySelection=!!state.source&&state.colorSelections.length>0&&!!selectedRegion();
-      if(!hasLayerSelection&&!hasColorOnlySelection)
-        throw Error("Select Spine layer(s) or sample colors before making a mask.");
-      if(hasLayerSelection)await generateSelectedObjects();
-      else await generate();
+      if(!state.json)throw Error("A Spine JSON skeleton with region images is required for automated multi-target masking.");
+      if(!state.selectedChoiceIndexes.size)throw Error("Select exact mask targets before running the workflow.");
+      await generateSelectedObjects();
       if(!state.result?.json)throw Error("Mask generation did not produce a Spine JSON result.");
-      if(state.bridge){
-        const opened=await writeToEditor(++bridgeWriteEpoch);
-        if(!opened)return {status:"failed",error:$("bridge-status").textContent||"Spine Editor did not confirm opening."};
-      }
       const prepared=await buildPreservedSpineProjectZip();
       const native=await verifyLinuxZip(prepared,{download:false});
       if(native.status!=="ready"||!(native.bytes instanceof Uint8Array))
@@ -1372,17 +748,11 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
           inputSha256:native.inputSha256,outputSha256:native.outputSha256,receipt:native.receipt,
           verifiedBy:native.verifiedBy}}};
     },
-    generate:async()=>{
-      if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate the selected mask.");
-      explicitMakeMaskAction=false;
-      return doEverything();
-    },
+    generate:()=>generate(),
     verifyLinuxCI:()=>verifyLinuxZip(),
     getLinuxStatus:()=>state.linuxCI||{status:"idle"},
-    getStatus:()=>({ready:!!state.result,selectionPending:false,
-      mode:$("highlight-edges").checked?"light-faces":"silhouette",
-      selectedTargets:state.selectedChoiceIndexes.size,selectedColorRules:state.colorSelections.length,
-      editor:state.editorOpenResult===true?"opened":state.editorOpenResult==="saved"?"saved":state.editorOpenResult===false?"error":"not-opened",
+    getStatus:()=>({ready:!!state.result,mode:$("highlight-edges").checked?"light-faces":"silhouette",
+      selectedTargets:state.selectedChoiceIndexes.size,
       result:state.result?{vertices:state.result.mask.stats.vertices,
         highlightApplied:state.result.mask.stats.highlightApplied,
         mobileQualityPassed:state.result.mask.stats.mobileQualityPassed,
@@ -1409,19 +779,16 @@ $("download-png").addEventListener("click", async () => {
   if (blob) downloadBlob(blob, "image.png");
 });
 $("reset").addEventListener("click", () => {
-  state.images = []; state.json = null; state.binary = null; state.source = null;state.scene=null;
-  state.colorSelections = [];
-  renderColorSelections();
+  state.images = []; state.json = null; state.binary = null; state.source = null;
   state.bridge = null;
   state.sourceFile = null; state.choices = []; filesInput.value = "";
   $("project-files").value=""; $("project-folder").value="";
   targetInput.replaceChildren(); $("target-row").hidden = true;
   $("image-source").replaceChildren(); $("image-row").hidden = true;
-  renderPreviewImageChoices();
   $("source-name").textContent = "No image supplied";
   state.fillImage?.close?.(); state.fillImage=null;
   $("native-fill").value="";
-  ctx.clearRect(0, 0, canvas.width, canvas.height); clearResult();renderScenePreview();
+  ctx.clearRect(0, 0, canvas.width, canvas.height); clearResult();
   
 status("Open a Spine project ZIP, folder or JSON + images. For a live .spine project use Import from Spine Editor.");
 });
@@ -1803,9 +1170,8 @@ async function connectEditor(auto=false,choose=false){
     state.bridge={session:opened.session,source:opened.source,importedAt:Date.now()};
     bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
     await addFiles(files,true);
-    if(state.scene?.items?.length)
-      bridgeStatus("Project scene loaded · choose layers or sample colors, then press Make Mask to apply the result in Spine.");
-    else bridgeStatus("Project loaded, but no visible region scene could be assembled. Check its active skin and referenced images.",true);
+    if(!state.source||!state.result)
+      bridgeStatus("Project loaded; select an exact image attachment to complete the mask.",true);
   }catch(error){
     const message=String(error?.message||error);
     if(/outdated|update required|missing bridge capability/i.test(message))bridgeNeedsUpdate=true;
@@ -1825,6 +1191,13 @@ async function connectEditor(auto=false,choose=false){
       void connectEditor(false,queuedChoice);
     }
   }
+}
+function queueBridgeWrite(){
+  const epoch=++bridgeWriteEpoch;
+  setTimeout(()=>{
+    if(epoch!==bridgeWriteEpoch||bridgeWriterBusy||!state.bridge||!state.result)return;
+    void writeToEditor(epoch);
+  },350);
 }
 async function writeBytesToHost(stage,name,bytes){
   const total=bytes.length,chunkSize=48*1024;
@@ -1876,6 +1249,7 @@ async function writeToEditor(epoch){
   }
   finally{
     bridgeWriterBusy=false;
+    if(epoch!==bridgeWriteEpoch&&state.bridge&&state.result)queueBridgeWrite();
   }
 }
 $("bridge-refresh").addEventListener("click",()=>connectEditor(false));
