@@ -31,6 +31,17 @@ test('standard inner shadow darkens the inside edge and preserves alpha',()=>{
   assert.equal(result.data[center+3],255);
 });
 
+test('inner-shadow rejects out-of-range choke and RGB values without modifying pixels',()=>{
+  for(const effect of [
+    {enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},angle:45,choke:125,opacity:1,color:{r:0,g:0,b:0}},
+    {enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},angle:45,choke:0,opacity:1,color:{r:300,g:0,b:0}}
+  ]){
+    const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[effect]}});
+    assert.ok(result.unsupported.some(item=>item.startsWith('innerShadow:')));
+    assert.deepEqual([...result.data],[40,80,120,255]);
+  }
+});
+
 test('unsupported inner-shadow blend modes fail closed',()=>{
   const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[{
     enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},
