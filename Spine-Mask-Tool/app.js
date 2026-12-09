@@ -744,7 +744,7 @@ function renderColorSelections() {
   $("clear-color-picks").disabled = state.colorSelections.length === 0;
   $("color-pick-help").textContent = state.colorSelections.length
     ? "Click = include · Option/Alt-click = exclude · " + state.colorSelections.length + " color rule(s)"
-    : "Click a color to include it; hold Option/Alt and click to subtract it.";
+    : "Enable Pick colors on Full Preview; Option/Alt-click subtracts a color.";
 }
 function imagePixelAt(source, x, y) {
   const probe = document.createElement("canvas");
@@ -755,21 +755,6 @@ function imagePixelAt(source, x, y) {
   probeContext.drawImage(source, x, y, 1, 1, 0, 0, 1, 1);
   const pixel = probeContext.getImageData(0, 0, 1, 1).data;
   return { color: [pixel[0], pixel[1], pixel[2]], alpha: pixel[3] };
-}
-function previewPixelCoordinates(event) {
-  const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height || !canvas.width || !canvas.height) return null;
-  // The canvas uses object-fit:contain; account for the centered letterbox.
-  const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
-  const drawWidth = canvas.width * scale, drawHeight = canvas.height * scale;
-  const left = rect.left + (rect.width - drawWidth) / 2;
-  const top = rect.top + (rect.height - drawHeight) / 2;
-  const localX = event.clientX - left, localY = event.clientY - top;
-  if (localX < 0 || localY < 0 || localX >= drawWidth || localY >= drawHeight) return null;
-  return {
-    x: Math.max(0, Math.min(state.source.width - 1, Math.floor(localX / drawWidth * state.source.width))),
-    y: Math.max(0, Math.min(state.source.height - 1, Math.floor(localY / drawHeight * state.source.height)))
-  };
 }
 function applyColorSample(sample,event){
   cancelSelectionMaskTimer();
@@ -1173,6 +1158,10 @@ $("reset").addEventListener("click", () => {
   cancelSelectionMaskTimer();
   state.images = []; state.json = null; state.binary = null; state.source = null;state.scene=null;
   state.colorSelections = [];
+  state.sceneColorPickMode = false;
+  $("scene-color-pick").setAttribute("aria-pressed","false");
+  $("scene-color-pick").textContent = "Pick colors on Full Preview";
+  sceneCanvas.style.cursor = "pointer";
   renderColorSelections();
   state.bridge = null;
   state.sourceFile = null; state.choices = []; filesInput.value = "";
