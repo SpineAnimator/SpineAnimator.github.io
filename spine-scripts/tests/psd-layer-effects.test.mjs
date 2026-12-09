@@ -107,3 +107,10 @@ test('active stroke diagnostics preserve original effect-array indices',()=>{
   const result=rasterizeLayerEffects({...pixel(),effects:{stroke:[{enabled:false},{enabled:true,size:{units:'Pixels',value:2},position:'outside',fillType:'gradient',color:{r:255,g:0,b:0},opacity:1}]}});
   assert.ok(result.unsupported.some(item=>item.startsWith('stroke[1]:')));assert.ok(!result.unsupported.some(item=>item.startsWith('stroke[0]:')));
 });
+
+test('solid-color stroke accepts ag-psd FRGB effect colors',()=>{
+  const result=rasterizeLayerEffects({...pixel(),effects:{stroke:[{enabled:true,size:{units:'Pixels',value:1},position:'outside',fillType:'color',color:{fr:1,fg:0.5,fb:0},opacity:1,blendMode:'normal'}]}});
+  assert.deepEqual(result.applied,['stroke']);assert.deepEqual(result.unsupported,[]);
+  const edge=((2*result.width)+1)*4;
+  assert.equal(result.data[edge],255);assert.equal(result.data[edge+1],128);assert.equal(result.data[edge+2],0);
+});
