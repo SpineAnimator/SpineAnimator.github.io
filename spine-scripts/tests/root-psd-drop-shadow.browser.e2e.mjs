@@ -21,6 +21,8 @@ await new Promise((resolveListen, reject) => { server.once('error', reject); ser
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
   const page = await browser.newPage();
+  // The ag-psd adapter is stubbed to isolate the root app's expanded-effect handling;
+  // real ag-psd decoding is covered separately by real-psd-browser.e2e.mjs.
   await page.route('https://**/*', route => route.abort());
   await page.route('https://cdn.jsdelivr.net/npm/ag-psd@14.5.2/dist/bundle.js', route => route.fulfill({
     status: 200, contentType: 'text/javascript',
@@ -63,7 +65,7 @@ try {
   assert.equal(await page.locator('#layer-count').textContent(), '1');
   assert.equal(await page.locator('#source-size').textContent(), '32 × 24');
   assert.ok(!errors.some(message => /ImageData|PSD parsing/i.test(message)), 'browser must not throw an ImageData dimension error');
-  console.log('ROOT_PSD_DROP_SHADOW_BROWSER_PARSE_PASS');
+  console.log('ROOT_PSD_DROP_SHADOW_BROWSER_ADAPTER_PASS');
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
