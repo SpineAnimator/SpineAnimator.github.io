@@ -1215,7 +1215,8 @@ try {
     imageDataFailure: window.__saPsdImageDataFailure || null,
     imageDataSourceFailure: window.__saPsdImageDataSourceFailure || null,
     imageDataConstructorAudit: window.__saImageDataConstructorAudit || [],
-    parseFailure: window.__saPsdParseFailure || null
+    parseFailure: window.__saPsdParseFailure || null,
+    layerTreeDiagnostic: window.__saPsdLayerTreeDiagnostic || null
   }));
   const layerTreeMarker = 'Layer-tree diagnostic: ';
   const layerTreeStart = state.warning.indexOf(layerTreeMarker);
@@ -1230,18 +1231,20 @@ try {
   }
   if (process.env.PSD_DIAGNOSTIC_ONLY !== '1') {
     console.log('PSD_LAYER_TREE_DIAGNOSTIC', JSON.stringify({
-      found: Array.isArray(layerTreeDiagnostic),
-      layerCount: Array.isArray(layerTreeDiagnostic) ? layerTreeDiagnostic.length : 0,
-      layers: layerTreeDiagnostic,
+      found: Array.isArray(state.layerTreeDiagnostic?.layers) && state.layerTreeDiagnostic.layers.length > 0,
+      layerCount: state.layerTreeDiagnostic?.layerCount ?? 0,
+      diagnosticStatus: state.layerTreeDiagnostic?.status ?? null,
+      header: state.layerTreeDiagnostic?.header ?? null,
+      layers: state.layerTreeDiagnostic?.layers ?? layerTreeDiagnostic,
       status: state.status,
       parseFailure: state.parseFailure,
       imageDataSourceFailure: state.imageDataSourceFailure,
       imageDataFailure: state.imageDataFailure
     }));
     assert.ok(
-      (Array.isArray(layerTreeDiagnostic) && layerTreeDiagnostic.length > 0) ||
+      (Array.isArray(state.layerTreeDiagnostic?.layers) && state.layerTreeDiagnostic.layers.length > 0) ||
       state.imageDataSourceFailure || state.imageDataFailure || state.parseFailure,
-      'real PSD failure must expose either layer-tree or exact ImageData source-buffer diagnostics'
+      'real PSD run must expose source layer metadata before conversion, or an exact parser/ImageData failure'
     );
   }
   if (process.env.PSD_DIAGNOSTIC_ONLY === '1') {
