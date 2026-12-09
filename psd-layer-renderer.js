@@ -99,10 +99,13 @@
     }
     if(input.layer?.vectorMask&&!input.layer.vectorMask.disable){
       const vectorMask=input.layer.vectorMask;
-      const maskMeta=input.layer.mask||input.layer.realMask||input.layer.userMask||{};
-      if(Number(maskMeta.vectorMaskFeather||0)>0){result.unsupported.push('vectorMask: Photoshop feathered vector masks are not yet supported');return result;}
+      const maskMetas=[input.layer.mask,input.layer.realMask,input.layer.userMask].filter(Boolean);
+      if(maskMetas.some(mask=>Number(mask.vectorMaskFeather||0)>0)){
+        result.unsupported.push('vectorMask: Photoshop feathered vector masks are not yet supported');return result;
+      }
       try{
-        const density=Number.isFinite(maskMeta.vectorMaskDensity)?maskMeta.vectorMaskDensity:255;
+        const densityMeta=maskMetas.find(mask=>Number.isFinite(mask.vectorMaskDensity));
+        const density=densityMeta?densityMeta.vectorMaskDensity:255;
         const next=applyVectorMask(result,{...vectorMask,density},input.documentSize,bounds);
         result={...next,applied:[...result.applied,'vectorMask'],unsupported:result.unsupported};
       }catch(error){result.unsupported.push('vectorMask: '+String(error.message||error));}
