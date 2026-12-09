@@ -245,40 +245,52 @@ function drawSceneColorSelectionOverlay(){
   }
   sceneCtx.putImageData(pixels,0,0);
 }
+function renderImportedImageFallback(message=""){
+  sceneCanvas.width=1000;sceneCanvas.height=600;
+  sceneCtx.setTransform(1,0,0,1,0,0);
+  sceneCtx.clearRect(0,0,sceneCanvas.width,sceneCanvas.height);
+  sceneCtx.fillStyle="#101010";sceneCtx.fillRect(0,0,sceneCanvas.width,sceneCanvas.height);
+  const imageTiles=[];
+  if(state.images.length){
+    const gap=18,cols=Math.min(3,state.images.length),rows=Math.ceil(state.images.length/cols);
+    const cellW=(sceneCanvas.width-gap*(cols+1))/cols;
+    const cellH=(sceneCanvas.height-gap*(rows+1))/rows;
+    state.images.forEach((record,index)=>{
+      const col=index%cols,row=Math.floor(index/cols);
+      const x=gap+col*(cellW+gap),y=gap+row*(cellH+gap);
+      const fit=Math.max(0,Math.min((cellW-12)/record.image.width,(cellH-32)/record.image.height));
+      const w=record.image.width*fit,h=record.image.height*fit;
+      const drawX=x+(cellW-w)/2,drawY=y+8+(cellH-32-h)/2;
+      sceneCtx.drawImage(record.image,drawX,drawY,w,h);
+      imageTiles.push({record,x:drawX,y:drawY,width:w,height:h});
+      sceneCtx.fillStyle="#bbb";sceneCtx.font="14px system-ui";sceneCtx.textAlign="center";
+      sceneCtx.fillText(record.file.name,x+cellW/2,y+cellH-8,cellW-12);
+    });
+    state.scene={items:[],imageTiles,previewFallback:true};
+    if(state.colorSelections.length)drawSceneColorSelectionOverlay();
+  }else{
+    sceneCtx.fillStyle="#888";sceneCtx.font="18px system-ui";sceneCtx.textAlign="center";
+    sceneCtx.fillText("Open a Spine project to preview its complete scene",500,300);
+    state.scene={items:[],imageTiles:[]};
+  }
+  return !!imageTiles.length;
+}
 function renderScenePreview(){
   sceneCanvas.width=1000;sceneCanvas.height=600;
   sceneCtx.setTransform(1,0,0,1,0,0);
   sceneCtx.clearRect(0,0,sceneCanvas.width,sceneCanvas.height);
   sceneCtx.fillStyle="#101010";sceneCtx.fillRect(0,0,sceneCanvas.width,sceneCanvas.height);
   if(!state.json){
-    const imageTiles=[];
-    if(state.images.length){
-      const gap=18,cols=Math.min(3,state.images.length),cellW=(sceneCanvas.width-gap*(cols+1))/cols;
-      const rows=Math.ceil(state.images.length/cols),cellH=(sceneCanvas.height-gap*(rows+1))/rows;
-      state.images.forEach((record,index)=>{
-        const col=index%cols,row=Math.floor(index/cols),x=gap+col*(cellW+gap),y=gap+row*(cellH+gap);
-        const fit=Math.min((cellW-12)/record.image.width,(cellH-32)/record.image.height);
-        const w=record.image.width*fit,h=record.image.height*fit;
-        const drawX=x+(cellW-w)/2,drawY=y+8+(cellH-32-h)/2;
-        sceneCtx.drawImage(record.image,drawX,drawY,w,h);
-        imageTiles.push({record,x:drawX,y:drawY,width:w,height:h});
-        sceneCtx.fillStyle="#bbb";sceneCtx.font="14px system-ui";sceneCtx.textAlign="center";
-        sceneCtx.fillText(record.file.name,x+cellW/2,y+cellH-8,cellW-12);
-      });
-      state.scene={items:[],imageTiles};
-      drawSceneColorSelectionOverlay();
-    }else{
-      sceneCtx.fillStyle="#888";sceneCtx.font="18px system-ui";sceneCtx.textAlign="center";
-      sceneCtx.fillText("Open a Spine project to preview its complete scene",500,300);
-      state.scene={items:[],imageTiles:[]};
-    }
+    renderImportedImageFallback();
     return;
   }
   let bones,sourceItems;
   try{bones=setupBoneMatrices();sourceItems=activeSceneItems();}
   catch(error){
-    state.scene=null;sceneCtx.fillStyle="#e49c9c";sceneCtx.font="14px system-ui";sceneCtx.textAlign="center";
-    sceneCtx.fillText("Scene preview: "+error.message,500,300,920);return;
+    // A malformed/unsupported transform must not hide textures that were
+    // successfully imported from the open Spine Editor project.
+    renderImportedImageFallback(error.message);
+    return;
   }
   const items=[];
   for(const source of sourceItems){
@@ -295,8 +307,10 @@ function renderScenePreview(){
     items.push({...source,matrix,inverse:invertMatrix(matrix),corners});
   }
   if(!items.length){
-    state.scene=null;sceneCtx.fillStyle="#888";sceneCtx.font="16px system-ui";sceneCtx.textAlign="center";
-    sceneCtx.fillText("No visible region attachments found in the active skin",500,300);return;
+    // Keep a useful visual preview even when the active skin has no resolvable
+    // region attachments (for example, editor exports with alternate skins).
+    renderImportedImageFallback("No visible region attachments found in the active skin");
+    return;
   }
   const xs=items.flatMap(item=>item.corners.map(point=>point[0]));
   const ys=items.flatMap(item=>item.corners.map(point=>point[1]));
