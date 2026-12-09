@@ -594,7 +594,7 @@ jobs:
             grep -Fq 'id="do-all"' "$RUNNER_TEMP/mask-tool.html" || return 1
             grep -Fq 'id="quick-install-bridge"' "$RUNNER_TEMP/mask-tool.html" || return 1
             grep -Fq 'id="linux-result-link"' "$RUNNER_TEMP/mask-tool.html" || return 1
-            grep -Fq 'app.js?v=explicit-make-mask-unified-20261209' "$RUNNER_TEMP/mask-tool.html" || return 1
+            grep -Fq 'app.js?v=make-mask-click-authorized-unified-20261209' "$RUNNER_TEMP/mask-tool.html" || return 1
             for asset in app.js core.js linux-api.js; do
               curl -fLsS --max-time 15 \
                 "https://spineanimator.github.io/Spine-Mask-Tool/$asset?check=$GITHUB_SHA" \
