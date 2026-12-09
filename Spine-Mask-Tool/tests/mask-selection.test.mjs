@@ -44,7 +44,9 @@ test("canvas eyedropper adds colors normally and subtracts them with Option/Alt"
   assert.match(html, /<canvas id="preview"/);
   assert.match(html, /id="color-picks"/);
   assert.match(html, /title="Click a color to include it\. Hold Option\/Alt and click to exclude it\."/);
-  assert.match(html, /aria-label="Source artwork preview and color selection/);
+  assert.match(html, /aria-label="Selected texture preview and color selection/);
+  assert.match(html, /id="scene-preview"/,
+    "the complete Spine scene must have a dedicated, interactive preview");
   assert.match(app, /canvas\.addEventListener\("click",\s*handlePreviewColorPick\)/);
   assert.match(app, /const mode = event\.altKey \? "exclude" : "include"/);
   assert.match(app, /colorSelections:\s*state\.colorSelections/);
