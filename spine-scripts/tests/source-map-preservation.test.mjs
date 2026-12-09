@@ -36,7 +36,7 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.match(app, /window\.SpineLayerEffects/);
   assert.match(app, /rasterizeLayerEffects\(/);
   assert.ok(app.includes("function applyOpacity(source,opacity,stage='PSD layer opacity')"));
-  assert.match(app, /applyOpacity\(rawCanvas,Math\.max\(0,Math\.min\(1,effectiveOpacity\)\),['\"]PSD layer ['\"]\+index/);
+  assert.match(app, /applyOpacity\(maskedCanvas,Math\.max\(0,Math\.min\(1,effectiveOpacity\)\),['\"]PSD layer ['\"]\+index/);
   assert.match(app, /parentOpacity=1/);
   assert.match(app, /effectOffset\.x\+attachment\.offset\.x/);
   assert.match(app, /effectOffset\.y\+attachment\.offset\.y/);
