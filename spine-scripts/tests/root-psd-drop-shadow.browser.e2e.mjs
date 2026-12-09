@@ -21,6 +21,7 @@ await new Promise((resolveListen, reject) => { server.once('error', reject); ser
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
   const page = await browser.newPage();
+  await page.route('https://**/*', route => route.abort());
   await page.route('https://cdn.jsdelivr.net/npm/ag-psd@14.5.2/dist/bundle.js', route => route.fulfill({
     status: 200, contentType: 'text/javascript',
     body: String.raw`window.agPsd = {
@@ -47,7 +48,6 @@ try {
       }
     };`
   }));
-  await page.route('https://**/*', route => route.abort());
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const response = await page.goto('http://127.0.0.1:4174/', { waitUntil: 'domcontentloaded', timeout: 30000 });
