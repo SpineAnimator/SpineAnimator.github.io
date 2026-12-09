@@ -907,6 +907,12 @@ jobs:
             await page.waitForFunction(()=>document.getElementById('status')?.textContent.includes('Select the exact PNG'));
             assert.equal(await page.locator('#download-json').isDisabled(),true);
             await page.locator('#image-source').selectOption({label:'real.png'});
+            const attachmentTarget=page.locator('#selection-tree input[type="checkbox"]').nth(2);
+            await attachmentTarget.check();
+            await page.waitForFunction(()=>!document.querySelector('#generate')?.disabled);
+            assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+              .filter(item=>item.selected).map(item=>item.slot)),['logo'],
+              'the exact Spine attachment must be selected before explicit Make Mask');
             const [selectedRegionZipDownload]=await Promise.all([
               page.waitForEvent('download'),page.locator('#generate').click()
             ]);
