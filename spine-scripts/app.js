@@ -73,7 +73,8 @@
       byteLength:buffer.byteLength,version:view.getUint16(4,false),
       channels:view.getUint16(12,false),height:view.getUint32(14,false),
       width:view.getUint32(18,false),bitsPerChannel:view.getUint16(22,false),
-      colorMode:view.getUint16(24,false)
+      colorMode:view.getUint16(24,false),
+      colorModeName:({0:'bitmap',1:'grayscale',2:'indexed',3:'RGB',4:'CMYK',7:'multichannel',8:'duotone',9:'Lab'})[view.getUint16(24,false)]||'unknown'
     };
   }
   function readPsdWithImageDataAudit(parser,buffer){
