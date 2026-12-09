@@ -85,6 +85,9 @@ async function findSceneColorPoints(page){
  return page.evaluate(()=>{
   const canvas=document.querySelector("#scene-preview");
   const rect=canvas.getBoundingClientRect();
+  const fit=Math.min(rect.width/canvas.width,rect.height/canvas.height);
+  const drawWidth=canvas.width*fit,drawHeight=canvas.height*fit;
+  const offsetX=(rect.width-drawWidth)/2,offsetY=(rect.height-drawHeight)/2;
   const data=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
   let red=null,blue=null;
   for(let y=0;y<canvas.height;y++){
@@ -98,7 +101,7 @@ async function findSceneColorPoints(page){
    }
    if(red&&blue)break;
   }
-  const pos=point=>({x:point.x*rect.width/canvas.width,y:point.y*rect.height/canvas.height});
+  const pos=point=>({x:offsetX+point.x*fit,y:offsetY+point.y*fit});
   return {red:red&&pos(red),blue:blue&&pos(blue)};
  });
 }
