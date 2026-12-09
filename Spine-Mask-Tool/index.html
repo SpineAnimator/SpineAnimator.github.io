@@ -252,7 +252,7 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <input id="files" type="file" accept=".json,.spine,.skel,.zip,.atlas,.png,.webp,.jpg,.jpeg,image/*" multiple aria-label="Choose skeleton and images">
       </label>
       <div class="scene-caption" id="scene-instructions">Full Spine scene · click an object to select its layer, or choose layers in the hierarchy. Multiple objects combine into one mask.</div>
-      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Complete assembled Spine scene. Click visible artwork to select or deselect its layer for mask generation."></canvas></div>
+      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Complete assembled Spine scene. Click artwork to select its layer; when Full Preview color picking is enabled, click samples colors."></canvas></div>
       <div class="scene-caption"><button id="scene-color-pick" type="button" aria-pressed="false">Pick colors on Full Preview</button> When enabled: click = include color · Option/Alt-click = exclude color.</div>
       <div class="scene-caption">Selected texture preview (reference only) · color sampling is performed on Full Preview above.</div>
       <div class="stage image-preview-stage"><canvas id="preview" width="600" height="400" title="Reference texture preview. Use Pick colors on Full Preview to sample colors." aria-label="Selected texture reference preview. Use the full assembled scene above for color selection."></canvas></div>
