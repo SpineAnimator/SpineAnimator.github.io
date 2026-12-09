@@ -1135,6 +1135,55 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
 }
 
 
+// Remove only masks owned by this tool from a cloned export document. The
+// original imported project remains untouched; ambiguous auto_mask_* user data
+// is rejected rather than deleted.
+function removePreviouslyGeneratedMasks(json) {
+  const slots = json.slots || [];
+  const generated = slots.filter(slot => slot.name?.startsWith("auto_mask_"));
+  if (!generated.length) return;
+  const skins = Array.isArray(json.skins)
+    ? json.skins
+    : Object.values(json.skins || {}).map(attachments => ({ attachments }));
+  for (const slot of generated) {
+    if (slot.attachment !== "clip")
+      throw Error("Cannot safely replace an auto_mask slot that is not a clipping attachment: " + slot.name);
+    let found = false;
+    for (const skin of skins) {
+      const attachments = skin.attachments?.[slot.name];
+      if (!attachments) continue;
+      const keys = Object.keys(attachments);
+      if (keys.length !== 1 || keys[0] !== "clip" || attachments.clip?.type !== "clipping")
+        throw Error("Cannot safely replace an auto_mask slot with non-generated attachments: " + slot.name);
+      found = true;
+    }
+    if (!found)
+      throw Error("Cannot safely replace an auto_mask slot without its clipping attachment: " + slot.name);
+  }
+  const oldSlots = slots.slice();
+  const removed = new Set(generated.map(slot => oldSlots.findIndex(item => item.name === slot.name)));
+  const retained = oldSlots.map((slot, index) => ({ slot, index })).filter(item => !removed.has(item.index));
+  const mapPosition = position => {
+    const mapped = retained.filter(item => item.index < position).length;
+    return Math.max(0, Math.min(Math.max(0, retained.length - 1), mapped));
+  };
+  for (const skin of skins) {
+    const attachments = skin.attachments || skin;
+    for (const slot of generated) delete attachments[slot.name];
+  }
+  slots.splice(0, slots.length, ...retained.map(item => item.slot));
+  for (const animation of Object.values(json.animations || {})) {
+    for (const frame of animation.drawOrder || animation.draworder || []) {
+      frame.offsets = (frame.offsets || []).flatMap(offset => {
+        const from = oldSlots.findIndex(slot => slot.name === offset.slot);
+        if (from < 0 || removed.has(from)) return [];
+        const destination = from + offset.offset;
+        return [{ ...offset, offset: mapPosition(destination) - mapPosition(from) }];
+      });
+    }
+  }
+}
+
 // Export independent clipping attachments for independently selected Spine slots.
 // Every clip ends at exactly one target slot: clips never overlap a draw-order range,
 // so Spine's intersection semantics cannot accidentally intersect unrelated masks.
@@ -1146,8 +1195,7 @@ export function exportLocalEditorSlotMasks(original, masks) {
   const bones = json.bones || [];
   const boneNames = new Set(bones.map(bone => bone.name));
   if (!slots.length) throw Error("Skeleton has no slots.");
-  if (slots.some(slot => slot.name?.startsWith("auto_mask_")))
-    throw Error("Remove previously generated masks and export again from the original Spine project.");
+  removePreviouslyGeneratedMasks(json);
   const skins = Array.isArray(json.skins)
     ? json.skins
     : Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
