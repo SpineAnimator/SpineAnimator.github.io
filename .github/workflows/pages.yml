@@ -753,6 +753,12 @@ jobs:
             const png=Buffer.from(png64,'base64');
             await page.locator('#files').setInputFiles([{name:'image.png',mimeType:'image/png',buffer:png}]);
             await page.waitForFunction(()=>document.getElementById('source-name')?.textContent.includes('image.png'));
+            const generateHitTarget=await page.locator('#generate').evaluate(button=>{
+              const r=button.getBoundingClientRect();
+              const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+              return hit===button||button.contains(hit);
+            });
+            assert.equal(generateHitTarget,true,'Generate must remain the topmost hit target; preview canvas must not intercept it');
             await page.locator('#generate').click();
             await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'),{timeout:30000});
             assert.equal(await page.locator('#download-json').isEnabled(),true);
