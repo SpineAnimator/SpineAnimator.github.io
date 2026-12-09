@@ -323,7 +323,7 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <details class="helper"><summary>Native render details</summary><p>Only mask geometry and the already alpha-protected second image are submitted through a private, short-lived Cloudflare handoff to licensed Spine Editor GitHub Actions, when you press Render. Source artwork stays local.</p></details>
       </div>
       <details class="helper"><summary>Export details</summary>
-        <p>One <strong>clipping</strong> attachment is inserted before the selected region slot and ends at that slot. Existing bones, skins and animations are retained.</p>
+        <p>Each selected slot receives its own <strong>clipping</strong> attachment, ending at that slot only. Masks are generated per skin variant; existing bones, skins, and draw-order animations are retained.</p>
         <p>The Spine ZIP contains the alpha-protected second image; geometry JSON alone cannot hide connector pixels under an opaque texture. For image-only input, use JSON and image.png in the Spine images/ folder. A packed atlas sheet is not an individual region; binary .spine must be converted with licensed Spine Editor.</p>
       </details>
     </section>
@@ -352,6 +352,6 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
   <div class="status-line"><p id="status" class="status" role="status" aria-live="polite"></p><a id="linux-result-link" hidden download="spine-mask-linux-native.zip">Download Linux ZIP</a></div>
 </main>
 
-<script type="module" src="./app.js?v=full-spine-explicit-make-mask-20261209"></script>
+<script type="module" src="./app.js?v=multi-slot-mask-export-20261209"></script>
 </body>
 </html>
