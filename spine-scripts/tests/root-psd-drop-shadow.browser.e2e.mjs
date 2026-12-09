@@ -56,7 +56,7 @@ try {
   await page.locator('#prompt').fill('Animate the shadowed artwork gently');
   await page.locator('#source-file').setInputFiles({
     name: 'drop-shadow-fixture.psd', mimeType: 'application/octet-stream',
-    buffer: Buffer.from([0x38, 0x42, 0x50, 0x53])
+    buffer: Buffer.from([0x38, 0x42, 0x50, 0x53, ...new Array(22).fill(0)])
   });
   await page.locator('#generate').click();
   await page.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Generation failed [AI planning]'), null, { timeout: 15000 });
