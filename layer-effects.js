@@ -331,7 +331,7 @@
     const blur=soften>0?gaussianBlur(Float32Array.from(distanceMap,v=>Math.sqrt(v)),width,height,soften*0.45,Math.ceil(soften*2.5)):null;
     const hiColor=[hi.r,hi.g,hi.b],shColor=[sh.r,sh.g,sh.b];
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      const i=y*width+x,p=i*4;if(alpha[i]<=0||!inside[i])continue;
+      const i=y*width+x,p=i*4;if(alpha[i]<=0||outside[i])continue;
       const d=blur?blur[i]:Math.sqrt(distanceMap[i]);
       if(d>size+soften)continue;
       const gx=(Math.sqrt(distanceMap[y*width+Math.min(width-1,x+1)])-Math.sqrt(distanceMap[y*width+Math.max(0,x-1)]))*0.5;
