@@ -199,10 +199,19 @@
     const activeEntries=[];
     for(const key of Object.keys(effects)){if(!knownEffectKeys.has(key))continue;const raw=effects[key],items=Array.isArray(raw)?raw:[raw];for(let i=0;i<items.length;i++)if(active(items[i]))activeEntries.push({key,index:i,isArray:Array.isArray(raw)});}
     const activeKeys=new Set(activeEntries.map(entry=>entry.key));
+    const descriptorOrder=Array.isArray(effects.descriptorStackOrder)?effects.descriptorStackOrder:[];
+    const activeDescriptorOrder=descriptorOrder.filter(entry=>entry&&
+      typeof entry.type==='string'&&Number.isInteger(entry.index)&&
+      activeEntries.some(active=>active.key===entry.type&&active.index===entry.index));
+    const descriptorOrderComplete=activeDescriptorOrder.length===activeEntries.length&&
+      activeEntries.every(active=>activeDescriptorOrder.filter(entry=>entry.type===active.key&&entry.index===active.index).length===1);
+    const descriptorOrderText=descriptorOrderComplete
+      ?'descriptor source order preserved ['+activeDescriptorOrder.map(entry=>entry.type+'['+entry.index+'] ('+entry.descriptorKey+')').join(', ')+']; Photoshop paint/compositing semantics remain unverified; '
+      :'';
     if(activeKeys.size>1){
       for(const entry of activeEntries){
         const label=entry.key+(entry.isArray?'['+entry.index+']':'');
-        const reason=entry.key==='innerShadow'?'combined Photoshop effect ordering is not verified':'mixed Photoshop effect ordering is not verified; no effects were baked';
+        const reason=descriptorOrderText+'mixed Photoshop effect ordering is not verified; no effects were baked';
         unsupported.push(label+': '+reason);
       }
       return {data,width:outWidth,height:outHeight,offset,applied,unsupported};

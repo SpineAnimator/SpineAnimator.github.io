@@ -59,7 +59,7 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
 @media(max-width:1050px){.workspace.has-file{grid-template-columns:minmax(210px,28fr) minmax(220px,32fr) minmax(260px,40fr)}main{padding:14px}.panel-body{padding:11px}}
 @media(max-width:760px){.topbar{padding:0 14px;height:58px}.brand-name{font-size:12px}.top-actions .pill{display:none}main{padding:12px}.intro{align-items:start}.intro h1{font-size:18px}.workspace,.workspace.has-file{display:flex;flex-direction:column;min-height:0;gap:10px}.panel{min-height:420px}.workspace:not(.has-file) .panel{min-height:calc(100vh - 190px)}.workspace.has-file .panel{min-height:360px}.workspace.has-file .panel.hidden-panel{display:flex}.panel:first-child{min-height:520px}.checks{grid-template-columns:1fr 1fr}}
 </style>
-<script defer src="https://cdn.jsdelivr.net/npm/ag-psd@34.2.5/dist/bundle.js"></script>
+<script defer src="./ag-psd.bundle.js?v=ag-psd@34.2.5-order1"></script>
 <script defer src="../layer-effects.js?v=20261208a"></script>
 <script defer src="../psd-layer-renderer.js?v=20261209e"></script>
 <script defer src="./sa-handoff.js?v=20261206b"></script>
@@ -73,7 +73,7 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
 </header>
 <main>
   <div class="intro"><div><div class="eyebrow">Independent web utility</div><h1>Layered PSD/PSB → Spine animation</h1><p>Browser-side layer extraction and AI-assisted scene planning. No external image editor is invoked.</p></div><div class="version">WEB EXPORTER · v1.0</div></div>
-  <div class="parser-note" role="note"><strong>Parser provenance:</strong> PSD/PSB parsing runs in this browser with <code>ag-psd 34.2.5</code>; no external image editor is invoked. Pixel-level equivalence is not certified. Real PSB compatibility remains experimental until real PSB fixtures pass browser parsing and Spine Editor 4.3.26 import/render review.</div>
+  <div class="parser-note" role="note"><strong>Parser provenance:</strong> PSD/PSB parsing runs in this browser with a locally built, pinned <code>ag-psd 34.2.5</code>. Raw LFX2/LMFX effect descriptor order is preserved as metadata, but it is not treated as verified Photoshop paint order. No external image editor is invoked. Pixel-level equivalence is not certified. Real PSB compatibility remains experimental until real PSB fixtures pass browser parsing and Spine Editor 4.3.26 import/render review. <a href="./ag-psd.bundle.LICENSE.txt">ag-psd MIT license</a>.</div>
   <section class="workspace" id="workspace">
     <section class="panel" aria-label="Source file and settings">
       <div class="panel-head">01 / SOURCE FILE <small>PSD · PSB · PNG</small></div>

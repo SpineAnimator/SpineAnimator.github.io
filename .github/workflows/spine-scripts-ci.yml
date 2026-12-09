@@ -30,7 +30,7 @@ concurrency:
 jobs:
   static-contract:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,6 +38,8 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --check spine-scripts/app.js
+      - name: Build pinned ag-psd 34.2.5 and verify descriptor-order preservation
+        run: node spine-scripts/build-ag-psd.mjs --output "$RUNNER_TEMP/ag-psd.bundle.js"
       - name: Validate Spine Scripts canonical, social and sitemap metadata
         run: node --test spine-scripts/tests/seo-publication.test.mjs
       - name: Run browser PSD source and layer-effect regression tests

@@ -179,3 +179,26 @@ test('bevel rejects unsupported highlight and shadow blend modes',()=>{
     assert.deepEqual(result.applied,[]);
   }
 });
+
+
+test('preserves raw descriptor order as metadata but keeps mixed effects fail-closed until Photoshop parity is verified',()=>{
+  const shadow={enabled:true};
+  const result=rasterizeLayerEffects({...pixel(),effects:{
+    innerShadow:[shadow,{...shadow}],
+    bevel:{enabled:true},
+    descriptorStackOrder:[
+      {type:'innerShadow',index:0,descriptorKey:'innerShadowMulti'},
+      {type:'innerShadow',index:1,descriptorKey:'innerShadowMulti'},
+      {type:'bevel',index:0,descriptorKey:'ebbl'}
+    ]
+  }});
+  assert.deepEqual([...result.data],[40,80,120,255]);
+  assert.deepEqual(result.applied,[]);
+  assert.equal(result.unsupported.length,3);
+  assert.ok(result.unsupported.every(item=>item.includes(
+    'descriptor source order preserved [innerShadow[0] (innerShadowMulti), innerShadow[1] (innerShadowMulti), bevel[0] (ebbl)]'
+  )));
+  assert.ok(result.unsupported.every(item=>item.includes(
+    'Photoshop paint/compositing semantics remain unverified'
+  )));
+});
