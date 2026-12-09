@@ -57,7 +57,23 @@ await new Promise((resolveListen, reject) => { server.once('error', reject); ser
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await page.addInitScript(() => { window.__SA_DEBUG_PSD__ = true; });
+  await page.addInitScript(() => {
+    window.__SA_DEBUG_PSD__ = true;
+    window.__saImageDataConstructorAudit = [];
+    const NativeImageData = window.ImageData;
+    window.ImageData = new Proxy(NativeImageData, { construct(target, args) {
+      const data = args[0], width = args[1], height = args[2];
+      if (ArrayBuffer.isView(data) && Number.isInteger(width) && Number.isInteger(height) &&
+          data.length !== width * height * 4) {
+        window.__saImageDataConstructorAudit.push({
+          dataType: data.constructor?.name || 'TypedArray', dataLength: data.length,
+          width, height, expectedLength: width * height * 4,
+          byteLength: data.byteLength, bytesPerElement: data.BYTES_PER_ELEMENT || null
+        });
+      }
+      return Reflect.construct(target, args, target);
+    }});
+  });
   const errors = [], failedRequests = [];
   page.on('pageerror', error => errors.push(String(error.message || error)));
   page.on('requestfailed', request => failedRequests.push({ url: request.url(), error: request.failure()?.errorText || 'failed' }));
@@ -1195,7 +1211,9 @@ try {
     dropShadowDiagnostic: window.__saDropShadowSafeDiag || null,
     provenance: window.__saPsdProvenance || null,
     compositeAudit: window.__saPsdAudit || null,
-    unsupported: window.__saPsdUnsupported || []
+    unsupported: window.__saPsdUnsupported || [],
+    imageDataFailure: window.__saPsdImageDataFailure || null,
+    imageDataConstructorAudit: window.__saImageDataConstructorAudit || []
   }));
   const layerTreeMarker = 'Layer-tree diagnostic: ';
   const layerTreeStart = state.warning.indexOf(layerTreeMarker);
@@ -1224,7 +1242,8 @@ try {
     console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
-    console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
+    console.log('PSD_IMAGEDATA_BUFFER_DIAGNOSTIC', JSON.stringify({failure:state.imageDataFailure,constructorAudit:state.imageDataConstructorAudit}));
+  console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     const unsupportedReasonCounts = {};
   for (const item of state.unsupported) {
