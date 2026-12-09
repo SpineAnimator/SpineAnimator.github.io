@@ -52,6 +52,6 @@ test('every constructed ImageData passes the exact RGBA byte-length contract', (
 test('PSD ImageData diagnostics identify composite, layer, opacity and effect boundaries', () => {
   assert.match(app, /PSD composite candidate '\+index/);
   assert.match(app, /PSD layer '\+index\+' \"'\+sourceName/);
-  assert.match(app, /opacity output/);
+  assert.match(app, /PSD layer '\+index\+' \\"'\+sourceName\+'\\" opacity/);
   assert.match(app, /effects output/);
 });
