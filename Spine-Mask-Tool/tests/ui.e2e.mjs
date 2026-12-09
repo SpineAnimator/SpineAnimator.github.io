@@ -150,7 +150,7 @@ try{
   pick:window.SpineMaskAgentControl?.getScenePickDiagnostic()
  }));
  assert.equal(diagnostics.status?.selectedColorTargets,2,
-  "Expected one picked color in each slot; diagnostic="+JSON.stringify(diagnostics));
+  "Expected one picked color in each slot; picks="+JSON.stringify(picks)+" diagnostic="+JSON.stringify(diagnostics));
  const selected=diagnostics.status;
  assert.equal(selected.selectedColorRules,2);
  assert.equal(selected.selectedColorTargets,2);
