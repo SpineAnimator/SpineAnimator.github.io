@@ -126,3 +126,11 @@ test('rejects unsupported vector-mask geometry rather than exporting unmasked pi
   });
   assert.deepEqual(result.unsupported, ['vectorMask: invalid or unsupported path geometry']);
 });
+
+
+test('root PSD export passes vector-mask path and density into the rasterizer before diagnostics', () => {
+  assert.match(source, /vectorMask:\s*layer\.vectorMask/);
+  assert.match(source, /vectorMaskOffset:\s*layer\.vectorMaskOffset/);
+  assert.match(source, /vectorMaskDensity:\s*layer\.vectorMaskDensity/);
+  assert.match(source, /key === 'vectorMask'[\s\S]{0,180}effectResult\.applied\.includes\('vectorMask'\)/);
+});
