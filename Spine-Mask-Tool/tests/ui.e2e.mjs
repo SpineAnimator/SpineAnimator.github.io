@@ -259,6 +259,12 @@ try {
   await page.keyboard.down('Alt');
   try { await page.mouse.click(sceneSamples.red.clientX,sceneSamples.red.clientY); }
   finally { await page.keyboard.up('Alt'); }
+  console.log('UNIFIED_SCENE_COLOR_DIAGNOSTIC',JSON.stringify(await page.evaluate(()=>({
+    status:document.querySelector('#status')?.textContent,
+    mode:document.querySelector('#scene-color-mode')?.getAttribute('aria-pressed'),
+    colors:window.SpineMaskAgentControl.getColorSelections(),
+    pick:window.SpineMaskAgentControl.getScenePickDiagnostic()
+  }))));
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'sampling include/exclude colors must not generate or open a mask');
