@@ -893,3 +893,20 @@ test('rejects stale clips with mismatched or non-forward target slots', () => {
   ]), /later target slot/i);
   assert.equal(JSON.stringify(skeleton), before);
 });
+
+test('repairs an auto-mask whose clip end was misrouted to another valid user slot', () => {
+  const skeleton = staleGeneratedProject();
+  const generatedName = 'auto_mask_body_1';
+  skeleton.skins[0].attachments[generatedName].clip.end = 'eyes';
+  const before = JSON.stringify(skeleton);
+  const target = availableRegions(skeleton).find(item => item.slot === 'body');
+  const output = exportLocalEditorMask(skeleton, target, [[0,0],[20,0],[20,10],[0,10]], 20, 10);
+  const names = output.json.slots.map(slot => slot.name);
+  assert.ok(!names.includes(generatedName), 'misrouted tool-owned clip must be removed');
+  assert.ok(names.includes('body') && names.includes('eyes'), 'user slots must remain');
+  assert.equal(output.json.skins[0].attachments[output.clippingSlot].clip.end, 'body',
+    'repaired mask must end at the explicitly selected target');
+  assert.ok(output.json.skins[0].attachments.eyes.eyes,
+    'the user-owned hotspot/eyes attachment must be preserved');
+  assert.equal(JSON.stringify(skeleton), before, 'source JSON must not be mutated');
+});
