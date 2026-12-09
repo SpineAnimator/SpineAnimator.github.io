@@ -433,7 +433,6 @@ function renderScenePreview(){
   missing:state.missingSceneTextures||[]};
 }
 function scenePointFromEvent(event){
-function scenePointFromEvent(event){
   const rect=sceneCanvas.getBoundingClientRect();if(!rect.width||!rect.height||!state.scene)return null;
   const fit=Math.min(rect.width/sceneCanvas.width,rect.height/sceneCanvas.height);
   const drawWidth=sceneCanvas.width*fit,drawHeight=sceneCanvas.height*fit;
@@ -479,17 +478,6 @@ function sceneHitAt(point){
   }
   return{item:null,world,checks};
 }
-function setSceneMode(mode){
-  state.sceneMode=mode==="colors"?"colors":"layers";
-  const selecting=state.sceneMode==="layers";
-  const layerButton=$("scene-select-mode"),colorButton=$("scene-color-mode");
-  layerButton?.setAttribute("aria-pressed",String(selecting));
-  colorButton?.setAttribute("aria-pressed",String(!selecting));
-  if(sceneCanvas)sceneCanvas.dataset.mode=state.sceneMode;
-  const instructions=$("scene-instructions");
-  if(instructions)instructions.textContent=
-    "Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.";
-}
 function addSceneColorSample(hit,event){
  const image=hit.item.im,sample=imagePixelAt(image,hit.x,hit.y);
  if(sample.alpha<24){status("Transparent pixel. Sample visible artwork on the scene.",true);return false;}
@@ -520,7 +508,6 @@ function handleSceneColorPick(event){
  if(!addSceneColorSample(hit,event))return;
  clearResult();renderScenePreview();renderColorSelections();updateMakeButton();
 }
-function pointThroughMatrix(matrix,point){
 function pointThroughMatrix(matrix,point){
  return[
   matrix[0]*point[0]+matrix[2]*point[1]+matrix[4],
