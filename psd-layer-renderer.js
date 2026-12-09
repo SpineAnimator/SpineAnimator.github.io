@@ -7,11 +7,11 @@
   function maskPixels(mask){
     if(!mask||mask.disabled===true)return null;
     const image=mask.imageData||mask;
-    if(validPixels(image))return image;
+    if(validPixels(image))return {...image,maskChannel:mask.imageData?0:3};
     if(mask.canvas&&typeof document!=='undefined'){
       const canvas=mask.canvas,ctx=canvas.getContext('2d',{willReadFrequently:true});
       const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-      return {data,width:canvas.width,height:canvas.height};
+      return {data,width:canvas.width,height:canvas.height,maskChannel:0};
     }
     return null;
   }
@@ -31,7 +31,7 @@
       const p=(y*width+x)*4;
       let alpha=defaultAlpha;
       if(mx>=0&&my>=0&&mx<source.width&&my<source.height){
-        const sample=source.data[(Math.floor(my)*source.width+Math.floor(mx))*4];
+        const sample=source.data[(Math.floor(my)*source.width+Math.floor(mx))*4+(source.maskChannel||0)];
         alpha=sample/255;
       }
       // Photoshop mask density controls mask strength: 0% disables the mask,
