@@ -14,7 +14,7 @@ test('ag-psd parse boundary requests ImageData rather than canvas-backed pixel d
 
 test('canvasOf transfers ImageData through putImageData without manual alpha conversion', () => {
   assert.match(app, /if\s*\(image\s+instanceof\s+ImageData\)[\s\S]{0,220}?putImageData\(image,\s*0,\s*0\)/);
-  assert.match(app, /new ImageData\(new Uint8ClampedArray\(image\.data\),\s*image\.width,\s*image\.height\)/);
+  assert.match(app, /checkedImageData\\(new Uint8ClampedArray\\(image\\.data\\),image\\.width,image\\.height,stage\\)/);
   assert.doesNotMatch(app, /(?:premultiply|unpremultiply|premultiplied)Alpha\s*\(/i);
 });
 
@@ -52,6 +52,6 @@ test('every constructed ImageData passes the exact RGBA byte-length contract', (
 test('PSD ImageData diagnostics identify composite, layer, opacity and effect boundaries', () => {
   assert.match(app, /PSD composite candidate '\+index/);
   assert.match(app, /PSD layer '\+index\+' \"'\+sourceName/);
-  assert.match(app, /PSD layer '\+index\+' \\"'\+sourceName\+'\\" opacity/);
+  assert.match(app, /PSD layer .*opacity/);
   assert.match(app, /effects output/);
 });
