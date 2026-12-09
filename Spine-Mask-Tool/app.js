@@ -736,6 +736,22 @@ async function importProjectFiles(fileList, replace=false) {
       if(/\.zip$/i.test(file.name))imported.push(...await unpackSpineZip(file));
       else imported.push(file);
     }
+    // A browser File exposes the .spine bytes, but not the on-disk project
+    // directory containing its referenced images and atlas pages. Route a
+    // native project through the local Bridge instead of exporting JSON alone.
+    const nativeProject=imported.find(file=>/\.spine$/i.test(file.name));
+    let hasExportedSkeleton=false;
+    if(nativeProject){
+      for(const file of imported){
+        if(!/\.json$/i.test(file.name))continue;
+        try{
+          const candidate=JSON.parse(await file.text());
+          if(Array.isArray(candidate.slots)&&candidate.skins){hasExportedSkeleton=true;break;}
+        }catch{}
+      }
+    }
+    if(nativeProject&&!hasExportedSkeleton)
+      return await connectEditor(false,false,nativeProject.name);
     if(replace)$("reset").click();
     await addFiles(imported);
     if(state.binary&&!state.json)$("bridge-setup").open=true;
@@ -1837,14 +1853,14 @@ async function convertLocalSpineBinary(file){
   catch(error){throw Error("Spine native export returned invalid JSON.");}
 }
 
-async function connectEditor(auto=false,choose=false){
+async function connectEditor(auto=false,choose=false,expectedProjectName=""){
   if(connectEditor.busy){
     if(!auto){
       connectEditor.manualQueued=true;
       connectEditor.chooseQueued=!!choose || !!connectEditor.chooseQueued;
       bridgeStatus("Completing bridge check; requested import will start automatically…");
     }
-    return;
+    return {status:"queued"};
   }
   connectEditor.busy=true;
   bridgeStatus("Connecting to locally installed Spine Editor…");
@@ -1866,27 +1882,48 @@ async function connectEditor(auto=false,choose=false){
     bridgeNeedsUpdate=false;
     bridgeInstalled=true;
     reflectBridgeInstall();
-    const opened=await requestBridge(choose?"choose_project":"open_project",{},210000);
-    if(!opened?.open){
-      bridgeStatus("Chrome bridge connected · no unambiguous open Spine project ("+
-        (opened?.reason||"not detected")+")");
-      return;
+    const expectedName=String(expectedProjectName||"").split(/[\\/]/).pop().toLowerCase();
+    let opened=await requestBridge(choose?"choose_project":"open_project",{},210000);
+    const matchesExpected=project=>!expectedName||String(project?.source||"").split(/[\\/]/).pop().toLowerCase()===expectedName;
+    if(!opened?.open&&!choose&&!auto){
+      bridgeStatus("No saved Spine project was detected automatically. Choose the project file…");
+      opened=await requestBridge("choose_project",{},210000);
+    }else if(opened?.open&&!matchesExpected(opened)&&!choose&&!auto){
+      bridgeStatus("The active Spine project is different. Choose the selected saved project…");
+      opened=await requestBridge("choose_project",{},210000);
     }
+    if(!opened?.open){
+      const reason=opened?.reason||"project selection was cancelled";
+      bridgeStatus("Chrome Bridge connected · no Spine project was imported ("+reason+").",true);
+      return {status:"failed",error:reason};
+    }
+    if(!matchesExpected(opened))
+      throw Error("The native file picker selected a different Spine project. Choose "+expectedProjectName+" to continue.");
     const selected=opened.files||[];
     if(!Array.isArray(selected)||!selected.length||selected.length>80)
       throw Error("Invalid project file manifest from native Spine bridge.");
-    // Always import skeleton first; images follow. No project bytes are sent
-    // to a server, and Native Messaging never allows arbitrary disk paths.
+    // Always import the exported skeleton first, then its referenced texture
+    // pages and atlas metadata. Source files stay on the local machine.
     const ordered=[...selected].sort((a,b)=>(a.key==="skeleton.json"?-1:0)-(b.key==="skeleton.json"?-1:0));
     const files=[];
     for(const item of ordered)files.push(await readBridgeFile(opened.session,item));
+    if(!files.some(file=>/^skeleton\\.json$/i.test(file.name)))
+      throw Error("The selected Spine project did not provide its exported skeleton JSON.");
+    if(!files.some(file=>/\\.(png|jpe?g|webp)$/i.test(file.name)))
+      throw Error("The Spine project has no readable referenced texture pages. Check its images folder and atlas paths.");
     $("reset").click();
     state.bridge={session:opened.session,source:opened.source,importedAt:Date.now()};
-    bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
+    bridgeStatus("Linked to "+opened.source+" · loading skeleton, atlas and referenced textures…");
     await addFiles(files,true);
-    if(state.scene?.items?.length)
-      bridgeStatus("Project scene loaded · choose layers or sample colors, then press Make Mask to apply the result in Spine.");
-    else bridgeStatus("Project loaded, but no visible region scene could be assembled. Check its active skin and referenced images.",true);
+    if(!state.json||!state.images.length)
+      throw Error("Spine project resources were read, but the skeleton or its texture images could not be loaded.");
+    if(state.scene?.items?.length){
+      bridgeStatus("Project scene loaded · colors from every slot are ready for mask selection.");
+      return {status:"loaded",mode:"spine-project",skeleton:true,imageCount:state.images.length,atlasCount:state.atlases.length};
+    }
+    const missing=state.missingSceneTextures?.length||0;
+    const detail=missing?" "+missing+" referenced attachment texture(s) could not be resolved.":" No visible region attachments were found in the active skin.";
+    throw Error("Spine project files were read, but the full scene could not be assembled."+detail+" Check the active skin, atlas page and image paths.");
   }catch(error){
     const message=String(error?.message||error);
     if(/outdated|update required|missing bridge capability/i.test(message))bridgeNeedsUpdate=true;
@@ -1895,8 +1932,15 @@ async function connectEditor(auto=false,choose=false){
       bridgeInstalled=false;
       reflectBridgeInstall();
     }
-    if(!auto){bridgeStatus("Bridge unavailable: "+error.message+" · Install or update Bridge, or open exported JSON + images.",true);$("bridge-setup").open=true;}
-    else bridgeStatus("Chrome Native Messaging bridge not connected. Upload files normally.");
+    if(!auto){
+      const guidance=expectedProjectName
+        ?" A browser upload cannot read the .spine file's sibling textures; install/update Bridge and choose the same saved project, or export JSON with its atlas and page PNGs."
+        :" Install/update Bridge, or open exported JSON with its atlas and page PNGs.";
+      bridgeStatus("Spine project import failed: "+message+"."+guidance,true);
+      status("Spine project import failed: "+message+"."+guidance,true);
+      $("bridge-setup").open=true;
+    }else bridgeStatus("Chrome Native Messaging bridge not connected. Upload exported JSON + atlas + page textures.");
+    return {status:"failed",error:message};
   }finally{
     connectEditor.busy=false;
     if(connectEditor.manualQueued){
