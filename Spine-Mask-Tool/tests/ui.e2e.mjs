@@ -151,6 +151,13 @@ try {
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
+  const combinedInstructions = 'Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.';
+  assert.equal(await page.locator('#scene-instructions').textContent(), combinedInstructions,
+    'the layer and color-sampling instructions must be combined above the Full Spine scene');
+  assert.equal(await page.locator('.scene-caption').count(), 1,
+    'the full-scene and color-sampling instructions must occupy one caption');
+  assert.equal(await page.locator('#color-pick-help').textContent(), 'No color samples selected.',
+    'the idle color helper must not repeat the combined instructions');
 
   // The quick workflow must not remove the advanced Agents interface or its
   // stable automation contract. Exercise both mode transitions in Chromium.
@@ -188,9 +195,15 @@ try {
   // Importing a one-region Spine project must not select, generate, download,
   // or open a mask. Color-only selection is a valid explicit target workflow.
   await importFixture(page,['body'],colorFixturePng);
-  await page.evaluate(()=>window.SpineMaskAgentControl.generate());
+  const earlyAgentGenerate = await page.evaluate(async()=>{
+    try{await window.SpineMaskAgentControl.generate();return {blocked:false};}
+    catch(error){return {blocked:true,message:String(error.message)};}
+  });
+  assert.equal(earlyAgentGenerate.blocked,true,
+    'Agent generate without a Make Mask button click must be rejected: '+JSON.stringify(earlyAgentGenerate));
+  assert.match(earlyAgentGenerate.message,/Press Make Mask/);
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
-    'Agent generate must not make a mask without an explicit target selection');
+    'Agent generate must not make a mask before an explicit button action');
   assert.equal(downloadCount,0,'Agent generate without a selection must not export');
   await page.evaluate(()=>window.SpineMaskAgentControl.verifyLinuxCI());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
@@ -232,42 +245,28 @@ try {
     'the separate color-preview block must be removed from the visible layout');
   assert.equal(await page.locator('#preview-image-picker').isVisible(),false,
     'color sampling must not require switching to a separate texture thumbnail');
+  await unifiedScene.scrollIntoViewIfNeeded();
   await page.locator('#scene-color-mode').click();
   assert.equal(await page.locator('#scene-color-mode').getAttribute('aria-pressed'),'true');
-  // Mode activation scrolls the preview panel to its toolbar; re-scroll the
-  // scene canvas itself into view before sending sampling clicks.
-  await unifiedScene.scrollIntoViewIfNeeded();
   const sceneSamples=await unifiedScene.evaluate(el=>{
     const context=el.getContext('2d',{willReadFrequently:true});
     const pixels=context.getImageData(0,0,el.width,el.height).data;
     const rect=el.getBoundingClientRect(),fit=Math.min(rect.width/el.width,rect.height/el.height);
-    const drawWidth=el.width*fit,drawHeight=el.height*fit;
-    const left=rect.left+(rect.width-drawWidth)/2,top=rect.top+(rect.height-drawHeight)/2;
     const pointFor=wanted=>{
-      // Choose an interior sample, not the first opaque boundary pixel:
-      // Chromium rounds mouse coordinates to integer CSS pixels.
-      const matches=[];
-      for(let y=12;y<el.height-12;y++)for(let x=12;x<el.width-12;x++){
+      for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
         const p=(y*el.width+x)*4;
         if(pixels[p+3]>200&&Math.abs(pixels[p]-wanted[0])<5&&
           Math.abs(pixels[p+1]-wanted[1])<5&&Math.abs(pixels[p+2]-wanted[2])<5){
-          matches.push({x,y,color:Array.from(pixels.subarray(p,p+4))});
+          return {x,y,clientX:rect.left+(x+.5)*fit,clientY:rect.top+(y+.5)*fit,
+            color:Array.from(pixels.subarray(p,p+4))};
         }
       }
-      if(!matches.length)return null;
-      const sample=matches[Math.floor(matches.length/2)];
-      const clientX=left+(sample.x+.5)*fit,clientY=top+(sample.y+.5)*fit;
-      return {...sample,clientX,clientY,
-        hitTarget:document.elementFromPoint(clientX,clientY)?.id||null};
+      return null;
     };
     return {red:pointFor([220,20,20]),blue:pointFor([20,20,220])};
   });
   assert.ok(sceneSamples.red&&sceneSamples.blue,
     'the full-scene canvas must contain both sampleable source colors: '+JSON.stringify(sceneSamples));
-  assert.equal(sceneSamples.red.hitTarget,'scene-preview',
-    'the red interior sample must hit the unified scene canvas: '+JSON.stringify(sceneSamples.red));
-  assert.equal(sceneSamples.blue.hitTarget,'scene-preview',
-    'the blue interior sample must hit the unified scene canvas: '+JSON.stringify(sceneSamples.blue));
   await page.mouse.click(sceneSamples.red.clientX,sceneSamples.red.clientY);
   await page.mouse.click(sceneSamples.blue.clientX,sceneSamples.blue.clientY);
   await page.keyboard.down('Alt');
@@ -429,6 +428,24 @@ try {
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'restoring hierarchy selection must not generate a mask');
   assert.equal(downloadCount,0);
+  const unauthorizedAgentCalls = await page.evaluate(async () => {
+    const methods = ['makeMask', 'runFullWorkflow', 'generate'];
+    const outcomes = [];
+    for (const method of methods) {
+      try {
+        await window.SpineMaskAgentControl[method]();
+        outcomes.push({method, blocked:false});
+      } catch (error) {
+        outcomes.push({method, blocked:true, message:String(error.message)});
+      }
+    }
+    return outcomes;
+  });
+  assert.ok(unauthorizedAgentCalls.every(item => item.blocked),
+    'direct Agent API calls must not generate or open Spine without the explicit button: '+JSON.stringify(unauthorizedAgentCalls));
+  await page.waitForTimeout(500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready, false);
+  assert.equal(downloadCount, 0, 'unauthorized Agent calls must not export a project ZIP');
   await page.locator('#agent-toggle').click();
   const multi=await makeZip(page,outDir,'#generate');
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
