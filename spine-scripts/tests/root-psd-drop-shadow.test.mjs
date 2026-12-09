@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { rasterizeLayerEffects } = require('../../layer-effects.js');
 const source = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
+const spineSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
 test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffer', () => {
   const width = 8, height = 6;
@@ -63,4 +64,13 @@ test('root PSD parser retries Canvas decoding when ag-psd ImageData construction
     /parser\.readPsd\(buffer,\s*\{\s*skipThumbnail:\s*true\s*\}\s*\)/,
     'fallback must use ag-psd Canvas decoding without useImageData'
   );
+});
+
+test('Spine Scripts validates all RGBA buffers before constructing ImageData', () => {
+  assert.match(spineSource, /image\.data\.length!==expected/);
+  assert.match(spineSource, /new ImageData\(new Uint8ClampedArray\(image\.data\),image\.width,image\.height\)/);
+  assert.match(spineSource, /data\.length!==source\.width\*source\.height\*4/);
+  assert.match(spineSource, /new ImageData\(new Uint8ClampedArray\(data\),source\.width,source\.height\)/);
+  assert.match(spineSource, /effectResult\.data\.length!==baked\.width\*baked\.height\*4/);
+  assert.match(spineSource, /new ImageData\(new Uint8ClampedArray\(effectResult\.data\),baked\.width,baked\.height\)/);
 });
