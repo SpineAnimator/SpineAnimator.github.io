@@ -169,9 +169,9 @@ test("new pull-request mask commits supersede stale validation runs without canc
 });
 
 
-test("Pages HTTPS verification expects the published connected-eyedropper app cache key", () => {
+test("Pages HTTPS verification accepts the current versioned Mask Tool app URL", () => {
   const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
-  assert.match(workflow, /app\.js\?v=one-connected-eyedropper-mask-20261209/);
+  assert.ok(workflow.includes('src="[.]/app[.]js[?]v=[A-Za-z0-9._-]+"'));
   assert.doesNotMatch(workflow, /app\.js\?v=repeated-make-mask-e2e-20261209/);
 });
 
