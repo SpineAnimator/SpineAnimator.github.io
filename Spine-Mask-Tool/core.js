@@ -310,6 +310,7 @@ export function imageMask(image, options = {}) {
       concurrentSkeletons: simultaneous, totalSceneClippingVertices: polygon.length * simultaneous,
       verticesBeforeOptimization: optimized.before,
       vertexReductionPercent: Math.round(100 * (1 - polygon.length / optimized.before)),
+      adaptiveSimplificationEpsilon: optimized.adaptiveSimplificationEpsilon || 0,
       contourDriftPixels: optimized.drift, optimizationAccepted: optimized.accepted,
       darkLeakPixels: optimized.dark, darkLeakPercent: optimized.darkPercent,
       missingLightPixels: optimized.missing, missingLightPercent: optimized.missingPercent,
@@ -486,6 +487,20 @@ function evaluateMobileMask(polygon,baseline,visibleAlpha,holeSeeds,rgba,w,h,bud
 function reduceContourVertices(base,alpha,holeSeeds,rgba,w,h,budget,protectHighlights){
   const before=base.length;
   const initial=contourPixels(base,w,h);
+  if(before>budget){
+    // Try progressively coarser RDP contours before vertex-by-vertex removal.
+    // Each candidate must pass the same raster parity, light-face, hole and
+    // self-intersection guards as the primary optimizer.
+    for(const epsilon of [0.75,1,1.4,2,2.8,3.8,5,6.5,8,10,12,16]){
+      const candidate=simplifyRing(base,epsilon);
+      if(candidate.length>budget||candidate.length<3)continue;
+      const evaluation=evaluateMobileMask(candidate,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
+      if(evaluation)return {
+        ...evaluation,before,accepted:true,qualityPassed:true,
+        adaptiveSimplificationEpsilon:epsilon
+      };
+    }
+  }
   if(before<=budget){
     const accepted=evaluateMobileMask(base,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
     return {points:base,before,drift:0,dark:accepted?.dark??0,
