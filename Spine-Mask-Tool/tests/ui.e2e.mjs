@@ -305,10 +305,12 @@ try {
   assert.equal(autoStatus.ready,false,
     'adding a layer must restart the selection delay');
   assert.equal(autoStatus.selectionPending,true);
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
+  await page.waitForFunction(()=>!window.SpineMaskAgentControl.getStatus().selectionPending,{timeout:10000});
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'the selection delay must not generate or open a mask before the user presses Make Mask');
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
-    'one automatically generated mask must include both scene and tree selections');
+    'the selection delay must preserve both scene and tree selections');
   const imageChoices=page.locator('#preview-image-choices button');
   assert.equal(await imageChoices.count(),2,
     'every imported texture must have a visible thumbnail for color sampling');
@@ -344,7 +346,9 @@ try {
   assert.equal(await parentBone.evaluate(el=>el.indeterminate),true,
     'a parent bone must show partial selection when only one child attachment remains selected');
   await secondAttachment.check();
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
+  await page.waitForFunction(()=>!window.SpineMaskAgentControl.getStatus().selectionPending,{timeout:10000});
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'restoring the second attachment must not generate a mask automatically');
   assert.equal(await parentBone.isChecked(),true,
     'restoring the second attachment must restore the fully selected parent bone');
   const multi=await makeZip(page,outDir);
