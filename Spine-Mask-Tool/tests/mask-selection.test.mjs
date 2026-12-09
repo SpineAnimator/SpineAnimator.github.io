@@ -65,7 +65,7 @@ test("one full Spine scene viewport supports layer selection and Option/Alt colo
     "the assembled Spine scene must be the primary interactive viewport");
   assert.match(html, /id="scene-select-mode"/);
   assert.match(html, /id="scene-color-mode"/);
-  assert.match(html, /id="preview"[^>]*hidden/,
+  assert.match(html, /<div class="stage image-preview-stage" hidden><canvas id="preview"/,
     "the legacy texture-only analysis canvas must not be a second visible preview");
   assert.match(html, /id="preview-image-picker" hidden/,
     "color sampling must not require a second texture picker");
