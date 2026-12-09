@@ -154,6 +154,22 @@ function sourceForChoice(c){
  }
  return state.images[index];
 }
+function normalizeWildcardTexturePaths(project,entries){
+ const skins=Array.isArray(project.skins)?project.skins:
+  Object.entries(project.skins||{}).map(([name,attachments])=>({name,attachments}));
+ for(const entry of entries){
+  const choice=entry.choice,pattern=String(choice.path||choice.attachment||"");
+  if(!pattern.includes("*")&&!pattern.includes("?"))continue;
+  const asset=sourceForChoice(choice);
+  const skin=skins.find(item=>item.name===(choice.skin||"default"));
+  const region=skin?.attachments?.[choice.slot]?.[choice.attachment];
+  if(!region||typeof region!=="object")throw Error("Could not normalize wildcard path for "+choice.slot+" / "+choice.attachment);
+  // The exported ZIP stores region PNGs under images/ using their exact names.
+  // Replace the glob only in the output copy so licensed Spine Editor can load
+  // the concrete texture while the imported source JSON remains unchanged.
+  region.path=basename(asset.file.name);
+ }
+}
 function composeSelectedArtwork(entries){
  const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
  const first=slots.findIndex(s=>s.name===selectedSlots[0]),last=slots.findIndex(s=>s.name===selectedSlots.at(-1));
@@ -489,7 +505,7 @@ async function generateSelectedObjects(){
  const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
  const distinctBones=new Set(c.items.map(item=>item.boneName));
  const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
- const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
+ const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);normalizeWildcardTexturePaths(out.json,entries);
  state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
  showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;$("summary").textContent="ONE CLIPPING MASK · "+mask.stats.vertices+" vertices";status("Mask ready.");
 }
