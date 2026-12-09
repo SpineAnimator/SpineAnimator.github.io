@@ -504,8 +504,19 @@ function addSceneColorSample(hit,event){
 }
 function handleSceneColorPick(event){
  const point=scenePointFromEvent(event),hit=sceneHitAt(point);
+ state.lastScenePickDiagnostic={
+  received:true,canvasPoint:point||null,
+  scene:state.scene?{minX:state.scene.minX,maxY:state.scene.maxY,scale:state.scene.scale,
+   offsetX:state.scene.offsetX,offsetY:state.scene.offsetY}:null,
+  checks:hit?.checks||[],
+  hit:hit?.item?{slot:hit.item.slot?.name||null,attachment:hit.item.entry?.choice?.attachment||null,
+   x:hit.x,y:hit.y,color:imagePixelAt(hit.item.im,hit.x,hit.y).color}:null
+ };
  if(!hit?.item){status("Click visible artwork in the full scene to sample a color.",true);return;}
  if(!addSceneColorSample(hit,event))return;
+ state.lastScenePickDiagnostic.colorRules=state.colorSelections.length;
+ state.lastScenePickDiagnostic.targets=selectedColorEntries().map(entry=>entry.choice.slot);
+ state.editorOpenResult=null;state.actionErrorLabel=null;
  clearResult();renderScenePreview();renderColorSelections();updateMakeButton();
 }
 function pointThroughMatrix(matrix,point){
