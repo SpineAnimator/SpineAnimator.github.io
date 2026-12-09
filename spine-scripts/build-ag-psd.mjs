@@ -90,25 +90,25 @@ try {
   ].join('\n');
   await writeFile(path.join(checkout, 'src/effectStackOrder.ts'), helperSource);
 
-  const additionalPath = path.join(checkout, 'src/additionalInfo.ts');
-  let additionalSource = await readFile(additionalPath, 'utf8');
-  additionalSource = patchOnce(additionalSource,
-    "import { fromByteArray, toByteArray } from 'base64-js';\n",
-    "import { fromByteArray, toByteArray } from 'base64-js';\nimport { getLayerEffectDescriptorOrder } from './effectStackOrder';\n",
-    'additionalInfo helper import');
-  const parseStart = additionalSource.indexOf('export function parseEffects(info: Lfx2Descriptor & LmfxDescriptor, reader: PsdReader) {');
-  if (parseStart < 0) throw new Error('parseEffects anchor missing');
-  const parseEnd = additionalSource.indexOf('\nfunction parseKeyList', parseStart);
+  const descriptorPath = path.join(checkout, 'src/descriptor.ts');
+  let descriptorSource = await readFile(descriptorPath, 'utf8');
+  descriptorSource = patchOnce(descriptorSource,
+    "import { setProperty } from './engineData';\n",
+    "import { setProperty } from './engineData';\nimport { getLayerEffectDescriptorOrder } from './effectStackOrder';\n",
+    'descriptor helper import');
+  const parseStart = descriptorSource.indexOf('export function parseEffects(info: Lfx2Descriptor & LmfxDescriptor, reader: PsdReader) {');
+  if (parseStart < 0) throw new Error('parseEffects anchor missing in descriptor.ts');
+  const parseEnd = descriptorSource.indexOf('\nfunction parseKeyList', parseStart);
   if (parseEnd < 0) throw new Error('parseEffects end anchor missing');
-  let parseFunction = additionalSource.slice(parseStart, parseEnd);
+  let parseFunction = descriptorSource.slice(parseStart, parseEnd);
   parseFunction = patchOnce(parseFunction, '\tconst effects: LayerEffectsInfo = {};',
     '\t// Snapshot raw descriptor insertion order before normalization by effect type.\n\tconst descriptorStackOrder = getLayerEffectDescriptorOrder(info);\n\tconst effects: LayerEffectsInfo = {};',
     'parseEffects capture');
   parseFunction = patchOnce(parseFunction, '\treturn effects;',
     "\tObject.defineProperty(effects, 'descriptorStackOrder', {\n\t\tvalue: descriptorStackOrder, enumerable: false, configurable: false, writable: false,\n\t});\n\treturn effects;",
     'parseEffects metadata attachment');
-  additionalSource = additionalSource.slice(0, parseStart) + parseFunction + additionalSource.slice(parseEnd);
-  await writeFile(additionalPath, additionalSource);
+  descriptorSource = descriptorSource.slice(0, parseStart) + parseFunction + descriptorSource.slice(parseEnd);
+  await writeFile(descriptorPath, descriptorSource);
 
   const testSource = [
     "import { expect } from 'chai';",
