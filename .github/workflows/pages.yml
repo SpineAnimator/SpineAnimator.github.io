@@ -85,8 +85,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs spine-scripts/tests/real-psd-browser.e2e.mjs spine-scripts/tests/root-psd-drop-shadow.test.mjs spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 36
+          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs spine-scripts/tests/real-psd-browser.e2e.mjs spine-scripts/tests/root-psd-drop-shadow.test.mjs spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs psd-layer-renderer.js spine-scripts/tests/psd-layer-effects.test.mjs spine-scripts/tests/psd-layer-renderer.test.mjs spine-scripts/tests/source-alpha-contract.test.mjs spine-scripts/build-ag-psd.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 41
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
@@ -103,6 +103,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build pinned ag-psd 34.2.5 with descriptor-order metadata
+        run: node spine-scripts/build-ag-psd.mjs --output "$RUNNER_TEMP/ag-psd.bundle.js"
       - name: Reject unexpected sources and prepare frontend-only artifact
         shell: bash
         run: |
@@ -474,15 +476,18 @@ jobs:
           grep -Fq "baseUrl+'/api/plan-status?id='" planner-client.js || { echo "::error::Missing async planner status route"; exit 1; }
           grep -Fq "fetchLimited(EXPORTER + '/api/build'" app.js || { echo "::error::Missing Spine ZIP exporter"; exit 1; }
           grep -Fq 'ZIP ready. Check animations in Spine Editor 4.3 before production.' app.js || { echo "::error::Missing post-export user message"; exit 1; }
-          if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js animation-coverage.js layer-effects.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/app.js; then
+          if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js animation-coverage.js layer-effects.js psd-layer-renderer.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/app.js; then
             echo "::error::Potential private credentials in public Pages"; exit 1
           fi
           mkdir -p dist/Spine-Mask-Tool dist/spine-scripts
-          cp index.html app.js planner-client.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
+          cp index.html app.js planner-client.js animation-coverage.js layer-effects.js psd-layer-renderer.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
           cp spine-scripts/index.html spine-scripts/app.js dist/spine-scripts/
-          test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/source-composition.js
-          test "$(find dist -type f | wc -l)" -eq 15
+          cp "$RUNNER_TEMP/ag-psd.bundle.js" dist/spine-scripts/ag-psd.bundle.js
+          cp "$RUNNER_TEMP/ag-psd.bundle.LICENSE.txt" dist/spine-scripts/ag-psd.bundle.LICENSE.txt
+          test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/psd-layer-renderer.js && test -s dist/source-composition.js
+          test -s dist/spine-scripts/ag-psd.bundle.js && test -s dist/spine-scripts/ag-psd.bundle.LICENSE.txt
+          test "$(find dist -type f | wc -l)" -eq 18
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.

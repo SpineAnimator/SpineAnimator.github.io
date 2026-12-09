@@ -33,7 +33,8 @@
       const details=[];
       if(layer.effects?.length)details.push('effects: '+layer.effects.join(', '));
       if(layer.masks?.length)details.push('masks: '+layer.masks.join(', '));
-      return String(layer.name||layer.id||'unnamed layer')+' ['+details.join('; ')+']';
+      const identity=layer.id?' (source '+String(layer.id)+')':Number.isInteger(layer.sourceIndex)?' (layer #'+layer.sourceIndex+')':'';
+      return String(layer.name||layer.id||'unnamed layer')+identity+' ['+details.join('; ')+']';
     });
   }
   function inspectLayerRendering(layers){
@@ -46,7 +47,8 @@
         const details=[];
         if(effects.length)details.push('effects: '+effects.join(', '));
         if(masks.length)details.push('masks: '+masks.join(', '));
-        blockedLayers.push(String(layer.name||layer.id||'unnamed layer')+' ['+details.join('; ')+']');
+        const identity=layer.id?' (source '+String(layer.id)+')':Number.isInteger(layer.sourceIndex)?' (layer #'+layer.sourceIndex+')':'';
+        blockedLayers.push(String(layer.name||layer.id||'unnamed layer')+identity+' ['+details.join('; ')+']');
       }
     }
     return {ready:blockedLayers.length===0,blockedLayers};

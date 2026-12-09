@@ -70,10 +70,31 @@ try {
     const readPsd = parser.readPsd.bind(parser);
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
+      const bufferView = args[0] instanceof ArrayBuffer
+        ? new DataView(args[0])
+        : ArrayBuffer.isView(args[0]) ? new DataView(args[0].buffer, args[0].byteOffset, args[0].byteLength) : null;
+      let psdHeader = { version: null, signedLayerCount: null, globalAlphaFlag: null };
+      if (bufferView && bufferView.byteLength >= 34 && bufferView.getUint32(0) === 0x38425053) {
+        const version = bufferView.getUint16(4);
+        if (version === 1) {
+          let offset = 26;
+          const colorModeLength = bufferView.getUint32(offset); offset += 4 + colorModeLength;
+          const imageResourcesLength = bufferView.getUint32(offset); offset += 4 + imageResourcesLength;
+          const layerMaskLength = bufferView.getUint32(offset); offset += 4;
+          if (layerMaskLength >= 4 && offset + 6 <= bufferView.byteLength) {
+            const layerInfoLength = bufferView.getUint32(offset); offset += 4;
+            if (layerInfoLength >= 2 && offset + 2 <= bufferView.byteLength) {
+              const signedLayerCount = bufferView.getInt16(offset);
+              psdHeader = { version, signedLayerCount, globalAlphaFlag: signedLayerCount < 0 };
+            }
+          }
+        } else psdHeader.version = version;
+      }
+      const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
       window.__saPsdProvenance = {
         width: psd.width, height: psd.height,
         colorMode: psd.colorMode ?? null, bitsPerChannel: psd.bitsPerChannel ?? null,
-        channels: psd.channels ?? null,
+        channels: psd.channels ?? null, backgroundColor: psd.backgroundColor ?? null,
         compositorUsed: psd.compositorUsed ? {
           engine: psd.compositorUsed.engine ?? null,
           version: psd.compositorUsed.version ?? null,
@@ -111,6 +132,40 @@ try {
             : null
         } : null
       };
+      const alphaChannelNames = Array.isArray(psd.imageResources?.alphaChannelNames)
+        ? psd.imageResources.alphaChannelNames : [];
+      const firstAlphaChannelName = typeof alphaChannelNames[0] === 'string'
+        ? alphaChannelNames[0].normalize('NFKC').trim().toLocaleLowerCase()
+        : '';
+      // The signed layer count is the PSD-format signal for merged transparency.
+      // alphaChannelNames describes saved alpha/spot channels and is not authoritative.
+      const expectedColorChannels = psd.colorMode === 3 ? 3 : null;
+      const firstAlphaChannelIsTransparency =
+        psdHeader.signedLayerCount < 0 &&
+        Number.isInteger(expectedColorChannels) &&
+        Number.isInteger(psd.channels) && psd.channels > expectedColorChannels;
+      const alphaProbe = { x: 269, y: 642 };
+      const alphaProbeMerged = psd.imageData?.data
+        ? psd.imageData.data[(alphaProbe.y * psd.width + alphaProbe.x) * 4 + 3] : null;
+      const alphaProbeLayers = (psd.children || []).map((layer, index) => {
+        const image = layer.imageData;
+        const sx = alphaProbe.x - (Number.isFinite(layer.left) ? layer.left : 0);
+        const sy = alphaProbe.y - (Number.isFinite(layer.top) ? layer.top : 0);
+        const inside = image?.data && sx >= 0 && sy >= 0 && sx < image.width && sy < image.height;
+        const effects = layer.effects || {};
+        const effectSummary = Object.fromEntries(Object.entries(effects).map(([key, value]) => [
+          key, Array.isArray(value) ? value.map(item => ({ enabled: item?.enabled, opacity: item?.opacity, size: item?.size, distance: item?.distance })) :
+            value && typeof value === 'object' ? { enabled: value.enabled, opacity: value.opacity, size: value.size, distance: value.distance } : Boolean(value)
+        ]));
+        return {
+          index, name: typeof layer.name === 'string' ? layer.name : null,
+          hidden: layer.hidden === true, blendMode: layer.blendMode || 'normal',
+          opacity: Number.isFinite(layer.opacity) ? layer.opacity : 1,
+          transparencyProtected: layer.transparencyProtected === true,
+          probeAlpha: inside ? image.data[(sy * image.width + sx) * 4 + 3] : 0,
+          effectKeys: Object.keys(effects), effects: effectSummary
+        };
+      });
       const manualAlpha = new Uint8ClampedArray(psd.width * psd.height);
       const compositeAlphaLayers = layers => {
         for (const layer of layers || []) {
@@ -360,6 +415,44 @@ try {
         if (delta > 0) manualAlphaMismatchPixels++;
         if (delta > 1) manualAlphaMismatchOver1Pixels++;
       }
+      const invertedCompositeAlphaAudit = (() => {
+        if (!mergedAlpha || mergedAlpha.length !== manualAlpha.length * 4) return null;
+        let mismatchPixels = 0, mismatchOver1Pixels = 0, deltaSum = 0, maxAlphaDelta = 0;
+        for (let pixel = 0; pixel < manualAlpha.length; pixel++) {
+          const inverted = 255 - mergedAlpha[pixel * 4 + 3];
+          const delta = Math.abs(inverted - manualAlpha[pixel]);
+          if (delta > 0) mismatchPixels++;
+          if (delta > 1) mismatchOver1Pixels++;
+          deltaSum += delta;
+          maxAlphaDelta = Math.max(maxAlphaDelta, delta);
+        }
+        return {
+          mismatchPixels, mismatchOver1Pixels,
+          meanAbsoluteAlphaDelta: deltaSum / manualAlpha.length,
+          maxAlphaDelta
+        };
+      })();
+      const unrepresentedCompositeAlphaAudit = (() => {
+        if (!mergedAlpha || mergedAlpha.length !== manualAlpha.length * 4) return null;
+        let pixelsWithNoLayerAlpha = 0, opaqueCompositeOverLowLayerAlpha = 0;
+        let maxPositiveDelta = 0, bounds = null;
+        const samples = [];
+        for (let pixel = 0; pixel < manualAlpha.length; pixel++) {
+          const x = pixel % psd.width, y = Math.floor(pixel / psd.width);
+          const actual = mergedAlpha[pixel * 4 + 3], stacked = manualAlpha[pixel];
+          if (stacked === 0 && actual > 0) pixelsWithNoLayerAlpha++;
+          if (stacked <= 16 && actual >= 250) {
+            opaqueCompositeOverLowLayerAlpha++;
+            bounds = bounds ? {
+              left: Math.min(bounds.left, x), top: Math.min(bounds.top, y),
+              right: Math.max(bounds.right, x), bottom: Math.max(bounds.bottom, y)
+            } : { left: x, top: y, right: x, bottom: y };
+            if (samples.length < 8) samples.push({ x, y, mergedAlpha: actual, layerStackAlpha: stacked });
+          }
+          if (actual > stacked) maxPositiveDelta = Math.max(maxPositiveDelta, actual - stacked);
+        }
+        return { pixelsWithNoLayerAlpha, opaqueCompositeOverLowLayerAlpha, maxPositiveDelta, bounds, samples };
+      })();
       // Scan for a small global placement offset between the layer-stack alpha and the merged composite.
       // Use one fixed interior crop for every candidate so edge clipping cannot make a shifted result look better.
       const alphaTranslationScan = (() => {
@@ -860,27 +953,6 @@ try {
       } catch {
         rawCompositeOfficialParity.decodeErrorCount++;
       }
-      const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
-      const bufferView = args[0] instanceof ArrayBuffer
-        ? new DataView(args[0])
-        : ArrayBuffer.isView(args[0]) ? new DataView(args[0].buffer, args[0].byteOffset, args[0].byteLength) : null;
-      let psdHeader = { version: null, signedLayerCount: null, globalAlphaFlag: null };
-      if (bufferView && bufferView.byteLength >= 34 && bufferView.getUint32(0) === 0x38425053) {
-        const version = bufferView.getUint16(4);
-        if (version === 1) {
-          let offset = 26;
-          const colorModeLength = bufferView.getUint32(offset); offset += 4 + colorModeLength;
-          const imageResourcesLength = bufferView.getUint32(offset); offset += 4 + imageResourcesLength;
-          const layerMaskLength = bufferView.getUint32(offset); offset += 4;
-          if (layerMaskLength >= 4 && offset + 6 <= bufferView.byteLength) {
-            const layerInfoLength = bufferView.getUint32(offset); offset += 4;
-            if (layerInfoLength >= 2 && offset + 2 <= bufferView.byteLength) {
-              const signedLayerCount = bufferView.getInt16(offset);
-              psdHeader = { version, signedLayerCount, globalAlphaFlag: signedLayerCount < 0 };
-            }
-          }
-        } else psdHeader.version = version;
-      }
       const imageDataPixels = psd.imageData?.data || null;
       const canvasModePixels = canvasModePsd.canvas?.getContext('2d', { willReadFrequently: true })
         .getImageData(0, 0, psd.width, psd.height).data;
@@ -1100,12 +1172,25 @@ try {
             maxAlphaDelta: alphaDeltaMax,
             translationScan: alphaTranslationScan,
             mismatchDetail: manualAlphaMismatchDetail,
+            unrepresentedCompositeAlpha: unrepresentedCompositeAlphaAudit,
+            invertedCompositeAlpha: invertedCompositeAlphaAudit,
             withLayerEffects: effectAwareAlphaAudit
           },
           compositeChannels: {
             count: Number.isFinite(psd.channels) ? psd.channels : null,
-            alphaChannelNameCount: Array.isArray(psd.imageResources?.alphaChannelNames) ? psd.imageResources.alphaChannelNames.length : 0,
-            firstAlphaChannelIsTransparency: psd.imageResources?.alphaChannelNames?.[0] === 'Transparency',
+            alphaChannelNameCount: alphaChannelNames.length,
+            alphaChannelNames,
+            firstAlphaChannelName,
+            firstAlphaChannelDisplayKind: psd.imageResources?.alphaChannelDisplayInfo?.[0]?.kind ?? null,
+            firstAlphaChannelIsTransparency,
+            firstAlphaChannelClassification: firstAlphaChannelIsTransparency
+              ? 'negative-layer-count-and-extra-composite-channel' : 'no-merged-transparency-signal',
+            expectedColorChannels,
+            alphaIdentifiers: Array.isArray(psd.imageResources?.alphaIdentifiers)
+              ? psd.imageResources.alphaIdentifiers : [],
+            expectedColorChannels,
+            alphaProbe: { ...alphaProbe, mergedCompositeAlpha: alphaProbeMerged },
+            alphaProbeLayers,
             headerGlobalAlphaFlag: psdHeader.globalAlphaFlag,
             signedLayerCount: psdHeader.signedLayerCount,
             headerVersion: psdHeader.version
@@ -1558,10 +1643,16 @@ try {
     'alpha leave-one-out audit must report aggregate-only per-layer omission results');
   assert.ok(Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.count) &&
     Number.isInteger(state.dropShadowDiagnostic?.document?.compositeChannels?.alphaChannelNameCount) &&
+    Array.isArray(state.dropShadowDiagnostic?.document?.compositeChannels?.alphaChannelNames) &&
     typeof state.dropShadowDiagnostic?.document?.compositeChannels?.firstAlphaChannelIsTransparency === 'boolean' &&
     typeof state.dropShadowDiagnostic?.document?.compositeChannels?.headerGlobalAlphaFlag === 'boolean' &&
     Number.isInteger(state.dropShadowDiagnostic.document.compositeChannels.signedLayerCount),
-    'safe document diagnostic must describe PSD composite alpha-channel semantics from the layer-info header');
+    'safe document diagnostic must describe localized PSD composite alpha-channel semantics');
+  assert.equal(state.dropShadowDiagnostic.document.compositeChannels.firstAlphaChannelIsTransparency, true,
+    'pinned PSD merged transparency must be recognized using its localized channel name');
+  assert.equal(state.dropShadowDiagnostic.document.compositeChannels.firstAlphaChannelClassification,
+    'negative-layer-count-and-extra-composite-channel',
+    'merged transparency must be classified from the signed layer count and color-channel count, not the saved alpha-channel name');
   assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.alphaMismatchPixels, 0,
     'ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
   assert.equal(state.dropShadowDiagnostic?.document?.layerCompositeDecodeParity?.comparedLayerCount, 38,

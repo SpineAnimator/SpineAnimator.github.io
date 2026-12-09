@@ -492,8 +492,10 @@
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
     if (!composite) throw Error('PSD composite is unavailable');
     const layers = [], renderLayers = [], names = new Set();
+    let sourceLayerIndex = 0;
     function walk(container, visible = true, opacity = 1) {
       for (const layer of (container.children || []).slice().reverse()) {
+        const sourceIndex = sourceLayerIndex++;
         const enabled = visible && layer.hidden !== true;
         if (!enabled) continue;
         if (layer.blendMode && !['normal', 'pass through'].includes(layer.blendMode))
@@ -508,6 +510,17 @@
         canvas.width = original.width; canvas.height = original.height;
         const context = canvas.getContext('2d');
         context.globalAlpha = alpha; context.drawImage(original, 0, 0);
+        const sourceBounds = { x: Number(layer.left || 0), y: Number(layer.top || 0) };
+        const maskRasterizer = window.SpineLayerRenderer;
+        if (!maskRasterizer?.rasterizeLayerSource) throw Error('PSD layer-mask rasterizer failed to load');
+        const maskResult = maskRasterizer.rasterizeLayerSource({
+          width: canvas.width, height: canvas.height,
+          data: context.getImageData(0, 0, canvas.width, canvas.height).data,
+          layer, bounds: sourceBounds, documentSize: { width: psd.width, height: psd.height }
+        });
+        if (!maskResult?.data || maskResult.data.length !== canvas.width * canvas.height * 4)
+          throw Error('PSD layer mask renderer returned an invalid RGBA buffer');
+        context.putImageData(new ImageData(new Uint8ClampedArray(maskResult.data), canvas.width, canvas.height), 0, 0);
         const effectRasterizer = window.SpineLayerEffects;
         if (!effectRasterizer?.rasterizeLayerEffects) throw Error('PSD layer-effect rasterizer failed to load');
         const effectResult = effectRasterizer.rasterizeLayerEffects({
@@ -535,15 +548,22 @@
         while (names.has(id)) id = base + '_' + suffix++;
         names.add(id);
         const bounds = {
-          x: Number(layer.left || 0) + Number(effectOffset.x || 0),
-          y: Number(layer.top || 0) + Number(effectOffset.y || 0),
+          x: sourceBounds.x + Number(effectOffset.x || 0),
+          y: sourceBounds.y + Number(effectOffset.y || 0),
           width: effectedCanvas.width,
           height: effectedCanvas.height
         };
         layers.push({ id, image: effectedCanvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
-        const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
-        renderLayers.push({ canvas: effectedCanvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
+        const masks = [...(maskResult.unsupported || [])];
+        for (const key of ['filterMask', 'filterEffectsMasks']) {
+          if (layer[key]) masks.push(key + ': mask type is not yet supported by the layer renderer');
+        }
+        renderLayers.push({ canvas: effectedCanvas, bounds, diagnostic: {
+          id, sourceIndex, name: String(layer.name || id), effects, appliedEffects: effectResult.applied,
+          masks, appliedMasks: maskResult.applied || [],
+          renderingBaked: effects.length === 0 && masks.length === 0
+        } });
       }
     }
     walk(psd);

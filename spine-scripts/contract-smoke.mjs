@@ -13,7 +13,9 @@ const inputTag=id=>{
   return match[0];
 };
 
-assert.ok(html.includes('ag-psd@34.2.4'),'browser parser version must be pinned');
+assert.ok(html.includes('ag-psd@34.2.5'),'browser parser version must be pinned to the inspected descriptor-order implementation');
+assert.ok(html.includes('./ag-psd.bundle.js?v=ag-psd@34.2.5-order1'),'browser must load the locally built ordered parser bundle');
+assert.ok(html.includes('Raw LFX2/LMFX effect descriptor order is preserved as metadata'),'UI must disclose descriptor-order metadata without claiming paint-order parity');
 assert.ok(html.includes('Parser provenance:'),'visible parser provenance note is required');
 assert.ok(html.includes('no external image editor is invoked'),'UI must not imply external editor execution');
 assert.ok(html.includes('Pixel-level equivalence is not certified'),'pixel-level parity must remain unclaimed');
