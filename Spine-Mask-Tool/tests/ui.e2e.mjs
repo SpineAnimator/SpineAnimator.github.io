@@ -308,10 +308,10 @@ try {
   });
   assert.ok(sceneTarget.first>=0&&sceneTarget.last>sceneTarget.first,
     'the body texture must be visibly rendered in the assembled scene: '+JSON.stringify(sceneTarget));
-  await page.mouse.click(sceneTarget.clientX,sceneTarget.clientY);
   assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).length),0,
     'multi-region import must not guess which Spine attachment to mask');
+  await page.mouse.click(sceneTarget.clientX,sceneTarget.clientY);
 
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
