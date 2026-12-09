@@ -32,3 +32,32 @@ test('vector masks with no path data fail closed with a diagnostic',()=>{
   const result=rasterizeLayerSource({ ...source,layer:{vectorMask:{paths:[]}},bounds:{x:0,y:0},documentSize:{width:1,height:1}});
   assert.ok(result.unsupported.some(reason=>reason.startsWith('vectorMask:')));
 });
+
+test('vector mask Bézier coordinates remain document pixels, including values below one pixel',()=>{
+  const previousDocument=globalThis.document;
+  const calls=[];
+  const context={
+    beginPath(){calls.push(['beginPath']);},
+    moveTo(x,y){calls.push(['moveTo',x,y]);},
+    bezierCurveTo(...values){calls.push(['bezierCurveTo',...values]);},
+    closePath(){calls.push(['closePath']);},
+    fill(rule){calls.push(['fill',rule]);},
+    getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4).map((value,index)=>index%4===3?255:0)};}
+  };
+  globalThis.document={createElement(){return {width:0,height:0,getContext(){return context;}};}};
+  try{
+    const source={width:4,height:4,data:new Uint8ClampedArray(4*4*4).fill(255)};
+    const vectorMask={paths:[{open:false,fillRule:'non-zero',knots:[
+      {points:[0.25,0.5,0.5,0.75,0.75,1]},
+      {points:[1.25,1.5,1.75,2,2.25,2.5]}
+    ]}]};
+    applyVectorMask(source,vectorMask,{width:100,height:100},{x:20,y:30});
+    assert.deepEqual(calls.find(call=>call[0]==='moveTo'),['moveTo',-19.5,-29.25]);
+    assert.deepEqual(calls.find(call=>call[0]==='bezierCurveTo'),[
+      'bezierCurveTo',-19.25,-29,-18.75,-28.5,-18.25,-28
+    ]);
+  }finally{
+    if(previousDocument===undefined)delete globalThis.document;
+    else globalThis.document=previousDocument;
+  }
+});
