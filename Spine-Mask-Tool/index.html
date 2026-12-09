@@ -251,9 +251,8 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <small>Spine project ZIP / JSON + images, or a single image</small>
         <input id="files" type="file" accept=".json,.spine,.skel,.zip,.atlas,.png,.webp,.jpg,.jpeg,image/*" multiple aria-label="Choose skeleton and images">
       </label>
-      <div class="scene-caption" id="scene-instructions">Full Spine scene · click an object to select its layer, or choose layers in the hierarchy. Multiple objects combine into one mask.</div>
+      <div class="scene-caption" id="scene-instructions">Full Spine scene · click visible artwork to select or deselect its layer, or choose layers in the hierarchy; multiple objects combine into one mask. Color sampling preview · click a color to include it; hold Option/Alt and click to exclude it.</div>
       <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Complete assembled Spine scene. Click visible artwork to select or deselect its layer for mask generation."></canvas></div>
-      <div class="scene-caption">Color sampling preview · click a color to include it; hold Option/Alt and click to exclude it.</div>
       <div class="stage image-preview-stage"><canvas id="preview" width="600" height="400" title="Click a color to include it. Hold Option/Alt and click to exclude it." aria-label="Selected texture preview and color selection. Click to include a sampled color; hold Option or Alt and click to exclude it. Included areas are green and excluded areas are red."></canvas></div>
       <div class="preview-image-picker" id="preview-image-picker" aria-label="Choose an image for color sampling">
         <span class="preview-image-picker-label">Choose a picture to sample its colors:</span>
