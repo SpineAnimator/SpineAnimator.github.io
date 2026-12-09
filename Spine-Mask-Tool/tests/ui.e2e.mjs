@@ -136,6 +136,7 @@ async function importUnmatchedTextureFallbackFixture(page) {
   project.skins[0].attachments['body-slot']['body-slot'].path='atlas/body-region';
   const files=[
     {name:'editor-export.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))},
+    {name:'unreadable.png',mimeType:'image/png',buffer:Buffer.from('not a PNG')},
     {name:'body.png',mimeType:'image/png',buffer:png()}
   ];
   await page.locator('#project-files').setInputFiles(files);
