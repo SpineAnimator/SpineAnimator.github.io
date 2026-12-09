@@ -85,6 +85,18 @@ try {
   const realResponse = await realPage.goto('http://127.0.0.1:4174/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   assert.equal(realResponse.status(), 200);
   await realPage.waitForFunction(() => !!window.SpineLayerEffects?.rasterizeLayerEffects && !!window.agPsd?.readPsd, null, { timeout: 30000 });
+  // Force the exact ag-psd ImageData row-stride exception once, then verify the
+  // root app retries the same real PSD through ag-psd's Canvas decoding path.
+  await realPage.evaluate(() => {
+    const readPsd = window.agPsd.readPsd.bind(window.agPsd);
+    window.__psdDecodeModes = [];
+    window.agPsd.readPsd = (buffer, options = {}) => {
+      window.__psdDecodeModes.push(options.useImageData === true ? 'ImageData' : 'Canvas');
+      if (options.useImageData === true)
+        throw new TypeError("Failed to construct 'ImageData': The input data length is not a multiple of (4 * width).");
+      return readPsd(buffer, options);
+    };
+  });
   await realPage.locator('#prompt').fill('Animate the layered artwork gently');
   await realPage.locator('#source-file').setInputFiles({
     name: 'pinned-real-drop-shadow.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: fixture
@@ -99,6 +111,8 @@ try {
   assert.ok(realStatus.includes('Generation failed [AI planning]') ||
     realStatus.includes('PSD_LAYER_COMPOSITION_MISMATCH'),
     'real PSD must pass parsing without ImageData failure and reach planning or the composition parity gate; got: ' + realStatus);
+  assert.deepEqual(await realPage.evaluate(() => window.__psdDecodeModes), ['ImageData', 'Canvas'],
+    'the real PSD must retry Canvas decoding after the simulated ag-psd ImageData row-stride error');
   assert.ok(realStatus.includes('PSD_LAYER_COMPOSITION_MISMATCH'), 'fixture must reach the explicit composite parity gate');
   assert.ok(!realErrors.some(message => /ImageData/i.test(message)), 'real root PSD parsing must not throw an ImageData dimension error');
   console.log('ROOT_PSD_REAL_AG_PSD_DROP_SHADOW_COMPOSITION_GATE_PASS ' + JSON.stringify({ layerCount: 38, sourceSize: '918 × 657', browserErrors: realErrors.length }));
