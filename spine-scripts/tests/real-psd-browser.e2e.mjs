@@ -800,6 +800,7 @@ try {
           rawLayerChannelInventory,
           rawAlphaDecodeParity,
           rawRgbDecodeParity,
+          rawLayerGeometryParity,
           rawCompositeAlphaDecodeParity
         },
         summary,
