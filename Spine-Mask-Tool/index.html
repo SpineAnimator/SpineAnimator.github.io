@@ -189,17 +189,17 @@ body:not(.agent-mode) .quick-bridge-actions a { display:inline-flex; align-items
         <div class="row bridge-actions">
           <button id="bridge-refresh" type="button">Import open Spine project</button>
           <button id="bridge-choose" type="button">Choose local Spine project</button>
-          <a class="install-button" id="bridge-install" href="https://github.com/SpineAnimator/Spine-Resize/releases/download/spine-mask-bridge-v1/Spine-Mask-Resize-Bridge.zip" target="_blank" rel="noopener noreferrer" download>Install Bridge</a>
+          <a class="install-button" id="bridge-install" href="https://spineanimator.github.io/Spine-Resize/bridge-install.html" target="_blank" rel="noopener noreferrer" title="Automatically installs the Bridge and browser extension. No separate setup.">Download one-click installer</a>
         </div>
         <details class="helper" id="bridge-setup">
           <summary>Bridge setup</summary>
           <p>Download and open the installer for your operating system:</p>
           <ul>
             <li><strong>Windows:</strong> download the EXE and double-click it.</li>
-            <li><strong>macOS:</strong> extract the ZIP and double-click <strong>INSTALL.command</strong>.</li>
+            <li><strong>macOS:</strong> extract the ZIP and double-click <strong>SpineMaskInstaller.app</strong>.</li>
             <li><strong>Linux:</strong> extract the TAR.GZ and double-click <strong>INSTALL.desktop</strong>.</li>
           </ul>
-          <p>The installer registers the local host, prepares a dedicated browser profile and loads the extension automatically. No terminal commands, Python setup, developer mode or manual extension loading are required. The original Chrome profile is not modified.</p>
+          <p>The one-click installer automatically installs the local Bridge/agent, configures the Native Messaging host, and loads the browser extension into a dedicated profile. <strong>Users do not install an extension or agent separately.</strong> No terminal commands, Python setup, Chrome Developer Mode or manual extension loading are required. The original Chrome profile is not modified.</p>
           <p><strong>Updating an existing Bridge:</strong> quit every <strong>Spine Mask + Resize</strong> browser window completely first (press <strong>Cmd+Q</strong> on macOS; closing the tab is not enough). Run the latest installer again, then reopen <strong>Applications → Spine Mask Tool</strong>. Reloading a page does not restart an already-running native host process.</p>
           <p>Save the Spine project before importing it. The bridge reads the saved project and its referenced images, not unsaved editor memory. macOS Gatekeeper or Windows SmartScreen may show the standard OS confirmation because the installers are not signed with a paid publisher certificate.</p>
         </details>
@@ -231,7 +231,7 @@ body:not(.agent-mode) .quick-bridge-actions a { display:inline-flex; align-items
     <p id="quick-bridge-status" class="quick-bridge-status" role="status" aria-live="polite" hidden></p>
     <div class="quick-bridge-actions">
       <button id="quick-choose-project" type="button" hidden>Choose Spine project</button>
-      <a id="quick-install-bridge" href="https://github.com/SpineAnimator/Spine-Resize/releases/download/spine-mask-bridge-v1/Spine-Mask-Resize-Bridge.zip" target="_blank" rel="noopener noreferrer" download>Install Bridge</a>
+      <a id="quick-install-bridge" href="https://spineanimator.github.io/Spine-Resize/bridge-install.html" target="_blank" rel="noopener noreferrer" title="Automatically installs the Bridge and browser extension. No separate setup.">Download one-click installer</a>
     </div>
   </div>
   <div class="actions">
