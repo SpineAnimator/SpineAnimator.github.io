@@ -7,10 +7,37 @@ const {rasterizeLayerEffects}=require('../../layer-effects.js');
 
 function pixel(){return {width:1,height:1,data:new Uint8ClampedArray([40,80,120,255])};}
 
-test('bevel stays fail-closed until its rasterizer is implemented',()=>{
-  const result=rasterizeLayerEffects({...pixel(),effects:{bevel:{enabled:true}}});
-  assert.deepEqual([...result.data],[40,80,120,255]);
-  assert.ok(result.unsupported.some(item=>item.startsWith('bevel')));
+test('smooth inner bevel shades opaque edges while preserving source alpha',()=>{
+  const width=9,height=9,data=new Uint8ClampedArray(width*height*4);
+  for(let y=1;y<8;y++)for(let x=1;x<8;x++){
+    const p=(y*width+x)*4;
+    data[p]=120;data[p+1]=100;data[p+2]=80;data[p+3]=255;
+  }
+  const result=rasterizeLayerEffects({width,height,data,effects:{bevel:{
+    enabled:true,size:{units:'Pixels',value:2},angle:135,altitude:45,strength:100,
+    style:'inner bevel',technique:'smooth',direction:'up',
+    highlightColor:{r:255,g:255,b:255},shadowColor:{r:0,g:0,b:0},
+    highlightOpacity:0.8,shadowOpacity:0.8
+  }}});
+  assert.deepEqual(result.applied,['bevel']);
+  assert.deepEqual(result.unsupported,[]);
+  const edge=(1*width+4)*4,center=(4*width+4)*4;
+  assert.notDeepEqual([...result.data.slice(edge,edge+3)],[120,100,80],
+    'bevel should shade the source edge');
+  assert.deepEqual([...result.data.slice(center,center+3)],[120,100,80],
+    'bevel should leave pixels beyond its depth unchanged');
+  for(let p=3;p<result.data.length;p+=4)assert.equal(result.data[p],data[p]);
+});
+
+test('unsupported bevel styles and shape contours fail closed without changing pixels',()=>{
+  for(const bevel of [
+    {enabled:true,size:{units:'Pixels',value:2},style:'outer bevel'},
+    {enabled:true,size:{units:'Pixels',value:2},style:'inner bevel',useShape:true}
+  ]){
+    const result=rasterizeLayerEffects({...pixel(),effects:{bevel}});
+    assert.ok(result.unsupported.some(item=>item.startsWith('bevel:')));
+    assert.deepEqual([...result.data],[40,80,120,255]);
+  }
 });
 
 test('standard inner shadow darkens the inside edge and preserves alpha',()=>{
