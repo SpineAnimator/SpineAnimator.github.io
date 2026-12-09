@@ -24,8 +24,8 @@
     const left=relative?layerBounds.x+(Number.isFinite(mask.left)?mask.left:0):(Number.isFinite(mask.left)?mask.left:Number.isFinite(mask.bounds?.left)?mask.bounds.left:0);
     const top=relative?layerBounds.y+(Number.isFinite(mask.top)?mask.top:0):(Number.isFinite(mask.top)?mask.top:Number.isFinite(mask.bounds?.top)?mask.bounds.top:0);
     const defaultAlpha=(Number.isFinite(mask.defaultColor)?mask.defaultColor:0)/255;
-    const density=Number.isFinite(mask.userMaskDensity)?mask.userMaskDensity/255:
-      Number.isFinite(mask.density)?mask.density/255:1;
+    const density=Number.isFinite(mask.userMaskDensity)?Math.max(0,Math.min(1,mask.userMaskDensity)):
+      Number.isFinite(mask.density)?Math.max(0,Math.min(1,mask.density)):1;
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const mx=x+layerBounds.x-left,my=y+layerBounds.y-top;
       const p=(y*width+x)*4;
@@ -87,7 +87,7 @@
     const alpha=ctx.getImageData(0,0,input.width,input.height).data;
     const data=new Uint8ClampedArray(input.data);
     const invert=vectorMask.invert===true;
-    const density=Math.max(0,Math.min(255,Number.isFinite(vectorMask.density)?vectorMask.density:255))/255;
+    const density=Math.max(0,Math.min(1,Number.isFinite(vectorMask.density)?vectorMask.density:1));
     for(let p=0;p<data.length;p+=4){let a=alpha[p+3]/255;if(invert)a=1-a;a=1-(1-a)*density;data[p+3]=Math.round(data[p+3]*a);}
     return {data,width:input.width,height:input.height,applied:true};
   }
