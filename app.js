@@ -516,7 +516,8 @@
           effects: layer.effects,
           vectorMask: layer.vectorMask,
           vectorMaskOffset: layer.vectorMaskOffset,
-          vectorMaskDensity: layer.vectorMaskDensity
+          vectorMaskDensity: layer.mask?.vectorMaskDensity ?? layer.vectorMaskDensity,
+          vectorMaskFeather: layer.mask?.vectorMaskFeather ?? layer.vectorMaskFeather
         });
         const effectWidth = effectResult.width || canvas.width;
         const effectHeight = effectResult.height || canvas.height;
