@@ -773,11 +773,19 @@ function updateExistingMask(data, targetName, vertices, vertexCount) {
   }
   const slot = generated[0];
   const expectedBase = "auto_mask_" + targetName.replace(/[^a-zA-Z0-9_]/g, "_");
-  if (slot.name !== expectedBase && !slot.name.startsWith(expectedBase + "_"))
-    throw Error("Existing mask belongs to another Spine target.");
+  // A previously generated mask may belong to a different target selected
+  // in this session. It is tool-owned output, so replace it on the cloned JSON
+  // instead of blocking the user with a stale-mask error. Original Spine slots,
+  // attachments and animation timelines are preserved by removeGeneratedMasks.
+  if (slot.name !== expectedBase && !slot.name.startsWith(expectedBase + "_")) {
+    removeGeneratedMasks(data);
+    return null;
+  }
   const targetIndex = slots.findIndex(entry => entry.name === targetName);
-  if (targetIndex < 1 || slots[targetIndex - 1]?.name !== slot.name || slot.attachment !== "clip")
-    throw Error("Existing mask belongs to another target or has an unsafe draw order.");
+  if (targetIndex < 1 || slots[targetIndex - 1]?.name !== slot.name || slot.attachment !== "clip") {
+    removeGeneratedMasks(data);
+    return null;
+  }
   const skins = Array.isArray(data.skins) ? data.skins :
     Object.entries(data.skins || {}).map(([name,attachments])=>({name,attachments}));
   let count = 0;
