@@ -73,20 +73,16 @@ h1 { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-
 .stage { flex:1 1 auto; position:relative; min-height:180px; overflow:hidden; display:grid; place-items:center; background:transparent; border:0; }
 canvas { display:block; width:100%; height:100%; object-fit:contain; }
 .preview-panel { position:relative; overflow-y:auto; overscroll-behavior:contain; }
-.scene-caption { flex:0 0 auto; color:#aeb7b2; font-size:11px; line-height:1.35; }
-.scene-mode-controls { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
-.scene-mode-controls button { min-height:34px; padding:6px 12px; font-size:11px; }
-.scene-mode-controls button[aria-pressed="true"] { background:#f2f2f2; color:#111; border-color:#f2f2f2; }
+.scene-caption { flex:0 0 auto; color:#aeb7b2; font-size:12px; line-height:1.45; }
 .scene-stage { position:relative; isolation:isolate; flex:0 0 auto; aspect-ratio:5 / 3; min-height:180px; overflow:hidden; display:grid; place-items:center; background:#101010; border:1px solid #383838; }
 #scene-preview { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:contain; cursor:crosshair; touch-action:pan-y; }
-#scene-preview[data-mode="colors"] { cursor:copy; }
 .image-preview-stage { position:relative; flex:0 0 140px; height:140px; min-height:110px; max-height:180px; border:1px solid #303030; background:#0b0b0b; }
 .image-preview-stage[hidden],.preview-image-picker[hidden] { display:none!important; }
 .image-preview-stage #preview { position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; }
 @media(max-width:900px) {
-  .preview-panel { overflow-y:auto; }
-  .scene-stage { flex:0 0 auto; min-height:180px; }
-  .image-preview-stage { flex:0 0 125px; min-height:100px; }
+ .preview-panel { overflow-y:auto; }
+ .scene-stage { flex:0 0 auto; min-height:180px; }
+ .image-preview-stage { flex:0 0 125px; min-height:100px; }
 }
 .color-pick-panel { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-height:28px; padding:2px 0; }
 .color-pick-help { flex:1 1 260px; min-width:180px; color:var(--muted); font-size:11px; line-height:1.4; }
@@ -108,126 +104,21 @@ canvas { display:block; width:100%; height:100%; object-fit:contain; }
 .preview-meta { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; min-height:23px; }
 .source { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
 .summary { font-size:13px; color:var(--text); font-weight:500; }
-.control-panel { display:flex; flex-direction:column; gap:14px; padding:16px; overflow-y:auto; scrollbar-color:#444 #000; }
-.panel-title { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid var(--border); font-size:14px; font-weight:500; }
-.panel-title span { color:var(--muted); font-size:12px; font-weight:400; }
-h2 { font-size:13px; font-weight:500; color:var(--text); margin:0 0 8px; }
-label.field { display:block; font-size:12px; color:var(--muted); margin:0 0 7px; }
-select,input[type=file]:not(#files) { display:block; width:100%; min-width:0; min-height:38px; padding:8px; color:var(--text); border:1px solid var(--border); border-radius:0; background:#0a0a0a; font-size:12px; }
-select { padding:10px; }
-.setting { margin:0; }
-.status { font-size:12px; color:var(--muted); line-height:1.5; margin:6px 0; overflow-wrap:anywhere; }
-.status[data-error=yes] { color:#e49c9c; }
-.tip { font-size:12px; line-height:1.5; color:var(--muted); margin:8px 0 0; }
-.row,.downloads { display:flex; flex-wrap:wrap; gap:8px; }
-.row button,.downloads button { flex:1 1 auto; }
-button { min-height:44px; padding:9px 12px; border:1px solid var(--border); border-radius:0; background:var(--panel); color:var(--muted); font-size:13px; font-weight:500; white-space:normal; }
-button.primary { color:#000; background:#f2f2f2; border-color:#f2f2f2; }
-button:hover:not(:disabled) { border-color:#777; color:var(--text); }
-button.primary:hover:not(:disabled) { background:#fff; color:#000; }
-button:disabled { opacity:.3; cursor:default; }
-:focus-visible { outline:2px solid #a84242; outline-offset:2px; }
-.actions { grid-area:actions; display:flex; align-items:stretch; gap:8px; min-width:0; }
-.actions button { flex:1 1 0; }
-.actions #generate { flex:2 1 0; }
-.actions #reset { flex:0 1 120px; }
-.status-line { grid-area:status; display:flex; align-items:center; min-height:22px; color:var(--muted); font-size:12px; }
-.status-line .status { margin:0; }
-.native-settings { border-top:1px solid var(--border); padding-top:14px; display:flex; flex-direction:column; gap:10px; }
-.native-settings .downloads { margin:0; }
-#native-result { padding:12px 0; }
-#native-image { max-width:100%; border:1px solid var(--border); background:repeating-conic-gradient(#222 0% 25%,#111 0% 50%) 50% / 20px 20px; }
-.helper { border-top:1px solid var(--border); padding-top:12px; font-size:12px; color:var(--muted); line-height:1.5; }
-.helper summary { color:#bdbdbd; cursor:pointer; }
-.helper p { margin:8px 0 0; }
-.helper strong { color:var(--text); }
-a { color:#b9b9b9; }
-a:hover { color:#fff; }
-footer { min-height:32px; padding:4px 32px 10px; color:var(--muted); font-size:11px; line-height:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-[hidden] { display:none!important; }
-@media (max-width:900px) {
- body { overflow:auto; }
- .app-shell { height:auto; min-height:100dvh; padding:16px; grid-template-rows:auto auto auto auto auto; gap:12px; }
- .toolbar { flex-wrap:wrap; }
- .chips { width:100%; }
- .panels { grid-template-columns:minmax(0,1fr); }
- .preview-panel { min-height:480px; }
- .stage { min-height:300px; }
- .control-panel { max-height:none; overflow:visible; }
- footer { padding-left:16px; padding-right:16px; }
+body:not(.agent-mode) .app-shell { max-width:1500px; margin:0 auto; grid-template-columns:minmax(0,1fr); grid-template-rows:44px minmax(0,1fr) auto auto; grid-template-areas:"header" "panels" "quick" "status"; gap:12px; padding:12px; }
+body:not(.agent-mode) .panels { grid-area:panels; min-width:0; grid-template-columns:minmax(0,1fr); }
+body:not(.agent-mode) .preview-panel { min-height:0; padding:8px; }
+body:not(.agent-mode) .preview-meta,body:not(.agent-mode) .preview-head { display:none!important; }
+body:not(.agent-mode) .quick-action { grid-area:quick; max-width:100%; flex-direction:row; align-items:stretch; }
+body:not(.agent-mode) .quick-buttons { flex:1; grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
+body:not(.agent-mode) .quick-bridge-status,body:not(.agent-mode) .status-line { display:none!important; }
+body:not(.agent-mode) .quick-bridge-actions { align-items:center; gap:8px; }
+body:not(.agent-mode) .quick-bridge-actions a { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; border:1px solid var(--border); background:#000; color:#ddd; padding:8px 12px; min-height:44px; }
+@media(max-width:900px) {
+ body:not(.agent-mode) .app-shell { min-height:100dvh; grid-template-rows:44px minmax(300px,1fr) auto auto; }
+ body:not(.agent-mode) .preview-panel { min-height:300px; }
+ body:not(.agent-mode) .quick-action { flex-direction:column; }
+ body:not(.agent-mode) .quick-buttons { width:100%; }
 }
-@media (max-width:540px) {
- .version { display:none; }
- .chips .chip { flex:1; }
- .fields { grid-template-columns:1fr; }
- .field-overview { min-height:36px; }
- .preview-panel,.control-panel { padding:12px; }
- .preview-panel { min-height:380px; }
- .stage { min-height:230px; }
- .preview-head span { display:none; }
- .actions { flex-wrap:wrap; }
- .actions button,.actions #generate,.actions #reset { flex:1 1 calc(50% - 4px); }
-}
-
-/* Quick artist mode hides controls visually; Agent mode retains every existing DOM ID. */
-.mode-toggle { flex:0 0 auto; min-height:38px; padding:6px 14px; color:#d3d3d3; }
-.quick-action { grid-area:quick; display:flex; flex-direction:column; gap:8px; align-items:stretch; width:100%; max-width:640px; justify-self:center; }
-.quick-buttons { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:8px; }
-.quick-action #quick-from-spine { min-height:60px; font-size:15px; font-weight:600; color:var(--text); border-color:#616161; }
-.quick-action #do-all { min-height:60px; font-size:18px; font-weight:600; }
-.quick-bridge-status { margin:0; font-size:12px; color:var(--muted); line-height:1.4; overflow-wrap:anywhere; }
-.quick-bridge-status[data-error=yes] { color:#e49c9c; }
-.quick-bridge-actions { display:flex; justify-content:center; gap:16px; font-size:12px; }
-.quick-bridge-actions a,.quick-bridge-actions button { min-height:0; padding:5px 7px; font-size:12px; }
-.quick-hint { margin:0; color:var(--muted); font-size:12px; text-align:center; line-height:1.5; }
-body:not(.agent-mode) .app-shell {
-  max-width:1100px; margin:0 auto;
-  grid-template-rows:44px minmax(0,1fr) auto auto;
-  grid-template-areas:"header" "panels" "quick" "status";
-}
-body:not(.agent-mode) .chips,
-body:not(.agent-mode) .fields,
-body:not(.agent-mode) .control-panel,
-body:not(.agent-mode) .file-zone,
-body:not(.agent-mode) .preview-head,
-body:not(.agent-mode) .actions { display:none!important; }
-body:not(.agent-mode) .panels { grid-template-columns:minmax(0,1fr); }
-body:not(.agent-mode) .preview-panel { border:1px solid var(--border); }
-body.agent-mode .quick-action { display:none!important; }
-@media (max-width:900px) {
-  body:not(.agent-mode) .app-shell { min-height:100dvh; grid-template-rows:auto minmax(350px,1fr) auto auto; }
-  body:not(.agent-mode) .preview-panel { min-height:350px; }
-}
-@media (max-width:540px) {
-  .mode-toggle { min-height:36px; padding:6px 10px; }
-  body:not(.agent-mode) .app-shell { grid-template-rows:auto minmax(260px,1fr) auto auto; }
-  body:not(.agent-mode) .preview-panel { min-height:260px; }
-}
-
-.selection-panel{display:none;min-width:0;min-height:0;background:#000;border:1px solid var(--border);padding:10px;overflow:auto;scrollbar-color:#444 #000}
-.selection-tree{display:flex;flex-direction:column;gap:2px;min-height:0}
-.tree-branch{display:flex;flex-direction:column;gap:2px}
-.tree-children{display:flex;flex-direction:column;gap:2px;margin-left:14px;padding-left:8px;border-left:1px solid #292929}
-.tree-row{display:flex;align-items:center;gap:9px;min-height:30px;padding:3px 7px;color:#ddd;font-size:12px;cursor:pointer;user-select:none}
-.tree-row:hover{background:#181818}
-.tree-row input{width:15px;height:15px;accent-color:#ddd;flex:0 0 auto}
-body:not(.agent-mode) .app-shell{max-width:1500px;grid-template-columns:minmax(0,1fr) minmax(280px,390px);grid-template-rows:44px minmax(0,1fr) auto;grid-template-areas:"header header" "panels tree" "quick quick";gap:12px;padding:12px}
-body:not(.agent-mode) .selection-panel{display:block;grid-area:tree}
-body:not(.agent-mode) .panels{grid-area:panels;min-width:0}
-body:not(.agent-mode) .preview-panel{min-height:0;padding:8px}
-body:not(.agent-mode) .preview-meta,body:not(.agent-mode) .preview-head{display:none!important}
-body:not(.agent-mode) .stage{min-height:0}
-body:not(.agent-mode) .quick-action{grid-area:quick;max-width:100%;flex-direction:row;align-items:stretch}
-body:not(.agent-mode) .quick-buttons{flex:1;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
-body:not(.agent-mode) .quick-bridge-status,body:not(.agent-mode) .status-line{display:none!important}
-body:not(.agent-mode) .quick-hint{display:none!important}
-body:not(.agent-mode) .version{display:none}
-body:not(.agent-mode) .quick-bridge-actions{align-items:center;gap:8px}
-body:not(.agent-mode) .quick-bridge-actions a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid var(--border);background:#000;color:#ddd;padding:8px 12px;min-height:44px}
-body:not(.agent-mode) .quick-bridge-actions a[hidden],body:not(.agent-mode) #quick-choose-project[hidden]{display:none!important}
-body:not(.agent-mode) .quick-bridge-actions button,body:not(.agent-mode) .quick-bridge-actions a{font-size:12px}
-body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
-@media(max-width:900px){body:not(.agent-mode) .app-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(300px,1fr) minmax(180px,35vh) auto;grid-template-areas:"header" "panels" "tree" "quick"}body:not(.agent-mode) .selection-panel{max-height:35vh}body:not(.agent-mode) .quick-action{flex-direction:column}body:not(.agent-mode) .quick-buttons{width:100%}}
 </style>
 </head>
 <body>
@@ -256,12 +147,8 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <small>Spine project ZIP / JSON + images, or a single image</small>
         <input id="files" type="file" accept=".json,.spine,.skel,.zip,.atlas,.png,.webp,.jpg,.jpeg,image/*" multiple aria-label="Choose skeleton and images">
       </label>
-      <div class="scene-caption" id="scene-instructions">Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.</div>
-      <div class="scene-mode-controls" role="group" aria-label="Full scene interaction mode">
-        <button id="scene-select-mode" type="button" aria-pressed="true">Select layers</button>
-        <button id="scene-color-mode" type="button" aria-pressed="false">Sample colors</button>
-      </div>
-      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Full assembled Spine scene. In Select layers mode click an object to select its layer. In Sample colors mode click to include a color; hold Option or Alt and click to exclude it."></canvas></div>
+      <div class="scene-caption" id="scene-instructions">Full Spine scene · click colors to include them; Option/Alt-click to exclude them. Sample colors on multiple slot images, then press Make Mask for one connected contour.</div>
+      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Full assembled Spine scene. Click visible colors to include them; hold Option or Alt and click to exclude them."></canvas></div>
       <div class="stage image-preview-stage" hidden><canvas id="preview" width="600" height="400" title="Internal color-analysis preview." aria-label="Internal color-analysis surface; sampling is performed on the full scene above."></canvas></div>
       <div class="preview-image-picker" id="preview-image-picker" hidden aria-label="Internal texture metadata">
         <span class="preview-image-picker-label">Choose a picture to sample its colors:</span>
@@ -323,14 +210,11 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <details class="helper"><summary>Native render details</summary><p>Only mask geometry and the already alpha-protected second image are submitted through a private, short-lived Cloudflare handoff to licensed Spine Editor GitHub Actions, when you press Render. Source artwork stays local.</p></details>
       </div>
       <details class="helper"><summary>Export details</summary>
-        <p>Each selected slot receives its own <strong>clipping</strong> attachment, ending at that slot only. Masks are generated per skin variant; existing bones, skins, and draw-order animations are retained.</p>
+        <p>The sampled colors from multiple Spine slots form one shared connected contour with invisible bridges. The generated Spine clip opens on the selected targets; non-consecutive targets reuse the same contour without clipping unrelated slots.</p>
         <p>The Spine ZIP contains the alpha-protected second image; geometry JSON alone cannot hide connector pixels under an opaque texture. For image-only input, use JSON and image.png in the Spine images/ folder. A packed atlas is supported when its .atlas metadata and referenced page PNGs are included; binary .spine must be converted with licensed Spine Editor.</p>
       </details>
     </section>
   </div>
-  <section class="selection-panel" aria-label="Spine hierarchy">
-    <div id="selection-tree" class="selection-tree"></div>
-  </section>
   <div class="quick-action">
     <div class="quick-buttons">
       <button id="quick-from-spine" type="button">Spine</button>
@@ -352,6 +236,6 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
   <div class="status-line"><p id="status" class="status" role="status" aria-live="polite"></p><a id="linux-result-link" hidden download="spine-mask-linux-native.zip">Download Linux ZIP</a></div>
 </main>
 
-<script type="module" src="./app.js?v=atlas-region-textures-20261209"></script>
+<script type="module" src="./app.js?v=one-connected-eyedropper-mask-20261209"></script>
 </body>
 </html>
