@@ -189,6 +189,21 @@ try {
     'single attachment, its slot, and its bone must be checked');
   assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
 
+  // The expanded preview must not paint over the Generate action in Agents mode.
+  await page.locator('#agent-toggle').click();
+  const generateHitTest=await page.locator('#generate').evaluate(button=>{
+    const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+    const hit=document.elementFromPoint(x,y);
+    return {visible:r.width>0&&r.height>0,
+      receivesPointer:hit===button||button.contains(hit),
+      hit:hit?.id||hit?.tagName||null,
+      previewOverflow:getComputedStyle(document.querySelector('.preview-panel')).overflowY};
+  });
+  assert.equal(generateHitTest.receivesPointer,true,
+    'preview canvas must not intercept Generate mask clicks: '+JSON.stringify(generateHitTest));
+  await page.locator('#agent-toggle').click();
+
+
   // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
   const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
     const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
