@@ -1,4 +1,53 @@
 // Spine Mask Tool geometry and Spine JSON adapter. Client-side only, no external services.
+
+// Apply eyedropper color rules to the current alpha/highlight selection.
+// Includes are a union; exclusions always win. Each rule uses a weighted RGB
+// distance so Option/Alt-click subtracts the sampled color without mutating
+// the source silhouette.
+export function applyColorSelection(baseMask, imageData, selections = []) {
+  if (!baseMask || typeof baseMask.length !== "number") {
+    throw new TypeError("A binary base mask is required.");
+  }
+  const width = Number(imageData?.width), height = Number(imageData?.height);
+  const pixels = imageData?.data;
+  if (!Number.isInteger(width) || !Number.isInteger(height) ||
+      width < 1 || height < 1 || !pixels ||
+      pixels.length !== width * height * 4 ||
+      baseMask.length !== width * height) {
+    throw new TypeError("Color selection image dimensions do not match the base mask.");
+  }
+  if (!Array.isArray(selections)) {
+    throw new TypeError("Color selection rules must be an array.");
+  }
+  const rules = selections.map((rule, index) => {
+    if (!rule || !["include", "exclude"].includes(rule.mode) ||
+        !Array.isArray(rule.color) || rule.color.length !== 3 ||
+        !rule.color.every(value => Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 255)) {
+      throw new TypeError("Invalid eyedropper color rule at index " + index + ".");
+    }
+    const tolerance = Math.max(0, Math.min(255, Number(rule.tolerance ?? 24)));
+    if (!Number.isFinite(tolerance)) throw new TypeError("Invalid color tolerance.");
+    return { mode: rule.mode, color: rule.color.map(Number), tolerance, limit: tolerance * tolerance };
+  });
+  const included = rules.filter(rule => rule.mode === "include");
+  const excluded = rules.filter(rule => rule.mode === "exclude");
+  const result = new Uint8Array(baseMask);
+  if (!rules.length) return result;
+  const matches = (pixel, rule) => {
+    const r = pixels[pixel * 4] - rule.color[0];
+    const g = pixels[pixel * 4 + 1] - rule.color[1];
+    const b = pixels[pixel * 4 + 2] - rule.color[2];
+    return (0.299 * r * r + 0.587 * g * g + 0.114 * b * b) <= rule.limit;
+  };
+  for (let i = 0; i < result.length; i++) {
+    if (!result[i]) continue;
+    const allowed = !included.length || included.some(rule => matches(i, rule));
+    const removed = excluded.some(rule => matches(i, rule));
+    if (!allowed || removed) result[i] = 0;
+  }
+  return result;
+}
+
 export function normalizeSpineImagePath(original) {
   if (!original || typeof original !== "object" || Array.isArray(original)) {
     throw new TypeError("A Spine skeleton JSON object is required.");
@@ -37,6 +86,9 @@ export function imageMask(image, options = {}) {
   let highlight = { applied: false, reason: "disabled", weights: null, cutoff: 0 };
   if (highlightRequested) highlight = findLightFaces(d, mask, total);
   if (highlight.applied) mask.set(highlight.binary);
+  if (options.colorSelections?.length) {
+    mask.set(applyColorSelection(mask, { width: w, height: h, data: d }, options.colorSelections));
+  }
   let comps = regions(mask, w, h, 1);
   let removed = 0;
   for (const comp of comps) if (comp.pixels.length < minArea) {
@@ -48,7 +100,10 @@ export function imageMask(image, options = {}) {
   // islands even when the original alpha silhouette is one valid component.
   // Fail closed to the original silhouette instead of rejecting an otherwise
   // usable layer or manufacturing hundreds of clipping bridges.
-  if (comps.length > 150 && highlight.applied) {
+  // Never replace an explicit eyedropper selection with the unfiltered
+  // alpha silhouette. If that color selection fragments into too many
+  // components, fail closed below rather than silently restoring excluded pixels.
+  if (comps.length > 150 && highlight.applied && !options.colorSelections?.length) {
     mask.set(sourceMask);
     highlight = { ...highlight, applied: false, reason: "geometry_fallback", weights: null };
     comps = regions(mask, w, h, 1);

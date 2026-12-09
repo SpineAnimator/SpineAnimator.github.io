@@ -56,6 +56,34 @@ function png(width=48,height=48) {
     chunk('IHDR',ihdr), chunk('IDAT',deflateSync(raw)), chunk('IEND',Buffer.alloc(0))
   ]);
 }
+
+function colorFixturePng() {
+  const width=48,height=48;
+  const raw=Buffer.alloc(height*(1+width*4));
+  for(let y=0;y<height;y++){
+    const row=y*(1+width*4);
+    raw[row]=0;
+    for(let x=0;x<width;x++){
+      const p=row+1+x*4;
+      if(x>=8&&x<width-8&&y>=8&&y<height-8){
+        const color=x<width/2?[220,20,20]:[20,20,220];
+        raw[p]=color[0];raw[p+1]=color[1];raw[p+2]=color[2];raw[p+3]=255;
+      }
+    }
+  }
+  function chunk(type,data) {
+    const name=Buffer.from(type),out=Buffer.alloc(12+data.length);
+    out.writeUInt32BE(data.length,0);name.copy(out,4);data.copy(out,8);
+    out.writeUInt32BE(crc32(Buffer.concat([name,data])),8+data.length);
+    return out;
+  }
+  const ihdr=Buffer.alloc(13);
+  ihdr.writeUInt32BE(width,0);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=6;
+  return Buffer.concat([
+    Buffer.from([137,80,78,71,13,10,26,10]),
+    chunk('IHDR',ihdr),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))
+  ]);
+}
 function skeleton(names) {
   return {
     skeleton:{spine:'4.3.26',images:'./images/'},
@@ -67,10 +95,10 @@ function skeleton(names) {
     animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
   };
 }
-async function importFixture(page,names) {
+async function importFixture(page,names,texture=png) {
   const files=[
     {name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(names)))},
-    ...names.map(name=>({name:name+'.png',mimeType:'image/png',buffer:png()}))
+    ...names.map(name=>({name:name+'.png',mimeType:'image/png',buffer:texture()}))
   ];
   await page.locator('#project-files').setInputFiles(files);
   await page.waitForFunction(n => document.querySelectorAll('#selection-tree input[type="checkbox"]').length === 1 + 2*n,
@@ -147,10 +175,46 @@ try {
 
   // One unambiguous attachment is preselected, and the real Make Mask action
   // must produce a valid ZIP preserving the Spine animation and texture.
-  await importFixture(page,['body']);
+  await importFixture(page,['body'],colorFixturePng);
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),3,
     'single attachment, its slot, and its bone must be checked');
   assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
+
+  // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
+  const rendered=await page.locator('#preview').evaluate(el=>{
+    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
+    const w=el.width*s,h=el.height*s;
+    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};
+  });
+  const pick=async(fraction,alt=false)=>{
+    if(alt)await page.keyboard.down('Alt');
+    try {
+      await page.mouse.click(rendered.left+rendered.width*fraction,rendered.top+rendered.height*.5);
+    } finally {
+      if(alt)await page.keyboard.up('Alt');
+    }
+  };
+  await pick(.30);
+  await pick(.70);
+  await pick(.30,true);
+  const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
+  assert.deepEqual(colors.map(rule=>rule.mode),['include','include','exclude']);
+  assert.deepEqual(colors[0].color,[220,20,20]);
+  assert.deepEqual(colors[1].color,[20,20,220]);
+  assert.deepEqual(colors[2].color,[220,20,20]);
+  assert.equal(await page.locator('#color-picks button').count(),3,
+    'each picked color should be removable from the selection');
+  const previewColors=await page.locator('#preview').evaluate(el=>{
+    const c=el.getContext('2d');
+    return {
+      excluded:Array.from(c.getImageData(12,24,1,1).data),
+      included:Array.from(c.getImageData(35,24,1,1).data)
+    };
+  });
+  assert.ok(previewColors.excluded[0]>previewColors.excluded[1]&&previewColors.excluded[0]>previewColors.excluded[2],
+    'Alt/Option-excluded pixels must be visibly red in the canvas preview');
+  assert.ok(previewColors.included[1]>previewColors.included[0]&&previewColors.included[1]>previewColors.included[2],
+    'included pixels must be visibly green in the canvas preview');
   const outDir=await mkdtemp(resolve(tmpdir(),'spine-mask-e2e-'));
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
