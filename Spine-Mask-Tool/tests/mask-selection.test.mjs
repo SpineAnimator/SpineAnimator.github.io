@@ -21,7 +21,7 @@ test("auto-selects only one well-formed region attachment", () => {
   }]), 0);
 });
 
-test("mask creation and Spine opening require an explicit Make Mask or Agent API action", () => {
+test("mask creation and Spine opening require a button-authorized Agent API action", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
@@ -32,15 +32,17 @@ test("mask creation and Spine opening require an explicit Make Mask or Agent API
     "selection must never schedule mask generation");
   assert.doesNotMatch(app, /queueBridgeWrite\(\)/,
     "preview generation and option changes must not open a project in Spine");
-  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
-    "the Agent API must expose the same explicit Make Mask action");
-  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    "the Make Mask button must delegate through the Agent API");
-  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    "the Agent Generate mask button must use the same explicit workflow");
+  assert.match(app, /makeMask:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    "the Agent API must reject generation unless the button has authorized it");
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    "the Make Mask button must authorize and delegate through the Agent API");
+  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    "the Agent Generate mask button must use the same authorized workflow");
+  assert.match(app, /async function invokeMakeMaskFromButton\(\)[\s\S]*?explicitMakeMaskAction=true[\s\S]*?SpineMaskAgentControl\.makeMask\(\)/,
+    "only the explicit user button may create the one-shot Agent API authorization");
   assert.match(app, /const button = document\.body\.classList\.contains\("agent-mode"\) \? \$\("generate"\) : \$\("do-all"\)/,
     "the shared workflow must report progress on the active mode's button");
-  assert.match(app, /generate:\(\)=>doEverything\(\)/,
+  assert.match(app, /generate:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
     "Agent generate must not bypass the explicit Make Mask workflow");
   assert.match(app, /if\(!state\.result\)throw Error\("Press Make Mask before verifying the Spine project\."\)/,
     "Linux verification must not generate a missing mask implicitly");
