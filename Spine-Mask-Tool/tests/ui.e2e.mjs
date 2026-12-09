@@ -188,7 +188,8 @@ try {
   // Importing a one-region Spine project must not select, generate, download,
   // or open a mask. Color-only selection is a valid explicit target workflow.
   await importFixture(page,['body'],colorFixturePng);
-  await page.evaluate(()=>window.SpineMaskAgentControl.generate());
+  await assert.rejects(()=>page.evaluate(()=>window.SpineMaskAgentControl.generate()),/Press Make Mask/,
+    'Agent API generation must be blocked until the user clicks Make Mask');
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'Agent generate must not make a mask without an explicit target selection');
   assert.equal(downloadCount,0,'Agent generate without a selection must not export');
@@ -269,6 +270,19 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(item=>item.selected).map(item=>item.slot)),['body'],
     'sampling a color from the full scene must select the source attachment');
+  const directAgentCalls=await page.evaluate(async()=>{
+    const results=[];
+    for(const name of ['makeMask','runFullWorkflow','generate']){
+      try{await window.SpineMaskAgentControl[name]();results.push({name,blocked:false});}
+      catch(error){results.push({name,blocked:true,message:String(error.message)});}
+    }
+    return results;
+  });
+  assert.ok(directAgentCalls.every(result=>result.blocked&&result.message.includes('Press Make Mask')),
+    'all direct Agent generation entry points must require the visible button: '+JSON.stringify(directAgentCalls));
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'blocked Agent calls must not create a mask');
+  assert.equal(downloadCount,0,'blocked Agent calls must not export a Spine ZIP');
   assert.equal(await page.locator('#do-all').isEnabled(),true,
     'sampling colors directly from the full scene must enable explicit Make Mask');
   assert.equal(await page.locator('#color-picks button').count(),3,
