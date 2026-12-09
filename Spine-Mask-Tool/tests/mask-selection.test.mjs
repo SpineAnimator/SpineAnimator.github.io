@@ -105,3 +105,16 @@ test("Full Spine caption combines layer selection and color sampling instruction
   assert.equal((html.match(/class="scene-caption"/g) || []).length, 1,
     "there must be exactly one caption for the combined instructions");
 });
+
+
+test("Full Preview color mode resolves edge clicks to the nearest visible texel", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /function nearestVisibleTexel\(source,localX,localY,radius=2\)/,
+    "subpixel edge clicks must resolve to a nearby non-transparent source texel");
+  assert.match(app, /state\.sceneMode==="colors"\s*\?\s*nearestVisibleTexel\(/,
+    "nearest-texel fallback must apply only while sampling colors");
+  assert.match(app, /if\(alpha<24\)continue/,
+    "transparent texels must remain excluded from color sampling");
+  assert.match(app, /if\(sampled\)return\{item,x:sampled\.x,y:sampled\.y,alpha:sampled\.alpha/,
+    "color sample hit-testing must return the actual visible source texel");
+});
