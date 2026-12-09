@@ -319,7 +319,7 @@ test('keeps every Spine attachment unselected until an explicit Make Mask select
   assert.match(tree, /state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
   assert.doesNotMatch(tree, /getUnambiguousRegionIndex|automaticIndex/,
     'one available attachment must not be silently selected during import');
-  assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS/,
+  assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS|queueBridgeWrite\(\)/,
     'selection changes must never trigger delayed mask generation');
   assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
     'the explicit Agent API action must use the Make Mask workflow');
