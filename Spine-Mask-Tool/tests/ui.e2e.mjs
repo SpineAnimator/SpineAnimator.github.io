@@ -224,6 +224,13 @@ try {
   await page.reload({waitUntil:'domcontentloaded'});
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
   await importFixture(page,['body','eyes']);
+  const imageChoices=page.locator('#preview-image-choices button');
+  assert.equal(await imageChoices.count(),2,
+    'every imported texture must have a visible thumbnail for color sampling');
+  assert.equal(await imageChoices.first().isVisible(),true,
+    'texture thumbnails must remain visible in Simple mode');
+  assert.match(await imageChoices.nth(0).textContent(),/body\.png/);
+  assert.match(await imageChoices.nth(1).textContent(),/eyes\.png/);
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),0,
     'ambiguous multi-attachment project must start with no selection');
   assert.equal(await page.locator('#do-all').textContent(),'Make Mask');
