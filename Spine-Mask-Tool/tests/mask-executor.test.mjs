@@ -777,3 +777,91 @@ test('routes a letter counter around enclosed cavities when no straight slit is 
   assert.equal(queue.length, opened.reduce((sum, value) => sum + value, 0),
     'opening the counter must not disconnect the foreground ring');
 });
+
+
+function projectWithStaleMasks() {
+  return {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'auto_mask_old_a', bone: 'root', attachment: 'clip' },
+      { name: 'body', bone: 'root', attachment: 'body' },
+      { name: 'auto_mask_old_b', bone: 'root', attachment: 'clip' },
+      { name: 'eyes', bone: 'root', attachment: 'eyes' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      auto_mask_old_a: { clip: { type: 'clipping', end: 'body', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      body: { body: { type: 'region', path: 'body', width: 20, height: 10 } },
+      auto_mask_old_b: { clip: { type: 'clipping', end: 'eyes', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      eyes: { eyes: { type: 'region', path: 'eyes', width: 20, height: 10 } }
+    }}],
+    animations: { idle: { drawOrder: [{ time: 0, offsets: [
+      { slot: 'body', offset: 1 }, { slot: 'eyes', offset: -1 }
+    ] }] } }
+  };
+}
+
+test('slot-mask export replaces multiple stale generated masks instead of requiring the original project', () => {
+  const skeleton = projectWithStaleMasks();
+  const points = [[0,0],[20,0],[20,10],[0,10]];
+  const output = exportLocalEditorSlotMasks(skeleton, [
+    { slot: 'body', skin: 'default', attachment: 'body', clipBone: 'root', points },
+    { slot: 'eyes', skin: 'default', attachment: 'eyes', clipBone: 'root', points }
+  ]);
+  const names = output.json.slots.map(slot => slot.name);
+  assert.equal(names.filter(name => name.startsWith('auto_mask_')).length, 2,
+    'only the two newly requested masks should remain');
+  assert.ok(!names.includes('auto_mask_old_a') && !names.includes('auto_mask_old_b'));
+  assert.ok(names.includes('body') && names.includes('eyes'));
+  assert.equal(output.json.skins[0].attachments.auto_mask_body.clip.end, 'body');
+  assert.equal(output.json.skins[0].attachments.auto_mask_eyes.clip.end, 'eyes');
+  assert.ok(!output.json.skins[0].attachments.auto_mask_old_a);
+  assert.ok(!output.json.skins[0].attachments.auto_mask_old_b);
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.ok(offsets.every(offset => names.includes(offset.slot)),
+    'draw-order keys must not reference removed mask slots');
+});
+
+test('single-slot editor export replaces multiple stale masks and preserves target slot ordering', () => {
+  const skeleton = projectWithStaleMasks();
+  const target = availableRegions(skeleton).find(item => item.slot === 'body');
+  const output = exportLocalEditorMask(skeleton, target,
+    [[0,0],[20,0],[20,10],[0,10]], 20, 10);
+  const names = output.json.slots.map(slot => slot.name);
+  assert.equal(names.filter(name => name.startsWith('auto_mask_')).length, 1);
+  assert.equal(names[0], output.clippingSlot);
+  assert.equal(names[1], 'body',
+    'new clipping slot must be inserted immediately before its selected target');
+  assert.ok(names.includes('eyes'));
+  assert.ok(!names.includes('auto_mask_old_a') && !names.includes('auto_mask_old_b'));
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.ok(offsets.every(offset => names.includes(offset.slot)));
+});
+
+test('multi-slot editor export replaces multiple stale masks and preserves original artwork slots', () => {
+  const skeleton = projectWithStaleMasks();
+  const output = exportLocalEditorMultiMask(
+    skeleton, ['body','eyes'], [[-10,-5],[10,-5],[10,5],[-10,5]],
+    'root', 'body', 'eyes', null
+  );
+  const names = output.json.slots.map(slot => slot.name);
+  assert.equal(names.filter(name => name.startsWith('auto_mask_')).length, 1);
+  assert.equal(names[0], 'auto_mask_multi');
+  assert.ok(names.includes('body') && names.includes('eyes'));
+  assert.ok(!names.includes('auto_mask_old_a') && !names.includes('auto_mask_old_b'));
+  assert.equal(output.json.skins[0].attachments.auto_mask_multi.clip.end, 'eyes');
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.ok(offsets.every(offset => names.includes(offset.slot)));
+});
+
+test('refuses to delete a user slot that merely uses the generated-mask prefix', () => {
+  const skeleton = projectWithStaleMasks();
+  skeleton.slots[0].attachment = 'artwork';
+  skeleton.skins[0].attachments.auto_mask_old_a = {
+    artwork: { type: 'region', path: 'artwork', width: 20, height: 10 }
+  };
+  assert.throws(() => exportLocalEditorSlotMasks(skeleton, [
+    { slot: 'body', skin: 'default', attachment: 'body', clipBone: 'root',
+      points: [[0,0],[20,0],[20,10]] }
+  ]), /not a clipping slot/i);
+});
