@@ -198,3 +198,15 @@ test("exported Spine JSON points packed attachments at their resolved atlas regi
   assert.ok(normalizer.includes("region.path=asset.region?.name||basename(asset.file.name)"));
   assert.ok(normalizer.includes("if(!hasWildcard&&!atlasMatch)continue"));
 });
+
+test("production PNG/native smoke does not rely on the retired selection-tree UI", () => {
+  const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
+  const start = workflow.indexOf("console.log('MASK_TOOL_NATIVE_BROWSER_HANDOFF_PASS');");
+  const end = workflow.indexOf("console.log('MASK_TOOL_BROWSER_E2E_PASS'", start);
+  assert.ok(start >= 0 && end > start, "native handoff smoke boundaries must exist");
+  const tail = workflow.slice(start, end);
+  assert.doesNotMatch(tail, /#selection-tree|data-tree-type|ONE SLOT MASKS/,
+    "production smoke must not require the removed manual hierarchy/per-slot interface");
+  assert.match(tail, /MASK_TOOL_BROWSER_E2E_PASS/,
+    "production smoke must retain a success marker after PNG/native handoff checks");
+});
