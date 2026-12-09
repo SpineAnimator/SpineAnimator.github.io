@@ -143,7 +143,7 @@ test("multi-slot selection generates independent per-skin clipping attachments u
 
 
 test("parses Spine atlas region metadata including page, rotation and trim", () => {
-  const atlas = parseSpineAtlas(\`TOTAL_WIN.png
+  const atlas = parseSpineAtlas(`TOTAL_WIN.png
 size: 1024, 1024
 format: RGBA8888
 filter: Linear,Linear
@@ -154,7 +154,7 @@ fr
   size: 80, 40
   orig: 84, 48
   offset: 2, 3
-\`);
+`);
   assert.equal(atlas.pages.length, 1);
   assert.equal(atlas.pages[0].name, "TOTAL_WIN.png");
   assert.equal(atlas.regions[0].name, "fr");
@@ -167,7 +167,7 @@ fr
 });
 
 test("resolves btn_again/fr to the exact atlas path before same-basename regions", () => {
-  const parsed = parseSpineAtlas(\`TOTAL_WIN.png
+  const parsed = parseSpineAtlas(`TOTAL_WIN.png
 size: 1024, 1024
 format: RGBA8888
 filter: Linear,Linear
@@ -178,7 +178,7 @@ total win/editable/btn_again/fr
 fr
   xy: 200, 200
   size: 30, 30
-\`);
+`);
   const atlas = { file: { name: "total win.atlas" }, parsed };
   const match = findAtlasRegion([atlas], {
     path: "total win/editable/btn_again/fr", attachment: "fr"
@@ -188,7 +188,7 @@ fr
 });
 
 test("rejects ambiguous atlas basename matches rather than cropping the wrong texture", () => {
-  const parsed = parseSpineAtlas(\`TOTAL_WIN.png
+  const parsed = parseSpineAtlas(`TOTAL_WIN.png
 size: 1024, 1024
 format: RGBA8888
 filter: Linear,Linear
@@ -199,7 +199,7 @@ first/fr
 second/fr
   xy: 20, 2
   size: 8, 9
-\`);
+`);
   assert.throws(() => findAtlasRegion([{ parsed }], {
     path: "total win/editable/btn_again/fr", attachment: "fr"
   }), /Ambiguous Spine atlas region/);
