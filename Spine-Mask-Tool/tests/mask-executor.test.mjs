@@ -869,3 +869,27 @@ test('ambiguous auto_mask user slot is rejected without deleting project data', 
   ]), /not a clipping attachment|unsafe cleanup|cannot safely/i);
   assert.equal(JSON.stringify(skeleton), before, 'ambiguous project data must remain untouched');
 });
+
+test('rejects a generated slot whose skin record mixes clipping and user attachments', () => {
+  const skeleton = staleGeneratedProject();
+  skeleton.skins[0].attachments.auto_mask_old_a.note = {
+    type:'region', path:'note', width:4, height:4
+  };
+  const before = JSON.stringify(skeleton);
+  const points = [[0,0],[20,0],[20,10],[0,10]];
+  assert.throws(() => exportLocalEditorSlotMasks(skeleton, [
+    { slot:'body', skin:'default', attachment:'body', clipBone:'root', points }
+  ]), /non-clipping or user attachments/i);
+  assert.equal(JSON.stringify(skeleton), before);
+});
+
+test('rejects stale clips with mismatched or non-forward target slots', () => {
+  const skeleton = staleGeneratedProject();
+  skeleton.skins[0].attachments.auto_mask_old_b.clip.end = 'missing-slot';
+  const before = JSON.stringify(skeleton);
+  const points = [[0,0],[20,0],[20,10],[0,10]];
+  assert.throws(() => exportLocalEditorSlotMasks(skeleton, [
+    { slot:'body', skin:'default', attachment:'body', clipBone:'root', points }
+  ]), /later target slot/i);
+  assert.equal(JSON.stringify(skeleton), before);
+});
