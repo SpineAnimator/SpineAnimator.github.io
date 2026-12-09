@@ -36,7 +36,7 @@ function configureBridgeDownload() {
 }
 configureBridgeDownload();
 function reflectBridgeInstall() {
-  const label = bridgeNeedsUpdate ? "Download Bridge update" : "Download one-click installer";
+  const label = bridgeNeedsUpdate ? "Update Bridge" : "Download one-click installer";
   for (const id of ["quick-install-bridge", "bridge-install"]) {
     const link = $(id);
     if (!link) continue;
