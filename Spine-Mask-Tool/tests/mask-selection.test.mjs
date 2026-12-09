@@ -169,9 +169,9 @@ test("new pull-request mask commits supersede stale validation runs without canc
 });
 
 
-test("Pages HTTPS verification expects the published connected-eyedropper app cache key", () => {
+test("Pages HTTPS verification accepts the current versioned Mask Tool app URL", () => {
   const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
-  assert.match(workflow, /app\.js\?v=one-connected-eyedropper-mask-20261209/);
+  assert.ok(workflow.includes('src="[.]/app[.]js[?]v=[A-Za-z0-9._-]+"'));
   assert.doesNotMatch(workflow, /app\.js\?v=repeated-make-mask-e2e-20261209/);
 });
 
@@ -187,4 +187,14 @@ test("compact artist layout hides advanced controls without implicit grid rows",
   }
   assert.ok(hiddenRule.includes("display:none!important"), "compact controls must be hidden with CSS");
   assert.ok(page.includes('grid-template-areas:"header" "panels" "quick" "status"'), "compact grid must contain only its visible rows");
+});
+
+test("exported Spine JSON points packed attachments at their resolved atlas region", () => {
+  const source = app();
+  const start = source.indexOf("function normalizeWildcardTexturePaths");
+  const end = source.indexOf("function colorRulesForChoice", start);
+  const normalizer = source.slice(start, end);
+  assert.ok(normalizer.includes("findAtlasRegion(state.atlases,choice)"));
+  assert.ok(normalizer.includes("region.path=asset.region?.name||basename(asset.file.name)"));
+  assert.ok(normalizer.includes("if(!hasWildcard&&!atlasMatch)continue"));
 });

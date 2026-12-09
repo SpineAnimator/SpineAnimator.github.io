@@ -227,14 +227,16 @@ function normalizeWildcardTexturePaths(project,entries){
   Object.entries(project.skins||{}).map(([name,attachments])=>({name,attachments}));
  for(const entry of entries){
   const choice=entry.choice,pattern=String(choice.path||choice.attachment||"");
-  if(!pattern.includes("*")&&!pattern.includes("?"))continue;
+  const hasWildcard=pattern.includes("*")||pattern.includes("?");
+  const atlasMatch=findAtlasRegion(state.atlases,choice);
+  if(!hasWildcard&&!atlasMatch)continue;
   const asset=sourceForChoice(choice);
   const skin=skins.find(item=>item.name===(choice.skin||"default"));
   const region=skin?.attachments?.[choice.slot]?.[choice.attachment];
-  if(!region||typeof region!=="object")throw Error("Could not normalize wildcard path for "+choice.slot+" / "+choice.attachment);
-  // The exported ZIP stores region PNGs under images/ using their exact names.
-  // Replace the glob only in the output copy so licensed Spine Editor can load
-  // the concrete texture while the imported source JSON remains unchanged.
+  if(!region||typeof region!=="object")throw Error("Could not normalize exported texture path for "+choice.slot+" / "+choice.attachment);
+  // Packed atlas attachments must point at the atlas region name, not the
+  // original nested source path. Wildcards likewise become concrete names.
+  // This only changes the exported clone; the user's imported JSON stays intact.
   region.path=asset.region?.name||basename(asset.file.name);
  }
 }
