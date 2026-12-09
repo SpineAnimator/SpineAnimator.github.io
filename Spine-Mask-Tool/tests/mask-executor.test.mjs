@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, applyColorSelection } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -242,4 +242,88 @@ test('wires safe single-region auto-selection into the actual Make Mask selectio
   assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
   assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
   assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
+});
+
+
+test('adds eyedropper colors to the mask selection without changing the source mask', () => {
+  const base = new Uint8Array([1, 1, 1, 1]);
+  const rgba = new Uint8ClampedArray([
+    220, 20, 20, 255,  // red
+    20, 20, 220, 255,  // blue
+    220, 220, 20, 255, // yellow
+    225, 22, 22, 255   // near red
+  ]);
+  const result = applyColorSelection(base, { width: 4, height: 1, data: rgba }, [
+    { mode: 'include', color: [220, 20, 20], tolerance: 8 }
+  ]);
+  assert.deepEqual([...result], [1, 0, 0, 1]);
+  assert.deepEqual([...base], [1, 1, 1, 1], 'selection must not mutate the base alpha mask');
+});
+
+test('Alt/Option eyedropper exclusions subtract a picked color from the active mask', () => {
+  const base = new Uint8Array([1, 1, 1, 1]);
+  const rgba = new Uint8ClampedArray([
+    220, 20, 20, 255,
+    20, 20, 220, 255,
+    220, 220, 20, 255,
+    225, 22, 22, 255
+  ]);
+  const result = applyColorSelection(base, { width: 4, height: 1, data: rgba }, [
+    { mode: 'include', color: [220, 20, 20], tolerance: 8 },
+    { mode: 'exclude', color: [220, 20, 20], tolerance: 8 }
+  ]);
+  assert.deepEqual([...result], [0, 0, 0, 0],
+    'an exclusion must win over an overlapping inclusion');
+});
+
+test('Alt/Option exclusions work against the default mask even without include samples', () => {
+  const base = new Uint8Array([1, 1, 1, 1]);
+  const rgba = new Uint8ClampedArray([
+    220, 20, 20, 255,
+    20, 20, 220, 255,
+    220, 220, 20, 255,
+    225, 22, 22, 255
+  ]);
+  const result = applyColorSelection(base, { width: 4, height: 1, data: rgba }, [
+    { mode: 'exclude', color: [20, 20, 220], tolerance: 8 }
+  ]);
+  assert.deepEqual([...result], [1, 0, 1, 1]);
+});
+
+test('multiple eyedropper inclusions union while exclusions take precedence', () => {
+  const base = new Uint8Array([1, 1, 1, 1]);
+  const rgba = new Uint8ClampedArray([
+    220, 20, 20, 255,
+    20, 20, 220, 255,
+    220, 220, 20, 255,
+    225, 22, 22, 255
+  ]);
+  const result = applyColorSelection(base, { width: 4, height: 1, data: rgba }, [
+    { mode: 'include', color: [220, 20, 20], tolerance: 8 },
+    { mode: 'include', color: [20, 20, 220], tolerance: 8 },
+    { mode: 'exclude', color: [225, 22, 22], tolerance: 8 }
+  ]);
+  assert.deepEqual([...result], [0, 1, 0, 0]);
+});
+
+
+test('applies eyedropper color rules before tracing one clipping contour', () => {
+  const width = 48, height = 24;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 4; y < 20; y++) for (let x = 4; x < 44; x++) {
+    const p = (y * width + x) * 4;
+    data[p] = x < 24 ? 220 : 20;
+    data[p + 1] = 20;
+    data[p + 2] = x < 24 ? 20 : 220;
+    data[p + 3] = 255;
+  }
+  const result = imageMask({ width, height, data }, { colorSelections: [
+    { mode: 'include', color: [220, 20, 20], tolerance: 4 },
+    { mode: 'include', color: [20, 20, 220], tolerance: 4 },
+    { mode: 'exclude', color: [220, 20, 20], tolerance: 4 }
+  ] });
+  const at = (x, y) => result.visibleAlpha[(y * width) + x];
+  assert.equal(at(10, 10), 0, 'Alt/Option-picked red must be subtracted');
+  assert.equal(at(34, 10), 255, 'included blue remains selected');
+  assert.equal(result.stats.mobileQualityPassed, true);
 });
