@@ -1136,9 +1136,18 @@ jobs:
             assert.equal(await partBChoice.isChecked(),true,'Selecting a slot must select its image');
             assert.match(await page.locator('#do-all').textContent(),/Make Mask/);
             await page.locator('#do-all').click();
-            await page.waitForFunction(()=>
-              (/Mask applied|New \.spine project saved/i).test(document.querySelector('#bridge-status')?.textContent||''),
-              null,{timeout:45000});
+            await page.waitForFunction(()=>{
+              const bridge=document.querySelector('#bridge-status')?.textContent||'';
+              const status=document.querySelector('#status')?.textContent||'';
+              return /Mask applied|New \.spine project saved|Local Spine export:|Make Mask failed|Spine ZIP saved locally\. Editor sync failed/i.test(bridge+'\n'+status);
+            },null,{timeout:45000});
+            const bridgeOutcome=await page.evaluate(()=>({
+              bridge:document.querySelector('#bridge-status')?.textContent||'',
+              status:document.querySelector('#status')?.textContent||'',
+              button:document.querySelector('#do-all')?.textContent||''
+            }));
+            assert.match(bridgeOutcome.bridge,/Mask applied|New \.spine project saved/i,
+              'Independent per-slot native export did not complete: '+JSON.stringify(bridgeOutcome));
             const local=await page.evaluate(()=>{
               const x=window.__testLocalBridge,clips=x.result.skins.flatMap(s=>Object.values(s.attachments))
                 .flatMap(slot=>Object.values(slot)).filter(a=>a?.type==='clipping');
