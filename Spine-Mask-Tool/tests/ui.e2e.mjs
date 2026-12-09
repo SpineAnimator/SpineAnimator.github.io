@@ -252,12 +252,14 @@ try {
     const context=el.getContext('2d',{willReadFrequently:true});
     const pixels=context.getImageData(0,0,el.width,el.height).data;
     const rect=el.getBoundingClientRect(),fit=Math.min(rect.width/el.width,rect.height/el.height);
+    const drawWidth=el.width*fit,drawHeight=el.height*fit;
+    const left=rect.left+(rect.width-drawWidth)/2,top=rect.top+(rect.height-drawHeight)/2;
     const pointFor=wanted=>{
       for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
         const p=(y*el.width+x)*4;
         if(pixels[p+3]>200&&Math.abs(pixels[p]-wanted[0])<5&&
           Math.abs(pixels[p+1]-wanted[1])<5&&Math.abs(pixels[p+2]-wanted[2])<5){
-          return {x,y,clientX:rect.left+(x+.5)*fit,clientY:rect.top+(y+.5)*fit,
+          return {x,y,clientX:left+(x+.5)*fit,clientY:top+(y+.5)*fit,
             color:Array.from(pixels.subarray(p,p+4))};
         }
       }
