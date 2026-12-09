@@ -336,9 +336,13 @@ try {
             if (sx < 0 || sy < 0 || sx >= image.width || sy >= image.height) continue;
             const alpha = image.data[(sy * image.width + sx) * 4 + 3];
             if (alpha > 0) sample.contributors.push({
-              index, name: String(layer.name || ''), alpha
+              index, name: String(layer.name || ''), alpha,
+              rgba: Array.from(image.data.slice((sy * image.width + sx) * 4, (sy * image.width + sx) * 4 + 4))
             });
           }
+        }
+        for (const sample of samples) {
+          sample.mergedRGBA = Array.from(mergedAlphaForOmission.slice(sample.pixel * 4, sample.pixel * 4 + 4));
         }
         return { histogram, largestMismatchSamples: samples };
       })();
@@ -1094,6 +1098,16 @@ try {
         document: {
           width: Number.isFinite(psd.width) ? psd.width : null,
           height: Number.isFinite(psd.height) ? psd.height : null,
+          topLevelKeys: Object.keys(psd).sort(),
+          backgroundColor: psd.backgroundColor && typeof psd.backgroundColor === 'object' ? color(psd.backgroundColor) : null,
+          artboards: Array.isArray(psd.artboards) ? psd.artboards.map(item => ({
+            name: typeof item.name === 'string' ? item.name : null,
+            rect: item.rect && typeof item.rect === 'object' ? {
+              left: item.rect.left ?? null, top: item.rect.top ?? null,
+              right: item.rect.right ?? null, bottom: item.rect.bottom ?? null
+            } : null,
+            background: item.background && typeof item.background === 'object' ? color(item.background) : null
+          })) : null,
           globalLayerMaskInfo: psd.globalLayerMaskInfo ? {
             present: true,
             opacity: Number.isFinite(psd.globalLayerMaskInfo.opacity) ? psd.globalLayerMaskInfo.opacity : null,
