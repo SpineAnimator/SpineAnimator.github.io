@@ -44,6 +44,8 @@ test("mask creation and Spine opening require an explicit Make Mask or Agent API
     "Agent generate must not bypass the explicit Make Mask workflow");
   assert.match(app, /if\(!state\.result\)throw Error\("Press Make Mask before verifying the Spine project\."\)/,
     "Linux verification must not generate a missing mask implicitly");
+  assert.match(app, /verifyLinuxZip\(zip,\{download:false\}\)/,
+    "background Linux verification must keep the verified ZIP in the UI and never trigger a second automatic download");
   assert.match(html, /id="do-all"[^>]*>Make Mask</,
     "the explicit action must remain visible");
 });
