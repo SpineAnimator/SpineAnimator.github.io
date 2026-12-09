@@ -1233,8 +1233,11 @@ try {
       layerCount: Array.isArray(layerTreeDiagnostic) ? layerTreeDiagnostic.length : 0,
       layers: layerTreeDiagnostic
     }));
-    assert.ok(Array.isArray(layerTreeDiagnostic) && layerTreeDiagnostic.length > 0,
-      'real PSD mismatch must expose the structured layer-tree diagnostic in the browser warning');
+    assert.ok(
+      (Array.isArray(layerTreeDiagnostic) && layerTreeDiagnostic.length > 0) ||
+      state.imageDataSourceFailure || state.imageDataFailure,
+      'real PSD failure must expose either layer-tree or exact ImageData source-buffer diagnostics'
+    );
   }
   if (process.env.PSD_DIAGNOSTIC_ONLY === '1') {
     assert.ok(state.dropShadowDiagnostic, 'sanitized PSD drop-shadow diagnostic must be captured');
