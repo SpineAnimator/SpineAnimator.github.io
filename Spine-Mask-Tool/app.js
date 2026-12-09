@@ -1445,7 +1445,10 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
         concurrentSkeletons:state.result.mask.stats.concurrentSkeletons,
         totalSceneClippingVertices:state.result.mask.stats.totalSceneClippingVertices,
         darkLeakPercent:state.result.mask.stats.darkLeakPercent,
-        missingLightPercent:state.result.mask.stats.missingLightPercent}:null})
+        missingLightPercent:state.result.mask.stats.missingLightPercent,
+        connectedBridgeCount:Number(state.result.mask.stats.bridges)||0,
+        connectedContour:!!state.result.connectedContour,
+        slotMaskCount:Number(state.result.mask.stats.slotMaskCount)||1}:null})
   }),
   writable:false,configurable:false
 });
