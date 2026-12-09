@@ -167,3 +167,10 @@ test("new pull-request mask commits supersede stale validation runs without canc
   assert.match(workflow, /group:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*&&\s*format\('public-pages-pr-/);
   assert.match(workflow, /cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*\}\}/);
 });
+
+
+test("Pages HTTPS verification expects the published connected-eyedropper app cache key", () => {
+  const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
+  assert.match(workflow, /app\.js\?v=one-connected-eyedropper-mask-20261209/);
+  assert.doesNotMatch(workflow, /app\.js\?v=repeated-make-mask-e2e-20261209/);
+});
