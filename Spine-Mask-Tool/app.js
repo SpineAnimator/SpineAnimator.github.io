@@ -998,7 +998,7 @@ async function doEverything() {
     status("Complete Spine ZIP saved locally. Queuing licensed Linux verification…");
     // Editor synchronization is intentionally manual; Make Mask only downloads
     // the completed ZIP and never sends files back to the connected editor.
-    void verifyLinuxZip(zip);
+    void verifyLinuxZip(zip,{download:false});
   } catch (error) {
     state.actionErrorLabel = /continuous selected slot range|non-consecutive group/i.test(error.message) ? "Select consecutive items" : "Mask failed";
     status("Automatic mask export failed: " + error.message, true);
