@@ -100,7 +100,10 @@ export function imageMask(image, options = {}) {
   // islands even when the original alpha silhouette is one valid component.
   // Fail closed to the original silhouette instead of rejecting an otherwise
   // usable layer or manufacturing hundreds of clipping bridges.
-  if (comps.length > 150 && highlight.applied) {
+  // Never replace an explicit eyedropper selection with the unfiltered
+  // alpha silhouette. If that color selection fragments into too many
+  // components, fail closed below rather than silently restoring excluded pixels.
+  if (comps.length > 150 && highlight.applied && !options.colorSelections?.length) {
     mask.set(sourceMask);
     highlight = { ...highlight, applied: false, reason: "geometry_fallback", weights: null };
     comps = regions(mask, w, h, 1);
