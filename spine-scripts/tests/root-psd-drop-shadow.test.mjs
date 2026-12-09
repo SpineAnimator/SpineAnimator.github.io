@@ -97,7 +97,7 @@ test('Spine Scripts validates all RGBA buffers before constructing ImageData', (
 
 test('root PSD canvas adapter rejects fractional dimensions and malformed RGBA buffers before ImageData', () => {
   const start = source.indexOf('  function canvasOf(');
-  const end = source.indexOf('\\n  function parse(', start);
+  const end = source.indexOf('\n  function parse(', start);
   assert.ok(start >= 0 && end > start, 'root PSD canvas adapter must remain available for focused tests');
   const adapterSource = source.slice(start, end).trim();
   const writes = [];
