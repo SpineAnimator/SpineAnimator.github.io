@@ -143,7 +143,7 @@ async function makeZip(page,outDir) {
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
-  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:1000}});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
@@ -189,38 +189,55 @@ try {
     'single attachment, its slot, and its bone must be checked');
   assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
 
-  // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
-  const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
+  // The expanded preview must not paint over the Generate action in Agents mode.
+  await page.locator('#agent-toggle').click();
+  const generateHitTest=await page.locator('#generate').evaluate(button=>{
+    const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+    const hit=document.elementFromPoint(x,y);
+    return {visible:r.width>0&&r.height>0,
+      receivesPointer:hit===button||button.contains(hit),
+      hit:hit?.id||hit?.tagName||null,
+      previewOverflow:getComputedStyle(document.querySelector('.preview-panel')).overflowY};
+  });
+  assert.equal(generateHitTest.receivesPointer,true,
+    'preview canvas must not intercept Generate mask clicks: '+JSON.stringify(generateHitTest));
+  await page.locator('#agent-toggle').click();
+
+
+  // Full Preview eyedropper: sample the actual assembled scene, not the
+  // separate selected-texture reference canvas. Alt/Option subtracts a color.
+  await page.locator('#scene-color-pick').click();
+  assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'true');
+  const sceneSamplePoints=await page.locator('#scene-preview').evaluate(el=>{
+    const pixels=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+    const find=(red,blue)=>{
+      for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
+        const i=(y*el.width+x)*4;
+        if(pixels[i]===red&&pixels[i+1]===20&&pixels[i+2]===blue&&pixels[i+3]>240)return{x,y};
+      }
+      return null;
+    };
+    const red=find(220,20),blue=find(20,220);
+    if(!red||!blue)throw Error('Full Preview fixture colors were not rendered: '+JSON.stringify({red,blue}));
     const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
     const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
-    const x=Math.floor(el.width*.30),y=Math.floor(el.height*.5);
-    const point={x:left+w*.30,y:top+h*.5};
-    return {
-      sourceName:document.querySelector('#source-name')?.textContent,
-      canvas:{width:el.width,height:el.height,rect:{left:r.left,top:r.top,width:r.width,height:r.height},
-        pixel:Array.from(el.getContext('2d').getImageData(x,y,1,1).data),
-        pointerEvents:getComputedStyle(el).pointerEvents},
-      viewport:{width:innerWidth,height:innerHeight},
-      hitTarget:document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null
-    };
+    const client=p=>({x:left+w*(p.x+.5)/el.width,y:top+h*(p.y+.5)/el.height});
+    return [client(red),client(blue),client(red)];
   });
-  console.log('MASK_PREVIEW_E2E_DIAGNOSTIC',JSON.stringify(previewDiagnostic));
-  const rendered=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s;
-    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};
-  });
-  const pick=async(fraction,alt=false)=>{
-    if(alt)await page.keyboard.down('Alt');
-    try {
-      await page.mouse.click(rendered.left+rendered.width*fraction,rendered.top+rendered.height*.5);
-    } finally {
-      if(alt)await page.keyboard.up('Alt');
-    }
-  };
-  await pick(.30);
-  await pick(.70);
-  await pick(.30,true);
+  const sceneHitTargets=await page.evaluate(points=>points.map(p=>{
+    const hit=document.elementFromPoint(p.x,p.y);
+    return hit?.id||hit?.tagName||null;
+  }),sceneSamplePoints);
+  assert.deepEqual(sceneHitTargets,['scene-preview','scene-preview','scene-preview'],
+    'the reference texture preview must never intercept clicks intended for Full Preview: '+JSON.stringify(sceneHitTargets));
+  await page.mouse.click(sceneSamplePoints[0].x,sceneSamplePoints[0].y);
+  console.log('MASK_PREVIEW_AFTER_FIRST_CLICK',JSON.stringify(await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,colors:window.SpineMaskAgentControl.getColorSelections()}))));
+  await page.mouse.click(sceneSamplePoints[1].x,sceneSamplePoints[1].y);
+  await page.keyboard.down('Alt');
+  try{await page.mouse.click(sceneSamplePoints[2].x,sceneSamplePoints[2].y);}
+  finally{await page.keyboard.up('Alt');}
+  await page.locator('#scene-color-pick').click();
+  assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'false');
   console.log('MASK_PREVIEW_E2E_AFTER_PICK',JSON.stringify(await page.evaluate(()=>({
     sourceName:document.querySelector('#source-name')?.textContent,
     status:document.querySelector('#status')?.textContent,
@@ -322,34 +339,25 @@ try {
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
 
-  // The one-button path starts with no imported project, prefers the local
-  // Bridge, then opens the project picker and automatically exports after
-  // selection when Native Messaging is unavailable in the browser runner.
+  // Importing a Spine project and waiting for delayed mask generation must
+  // never push/download the result back into the editor automatically.
+  // Export remains an explicit Make Mask user action.
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.locator('#quick-from-spine').waitFor({state:'visible'});
-  await page.locator('#quick-from-spine').click();
-  const chooseFiles=page.locator('#quick-choose-project');
-  await chooseFiles.waitFor({state:'visible',timeout:15000});
-  assert.equal(await chooseFiles.textContent(),'Choose project files',
-    'unavailable Native Messaging bridge must expose a user-gesture file-picker fallback');
-  const chooserPromise=page.waitForEvent('filechooser',{timeout:15000});
-  const fallbackDownloadPromise=page.waitForEvent('download',{timeout:45000});
-  await chooseFiles.click();
-  const chooser=await chooserPromise;
-  assert.equal(chooser.isMultiple(),true,'one-button fallback must accept a full Spine project bundle');
-  await chooser.setFiles([
-    {name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(['body'])))},
-    {name:'body.png',mimeType:'image/png',buffer:png()}
-  ]);
-  const fallbackDownload=await fallbackDownloadPromise;
-  const fallback=await verifyZip(fallbackDownload,outDir);
-  assert.equal(fallback.exported.skeleton.spine,'4.3.26');
-  assert.equal(fallback.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
+  let automaticDownloads=0;
+  page.on('download',()=>{automaticDownloads++;});
+  await importFixture(page,['body']);
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
+  await page.waitForTimeout(1500);
+  assert.equal(automaticDownloads,0,
+    'loading a project and automatic mask generation must not auto-export to the editor');
+  const explicitExport=await makeZip(page,outDir);
+  assert.equal(explicitExport.exported.skeleton.spine,'4.3.26');
+  assert.equal(explicitExport.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
   console.log('SPINE_MASK_TOOL_CHROMIUM_E2E_PASS',JSON.stringify({
     single:{selected:1,zipEntries:single.entries.length},
     multiple:{selected:1,zipEntries:multi.entries.length},
-    oneButtonFallback:{selected:1,zipEntries:fallback.entries.length},
+    explicitExport:{selected:1,zipEntries:explicitExport.entries.length},
     browserErrors:errors.length
   }));
 } finally {

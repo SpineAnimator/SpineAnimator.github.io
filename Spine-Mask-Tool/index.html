@@ -72,11 +72,11 @@ h1 { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-
 .file-zone:hover,.dragging .file-zone { border-color:var(--accent); background:rgba(138,28,28,.20); }
 .stage { flex:1 1 auto; position:relative; min-height:180px; overflow:hidden; display:grid; place-items:center; background:transparent; border:0; }
 canvas { display:block; width:100%; height:100%; object-fit:contain; }
-.preview-panel { position:relative; }
+.preview-panel { position:relative; overflow-y:auto; overscroll-behavior:contain; }
 .scene-caption { flex:0 0 auto; color:#aeb7b2; font-size:11px; line-height:1.35; }
 .scene-stage { flex:1 1 auto; min-height:180px; overflow:hidden; display:grid; place-items:center; background:#101010; border:1px solid #383838; }
 #scene-preview { display:block; width:100%; height:100%; object-fit:contain; cursor:crosshair; touch-action:pan-y; }
-.image-preview-stage { position:relative; flex:0 0 140px; height:140px; min-height:110px; max-height:180px; border:1px solid #303030; background:#0b0b0b; }
+.image-preview-stage { position:relative; flex:0 0 140px; height:140px; min-height:110px; max-height:180px; border:1px solid #303030; background:#0b0b0b; pointer-events:none; }
 .image-preview-stage #preview { position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; }
 @media(max-width:900px) {
   .preview-panel { overflow-y:auto; }
@@ -91,7 +91,7 @@ canvas { display:block; width:100%; height:100%; object-fit:contain; }
 .color-pick-chip.exclude { border-color:#7a4141; }
 .color-pick-chip.exclude::after { content:"−"; color:#ff9b9b; position:absolute; left:8px; top:3px; line-height:12px; font-weight:700; }
 #clear-color-picks { min-height:26px; padding:3px 8px; font-size:10px; }
-#preview { cursor:crosshair; touch-action:pan-y; }
+#preview { cursor:default; touch-action:pan-y; }
 .preview-image-picker { display:flex; flex:0 0 auto; flex-direction:column; gap:6px; min-width:0; }
 .preview-image-picker-label { color:var(--muted); font-size:11px; line-height:1.35; }
 .preview-image-choices { display:flex; align-items:stretch; gap:7px; min-width:0; max-width:100%; overflow-x:auto; padding:1px 1px 5px; scrollbar-color:#555 #111; }
@@ -252,17 +252,18 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <input id="files" type="file" accept=".json,.spine,.skel,.zip,.atlas,.png,.webp,.jpg,.jpeg,image/*" multiple aria-label="Choose skeleton and images">
       </label>
       <div class="scene-caption" id="scene-instructions">Full Spine scene · click an object to select its layer, or choose layers in the hierarchy. Multiple objects combine into one mask.</div>
-      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Complete assembled Spine scene. Click visible artwork to select or deselect its layer for mask generation."></canvas></div>
-      <div class="scene-caption">Color sampling preview · click a color to include it; hold Option/Alt and click to exclude it.</div>
-      <div class="stage image-preview-stage"><canvas id="preview" width="600" height="400" title="Click a color to include it. Hold Option/Alt and click to exclude it." aria-label="Selected texture preview and color selection. Click to include a sampled color; hold Option or Alt and click to exclude it. Included areas are green and excluded areas are red."></canvas></div>
+      <div class="scene-caption"><button id="scene-color-pick" type="button" aria-pressed="false">Pick colors on Full Preview</button> When enabled: click = include color · Option/Alt-click = exclude color.</div>
+      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Complete assembled Spine scene. Click visible artwork to select its layer, or enable color picking to sample colors directly from the full preview."></canvas></div>
+      <div class="scene-caption">Selected texture preview (reference only) · color sampling is performed on Full Preview above.</div>
+      <div class="stage image-preview-stage"><canvas id="preview" width="600" height="400" title="Reference texture preview. Use Pick colors on Full Preview to sample colors." aria-label="Selected texture reference preview. Use the full assembled scene above for color selection."></canvas></div>
       <div class="preview-image-picker" id="preview-image-picker" aria-label="Choose an image for color sampling">
-        <span class="preview-image-picker-label">Choose a picture to sample its colors:</span>
+        <span class="preview-image-picker-label">Choose a source texture to inspect:</span>
         <div id="preview-image-choices" class="preview-image-choices" aria-live="polite">
           <span class="preview-image-empty">Open a Spine project with region images to see previews here.</span>
         </div>
       </div>
       <div class="color-pick-panel" aria-label="Eyedropper color selection">
-        <span id="color-pick-help" class="color-pick-help">Click a color to include it; hold Option/Alt and click to subtract it.</span>
+        <span id="color-pick-help" class="color-pick-help">Use Pick colors on Full Preview; Option/Alt-click subtracts a color.</span>
         <div id="color-picks" class="color-picks" role="list" aria-live="polite"></div>
         <button id="clear-color-picks" type="button" disabled>Clear colors</button>
       </div>

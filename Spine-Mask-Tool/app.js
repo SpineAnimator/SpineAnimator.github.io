@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
+const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [], sceneColorPickMode: false };
 const SELECTION_MASK_DELAY_MS = 1200;
 let selectionMaskTimer = null, selectionMaskRevision = 0, automaticMakeClick = false;
 let quickPickerArmed = false;
@@ -286,6 +286,7 @@ function scenePointFromEvent(event){
   return{x:x/drawWidth*sceneCanvas.width,y:y/drawHeight*sceneCanvas.height};
 }
 function selectSceneObject(event){
+  if(state.sceneColorPickMode){handleSceneColorPick(event);return;}
   const scene=state.scene,point=scenePointFromEvent(event);if(!scene||!point)return;
   const world=[scene.minX+(point.x-scene.offsetX)/scene.scale,scene.maxY-(point.y-scene.offsetY)/scene.scale];
   let hit=null;
@@ -743,7 +744,7 @@ function renderColorSelections() {
   $("clear-color-picks").disabled = state.colorSelections.length === 0;
   $("color-pick-help").textContent = state.colorSelections.length
     ? "Click = include · Option/Alt-click = exclude · " + state.colorSelections.length + " color rule(s)"
-    : "Click a color to include it; hold Option/Alt and click to subtract it.";
+    : "Enable Pick colors on Full Preview; Option/Alt-click subtracts a color.";
 }
 function imagePixelAt(source, x, y) {
   const probe = document.createElement("canvas");
@@ -755,63 +756,58 @@ function imagePixelAt(source, x, y) {
   const pixel = probeContext.getImageData(0, 0, 1, 1).data;
   return { color: [pixel[0], pixel[1], pixel[2]], alpha: pixel[3] };
 }
-function previewPixelCoordinates(event) {
-  const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height || !canvas.width || !canvas.height) return null;
-  // The canvas uses object-fit:contain; account for the centered letterbox.
-  const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
-  const drawWidth = canvas.width * scale, drawHeight = canvas.height * scale;
-  const left = rect.left + (rect.width - drawWidth) / 2;
-  const top = rect.top + (rect.height - drawHeight) / 2;
-  const localX = event.clientX - left, localY = event.clientY - top;
-  if (localX < 0 || localY < 0 || localX >= drawWidth || localY >= drawHeight) return null;
-  return {
-    x: Math.max(0, Math.min(state.source.width - 1, Math.floor(localX / drawWidth * state.source.width))),
-    y: Math.max(0, Math.min(state.source.height - 1, Math.floor(localY / drawHeight * state.source.height)))
-  };
-}
-function handlePreviewColorPick(event) {
+function applyColorSample(sample,event){
   cancelSelectionMaskTimer();
-  if (!state.source) return;
-  const point = previewPixelCoordinates(event);
-  if (!point) return;
-  let sample;
-  try {
-    sample = imagePixelAt(state.source, point.x, point.y);
-  } catch (error) {
-    status("Eyedropper could not sample this pixel: " + error.message, true);
+  if(!sample||sample.alpha<24){
+    status("Transparent pixel. Sample visible artwork on Full Preview.",true);
     return;
   }
-  if (sample.alpha < 24) {
-    status("Transparent pixel. Sample a visible color on the artwork.", true);
-    return;
-  }
-  const mode = event.altKey ? "exclude" : "include";
-  const existing = state.colorSelections.findIndex(rule =>
-    rule.mode === mode && colorSamplesMatch(rule, sample.color));
-  if (existing >= 0) {
-    state.colorSelections.splice(existing, 1);
-    status("Removed " + mode + " color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
-  } else {
-    if (state.colorSelections.length >= 24) {
-      status("The color selection is limited to 24 samples. Remove a sample before adding another.", true);
+  const mode=event.altKey?"exclude":"include";
+  const existing=state.colorSelections.findIndex(rule=>
+    rule.mode===mode&&colorSamplesMatch(rule,sample.color));
+  if(existing>=0){
+    state.colorSelections.splice(existing,1);
+    status("Removed "+mode+" color #"+colorHex(sample.color)+". Press Make Mask to update the contour.");
+  }else{
+    if(state.colorSelections.length>=24){
+      status("The color selection is limited to 24 samples. Remove a sample before adding another.",true);
       return;
     }
-    state.colorSelections.push({
-      mode,
-      color: sample.color,
-      tolerance: COLOR_SAMPLE_TOLERANCE
-    });
-    status((mode === "exclude" ? "Excluded " : "Included ") +
-      "color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
+    state.colorSelections.push({mode,color:sample.color,tolerance:COLOR_SAMPLE_TOLERANCE});
+    status((mode==="exclude"?"Excluded ":"Included ")+
+      "color #"+colorHex(sample.color)+" from Full Preview. Press Make Mask to update the contour.");
   }
-  clearResult();
-  showPreview();
-  renderColorSelections();
-  updateMakeButton();
+  clearResult();showPreview();renderColorSelections();updateMakeButton();
+}
+function handleSceneColorPick(event){
+  const scene=state.scene,point=scenePointFromEvent(event);
+  if(!scene||!point)return;
+  const world=[scene.minX+(point.x-scene.offsetX)/scene.scale,
+    scene.maxY-(point.y-scene.offsetY)/scene.scale];
+  let sample=null;
+  try{
+    for(let index=scene.items.length-1;index>=0;index--){
+      const item=scene.items[index],local=pointThroughMatrix(item.inverse,world);
+      const x=Math.floor(local[0]),y=Math.floor(local[1]);
+      if(x<0||y<0||x>=item.im.width||y>=item.im.height)continue;
+      const candidate=imagePixelAt(item.im,x,y);
+      if(candidate.alpha>=24){sample=candidate;break;}
+    }
+  }catch(error){status("Full Preview eyedropper failed: "+error.message,true);return;}
+  if(!sample){status("No visible artwork at this point. Pick a non-transparent pixel.",true);return;}
+  applyColorSample(sample,event);
 }
 sceneCanvas.addEventListener("click",selectSceneObject);
-canvas.addEventListener("click", handlePreviewColorPick);
+$("scene-color-pick").addEventListener("click",()=>{
+  state.sceneColorPickMode=!state.sceneColorPickMode;
+  const button=$("scene-color-pick");
+  button.setAttribute("aria-pressed",String(state.sceneColorPickMode));
+  button.textContent=state.sceneColorPickMode?"Color picker active · click to sample":"Pick colors on Full Preview";
+  sceneCanvas.style.cursor=state.sceneColorPickMode?"crosshair":"pointer";
+  status(state.sceneColorPickMode
+    ?"Full Preview color picker active · click includes; Option/Alt-click excludes. Object selection is paused."
+    :"Full Preview color picker off · click artwork to select its layer.");
+});
 canvas.addEventListener("contextmenu", event => {
   if (event.altKey) event.preventDefault();
 });
@@ -883,7 +879,6 @@ async function generate() {
     const points = mask.points.map(([x,y]) => [x / aw * originalW, y / ah * originalH]);
     const output = exportJson(state.json, selected, points, originalW, originalH);
     state.result = { mask, json: output.json, slot: output.slot, imageOnly: !state.json };
-    if(state.bridge && state.json && selectedRegion()) queueBridgeWrite();
     showPreview(mask);
     $("download-json").disabled = false;
     $("native-preview").disabled = false;
@@ -981,48 +976,25 @@ async function doEverything() {
   button.disabled = true;
   button.textContent = "Creating…";
   try {
-    let editorWriteResult = null;
     if(automatic){
-      if(state.json){
-        await generateSelectedObjects();
-        if(!state.result)throw Error("Automatic mask generation failed.");
-        if(state.bridge){
-          editorWriteResult=await writeToEditor(++bridgeWriteEpoch);
-          if(editorWriteResult===false)
-            status("Mask generated locally; automatic Bridge synchronization was not confirmed.",true);
-        }
-      }else{
-        await generate();
-        if(!state.result)throw Error("Automatic mask generation failed.");
-      }
-      if(editorWriteResult!==false)
-        status("Automatic mask ready · "+state.result.mask.stats.vertices+" optimized vertices.");
+      if(state.json) await generateSelectedObjects();
+      else await generate();
+      if(!state.result)throw Error("Automatic mask generation failed.");
+      status("Mask ready · "+state.result.mask.stats.vertices+" optimized vertices. Press Make Mask to export.");
       return;
     }
     if (state.json) {
       await generateSelectedObjects();
       if (!state.result) throw Error("Mask generation failed.");
-      if (state.bridge) editorWriteResult = await writeToEditor(++bridgeWriteEpoch);
     } else if (!state.result) await generate();
     if (!state.result) throw Error($("status").textContent || "Mask validation failed.");
     const zip = await buildPreservedSpineProjectZip();
     downloadBlob(new Blob([zip], { type: "application/zip" }),
       (state.base || "mask") + "-complete-spine-mask.zip");
-    const editorFailure = editorWriteResult === false
-      ? ($("bridge-status").textContent || "The local Spine Editor did not confirm the save.")
-      : null;
-    status(editorFailure
-      ? "Spine ZIP saved locally. Editor sync failed: " + editorFailure
-      : "Complete Spine ZIP saved locally. Queuing licensed Linux verification…", !!editorFailure);
-    // Public Ubuntu verification receives the project only after this user-triggered Make all.
-    void verifyLinuxZip(zip).then(result => {
-      if (editorFailure) {
-        const linux = result?.status === "ready"
-          ? " Licensed Ubuntu Editor verification also produced a ZIP."
-          : " Linux verification: " + (result?.error || "not confirmed.");
-        status("Spine ZIP saved locally. Local Editor sync failed: " + editorFailure + linux, true);
-      }
-    });
+    status("Complete Spine ZIP saved locally. Queuing licensed Linux verification…");
+    // Editor synchronization is intentionally manual; Make Mask only downloads
+    // the completed ZIP and never sends files back to the connected editor.
+    void verifyLinuxZip(zip,{download:false});
   } catch (error) {
     state.actionErrorLabel = /continuous selected slot range|non-consecutive group/i.test(error.message) ? "Select consecutive items" : "Mask failed";
     status("Automatic mask export failed: " + error.message, true);
@@ -1179,6 +1151,10 @@ $("reset").addEventListener("click", () => {
   cancelSelectionMaskTimer();
   state.images = []; state.json = null; state.binary = null; state.source = null;state.scene=null;
   state.colorSelections = [];
+  state.sceneColorPickMode = false;
+  $("scene-color-pick").setAttribute("aria-pressed","false");
+  $("scene-color-pick").textContent = "Pick colors on Full Preview";
+  sceneCanvas.style.cursor = "pointer";
   renderColorSelections();
   state.bridge = null;
   state.sourceFile = null; state.choices = []; filesInput.value = "";
