@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow','innerShadow','stroke']);
+  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow','innerShadow','stroke','bevel']);
   function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
@@ -66,8 +66,6 @@
     if(typeof value!=='object'||!Number.isFinite(value.value))throw new Error(label+' must be a pixel measurement');
     const units=String(value.units||'Pixels').toLowerCase();
     if(!['pixel','pixels','px'].includes(units))throw new Error(label+' unit '+units+' is not supported');
-    // ag-psd already normalizes explicit pixel-unit values. Applying the
-    // effect/document scale again double-scales high-resolution PSDs.
     return value.value;
   }
   function gaussianBlur(mask,width,height,sigma,truncateRadius){
@@ -386,12 +384,67 @@
     }
     return {data:expanded,width:outWidth,height:outHeight,offset:{x:-pad,y:-pad}};
   }
+  function applySmoothInnerBevel(data,width,height,effect,scale,globalAngle){
+    const size=unitPixels(effect.size,'bevel.size',scale,0);
+    const angle=effect.useGlobalLight===true?globalAngle:effect.angle;
+    const altitude=finite(effect.altitude,30);
+    const strength=finite(effect.strength,100)/100;
+    const highlightOpacity=finite(effect.highlightOpacity,0.75);
+    const shadowOpacity=finite(effect.shadowOpacity,0.75);
+    const highlight=effect.highlightColor||{r:255,g:255,b:255};
+    const shadow=effect.shadowColor||{r:0,g:0,b:0};
+    if(!(size>0)||size>128||!Number.isFinite(angle)||!Number.isFinite(altitude)||altitude<0||altitude>90||
+      !Number.isFinite(strength)||strength<0||strength>10||
+      !Number.isFinite(highlightOpacity)||highlightOpacity<0||highlightOpacity>1||
+      !Number.isFinite(shadowOpacity)||shadowOpacity<0||shadowOpacity>1||
+      ![highlight.r,highlight.g,highlight.b,shadow.r,shadow.g,shadow.b].every(v=>Number.isFinite(v)&&v>=0&&v<=255))
+      throw new Error('bevel requires valid size, light angle/altitude, strength, opacities and RGB colors');
+    if((effect.style||'inner bevel')!=='inner bevel')throw new Error('only inner bevel style is supported');
+    if((effect.technique||'smooth')!=='smooth')throw new Error('only smooth bevel technique is supported');
+    if(effect.direction&&effect.direction!=='up'&&effect.direction!=='down')throw new Error('unsupported bevel direction');
+    if(effect.useTexture||effect.useShape||effect.contour||effect.shapeContour||effect.antialiasGloss)
+      throw new Error('bevel texture, custom contours, shape contours and gloss antialiasing are not supported');
+    if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('bevel requires normal highlight/shadow blend modes');
+    const paddedWidth=width+2,paddedHeight=height+2;
+    if(paddedWidth*paddedHeight>25000000)throw new Error('bevel distance field exceeds 25 megapixels');
+    const transparent=new Uint8Array(paddedWidth*paddedHeight);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      if(data[(y*width+x)*4+3]>=128)transparent[(y+1)*paddedWidth+x+1]=0;
+      else transparent[(y+1)*paddedWidth+x+1]=1;
+    }
+    const distances=distanceTransform2D(transparent,paddedWidth,paddedHeight);
+    const heightField=new Float32Array(width*height);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const p=(y*width+x)*4;
+      heightField[y*width+x]=data[p+3]===0?0:clamp((Math.sqrt(distances[(y+1)*paddedWidth+x+1])-0.5)/size);
+    }
+    const radians=angle*Math.PI/180,alt=altitude*Math.PI/180;
+    const lx=Math.cos(radians)*Math.cos(alt),ly=-Math.sin(radians)*Math.cos(alt),lz=Math.sin(alt);
+    const output=new Uint8ClampedArray(data);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const p=(y*width+x)*4,alpha=data[p+3]/255;
+      if(alpha===0)continue;
+      const at=(xx,yy)=>heightField[Math.max(0,Math.min(height-1,yy))*width+Math.max(0,Math.min(width-1,xx))];
+      let gx=(at(x+1,y)-at(x-1,y))*0.5,gy=(at(x,y+1)-at(x,y-1))*0.5;
+      if(effect.direction==='down'){gx=-gx;gy=-gy;}
+      const inv=1/Math.sqrt(gx*gx+gy*gy+1),nx=-gx*inv,ny=-gy*inv,nz=inv;
+      const diffuse=nx*lx+ny*ly+nz*lz;
+      const hi=clamp(diffuse)*highlightOpacity*strength*alpha;
+      const lo=clamp(-diffuse)*shadowOpacity*strength*alpha;
+      for(let c=0;c<3;c++){
+        const hc=highlight[['r','g','b'][c]],sc=shadow[['r','g','b'][c]];
+        const afterHighlight=hc*hi+data[p+c]*(1-hi);
+        output[p+c]=Math.round(sc*lo+afterHighlight*(1-lo));
+      }
+    }
+    return {data:output,width,height,offset:{x:0,y:0}};
+  }
   function rasterizeLayerEffects(input){
     const {width,height,effects}=input||{};
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
       throw new TypeError('Layer pixel buffer dimensions are invalid');
     let data=new Uint8ClampedArray(input.data),outWidth=width,outHeight=height,offset={x:0,y:0};
-    const applied=[],unsupported=[],shadows=[],innerShadows=[],strokes=[],activeEffectKeys=new Set();
+    const applied=[],unsupported=[],shadows=[],innerShadows=[],strokes=[],bevels=[],activeEffectKeys=new Set();
     if(!effects||effects.disabled===true)return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
@@ -404,8 +457,23 @@
         if(key==='dropShadow'){shadows.push(effect);continue;}
         if(key==='innerShadow'){innerShadows.push(effect);continue;}
         if(key==='stroke'){strokes.push({effect,index:i});continue;}
+        if(key==='bevel'){bevels.push({effect,index:i});continue;}
         try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
+      }
+    }
+    if(bevels.length){
+      if(activeEffectKeys.size>1||bevels.length>1){
+        unsupported.push('bevel: combined Photoshop effect ordering or multiple bevel stacking is not verified');
+      }else{
+        for(const entry of bevels){
+          try{
+            const effectScale=finite(effects.scale,finite(input.resolutionScale,1));
+            if(!(effectScale>0))throw new Error('bevel resolution scale must be positive');
+            const result=applySmoothInnerBevel(data,outWidth,outHeight,entry.effect,effectScale,input.globalAngle);
+            data=result.data;applied.push('bevel');
+          }catch(error){unsupported.push('bevel: '+String(error.message||error));}
+        }
       }
     }
     if(innerShadows.length&&(activeEffectKeys.size>1||innerShadows.length>1)){
