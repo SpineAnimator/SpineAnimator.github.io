@@ -368,6 +368,17 @@ function addSceneColorSample(hit,event){
 }
 function handleSceneColorPick(event){
   const point=scenePointFromEvent(event),hit=sceneHitAt(point);
+  const inspected=hit?.item?imagePixelAt(hit.item.im,hit.x,hit.y):null;
+  state.lastScenePickDiagnostic={
+    mode:"colors",received:true,canvasPoint:point||null,
+    hit:hit?.item?{
+      slot:hit.item.slot?.name||hit.item.file?.name||null,
+      attachment:hit.item.entry?.choice?.attachment||null,
+      localPixel:[hit.x,hit.y],alpha:inspected?.alpha??hit.alpha??null,
+      color:inspected?.color||null
+    }:null,
+    checks:hit?.checks||[]
+  };
   if(!hit?.item){status("Click visible artwork in the full scene to sample a color.",true);return;}
   if(hit.item.entry){
     if(!state.selectedChoiceIndexes.has(hit.item.entry.choiceIndex))
