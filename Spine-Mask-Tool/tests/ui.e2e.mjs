@@ -193,12 +193,12 @@ try{
   },platform);
   await installPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
   await installPage.waitForFunction(()=>document.querySelector("#bridge-install")?.textContent.includes("one-click"));
-  const link=installPage.locator("#bridge-install");
+  const link=installPage.locator("#quick-install-bridge");
   assert.ok((await link.getAttribute("href"))?.endsWith(asset),
    "the installer link must match "+platform);
   assert.equal(await link.textContent(),"Download one-click installer");
-  await installPage.locator("#bridge-setup summary").click();
-  const help=await installPage.locator("#bridge-setup").innerText();
+  // The setup details live in the advanced panel, hidden in the default simple view.
+  const help=await installPage.locator("#bridge-setup").textContent();
   assert.match(help,/do not install an extension or agent separately/i);
   assert.doesNotMatch(help,/INSTALL[.]command/);
   if(platform==="MacIntel")assert.match(help,/SpineMaskInstaller[.]app/);
