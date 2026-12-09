@@ -797,13 +797,6 @@ function handleSceneColorPick(event){
   if(!sample){status("No visible artwork at this point. Pick a non-transparent pixel.",true);return;}
   applyColorSample(sample,event);
 }
-function handlePreviewColorPick(event){
-  if(!state.source)return;
-  const point=previewPixelCoordinates(event);
-  if(!point)return;
-  try{applyColorSample(imagePixelAt(state.source,point.x,point.y),event);}
-  catch(error){status("Eyedropper could not sample this pixel: "+error.message,true);}
-}
 sceneCanvas.addEventListener("click",selectSceneObject);
 $("scene-color-pick").addEventListener("click",()=>{
   state.sceneColorPickMode=!state.sceneColorPickMode;
