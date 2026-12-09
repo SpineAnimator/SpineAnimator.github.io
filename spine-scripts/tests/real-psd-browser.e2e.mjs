@@ -342,6 +342,48 @@ try {
           rawAlphaDecodeParity.decodeErrorCount++;
         }
       }
+      const rawRgbDecodeParity = {
+        layersCompared: 0, channelMismatchPixels: { red: 0, green: 0, blue: 0 },
+        maxChannelDelta: { red: 0, green: 0, blue: 0 }, decodeErrorCount: 0,
+        compressionCounts: {}
+      };
+      const rawLayersForRgb = rawChannelPsd.children || [];
+      const decodedLayersForRgb = psd.children || [];
+      for (let index = 0; index < rawLayersForRgb.length; index++) {
+        const rawLayer = rawLayersForRgb[index], decodedLayer = decodedLayersForRgb[index];
+        const width = Math.max(0, (rawLayer.right || 0) - (rawLayer.left || 0));
+        const height = Math.max(0, (rawLayer.bottom || 0) - (rawLayer.top || 0));
+        const image = decodedLayer?.imageData;
+        if (!width || !height || !image?.data || image.width !== width || image.height !== height) {
+          rawRgbDecodeParity.decodeErrorCount++;
+          continue;
+        }
+        try {
+          const channels = [0, 1, 2].map(id =>
+            rawLayer.rawData?.channels?.find(channel => Number(channel.id) === id));
+          if (channels.some(channel => !channel)) throw new Error('missing raw RGB channel');
+          const decoded = channels.map(channel => decodeRawAlphaChannel(
+            channel, width, height
+          ));
+          rawRgbDecodeParity.layersCompared++;
+          for (let channelIndex = 0; channelIndex < 3; channelIndex++) {
+            const key = ['red', 'green', 'blue'][channelIndex];
+            const channel = channels[channelIndex];
+            const compression = String(channel.compression);
+            rawRgbDecodeParity.compressionCounts[compression] =
+              (rawRgbDecodeParity.compressionCounts[compression] || 0) + 1;
+            for (let pixel = 0; pixel < width * height; pixel++) {
+              const delta = Math.abs(decoded[channelIndex][pixel] - image.data[pixel * 4 + channelIndex]);
+              if (delta) rawRgbDecodeParity.channelMismatchPixels[key]++;
+              if (delta > rawRgbDecodeParity.maxChannelDelta[key]) {
+                rawRgbDecodeParity.maxChannelDelta[key] = delta;
+              }
+            }
+          }
+        } catch {
+          rawRgbDecodeParity.decodeErrorCount++;
+        }
+      }
       const rawCompositeAlphaDecodeParity = {
         compression: null, alphaMismatchPixels: 0, maxAlphaDelta: 0, decodeErrorCount: 0
       };
@@ -661,6 +703,7 @@ try {
           layerCompositeDecodeParity: layerCompositeDecodeParity,
           rawLayerChannelInventory,
           rawAlphaDecodeParity,
+          rawRgbDecodeParity,
           rawCompositeAlphaDecodeParity
         },
         summary,
