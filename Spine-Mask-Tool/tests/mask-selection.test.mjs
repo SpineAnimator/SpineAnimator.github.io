@@ -46,8 +46,8 @@ test("mask creation and Spine opening require an explicit Make Mask or Agent API
     "the full Agent workflow must reject unauthorized direct calls");
   assert.match(app, /const button = document\.body\.classList\.contains\("agent-mode"\) \? \$\("generate"\) : \$\("do-all"\)/,
     "the shared workflow must report progress on the active mode's button");
-  assert.match(app, /generate:\(\)=>doEverything\(\)/,
-    "Agent generate must not bypass the explicit Make Mask workflow");
+  assert.match(app, /generate:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    "Agent generate must remain behind the explicit Make Mask authorization gate");
   assert.match(app, /if\(!state\.result\)throw Error\("Press Make Mask before verifying the Spine project\."\)/,
     "Linux verification must not generate a missing mask implicitly");
   assert.match(app, /verifyLinuxZip\(zip,\{download:false\}\)/,
