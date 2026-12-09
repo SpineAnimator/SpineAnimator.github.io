@@ -88,7 +88,7 @@
     const data=new Uint8ClampedArray(input.data);
     const invert=vectorMask.invert===true;
     const density=Math.max(0,Math.min(255,Number.isFinite(vectorMask.density)?vectorMask.density:255))/255;
-    for(let p=0;p<data.length;p+=4){let a=alpha[p/4]/255;if(invert)a=1-a;a=1-(1-a)*density;data[p+3]=Math.round(data[p+3]*a);}
+    for(let p=0;p<data.length;p+=4){let a=alpha[p+3]/255;if(invert)a=1-a;a=1-(1-a)*density;data[p+3]=Math.round(data[p+3]*a);}
     return {data,width:input.width,height:input.height,applied:true};
   }
   function rasterizeLayerSource(input){
