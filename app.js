@@ -516,8 +516,7 @@
           effects: layer.effects,
           vectorMask: layer.vectorMask,
           vectorMaskOffset: layer.vectorMaskOffset,
-          vectorMaskDensity: layer.vectorMaskDensity,
-          resolutionScale: psdEffectResolutionScale
+          vectorMaskDensity: layer.vectorMaskDensity
         });
         const effectWidth = effectResult.width || canvas.width;
         const effectHeight = effectResult.height || canvas.height;
