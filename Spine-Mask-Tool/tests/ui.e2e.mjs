@@ -60,8 +60,8 @@ function skeleton(){
    {name:"eyes",bone:"eyesBone",attachment:"eyes"}
   ],
   skins:[{name:"default",attachments:{
-   body:{body:{type:"region",path:"body",width:48,height:48,x:-34,y:0}},
-   eyes:{eyes:{type:"region",path:"eyes",width:48,height:48,x:34,y:0}}
+   body:{body:{type:"region",path:"body",width:48,height:48,x:-18,y:0}},
+   eyes:{eyes:{type:"region",path:"eyes",width:48,height:48,x:18,y:0}}
   }}],
   animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
  };
@@ -157,6 +157,10 @@ try{
  const download=await downloadPromise;
  const result=await saveZip(download,outDir);
  assert.ok(result.clip.vertexCount>=3);
+ const generated=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+ assert.equal(generated.result?.connectedContour,true,"output must be a connected contour");
+ assert.ok(generated.result?.connectedBridgeCount>=1,"selected slot shapes must be connected by invisible bridges");
+ assert.equal(generated.result?.slotMaskCount,1,"adjacent selected slots must use one shared clip");
  assert.match(await page.locator("#summary").textContent(),/ONE CONNECTED MASK/);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({
