@@ -233,7 +233,7 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <small>Spine project ZIP / JSON + images, or a single image</small>
         <input id="files" type="file" accept=".json,.spine,.skel,.zip,.atlas,.png,.webp,.jpg,.jpeg,image/*" multiple aria-label="Choose skeleton and images">
       </label>
-      <div class="stage"><canvas id="preview" width="600" height="400" aria-label="Source image and generated mask outline"></canvas></div>
+      <div class="stage"><canvas id="preview" width="600" height="400" title="Click a color to include it. Hold Option/Alt and click to exclude it." aria-label="Source artwork preview and color selection. Click to include a sampled color; hold Option or Alt and click to exclude it. Included areas are green and excluded areas are red."></canvas></div>
       <div class="color-pick-panel" aria-label="Eyedropper color selection">
         <span id="color-pick-help" class="color-pick-help">Click a color to include it; hold Option/Alt and click to subtract it.</span>
         <div id="color-picks" class="color-picks" role="list" aria-live="polite"></div>

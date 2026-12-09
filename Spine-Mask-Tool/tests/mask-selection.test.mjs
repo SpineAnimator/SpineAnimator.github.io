@@ -43,6 +43,8 @@ test("canvas eyedropper adds colors normally and subtracts them with Option/Alt"
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /<canvas id="preview"/);
   assert.match(html, /id="color-picks"/);
+  assert.match(html, /title="Click a color to include it\. Hold Option\/Alt and click to exclude it\."/);
+  assert.match(html, /aria-label="Source artwork preview and color selection/);
   assert.match(app, /canvas\.addEventListener\("click",\s*handlePreviewColorPick\)/);
   assert.match(app, /const mode = event\.altKey \? "exclude" : "include"/);
   assert.match(app, /colorSelections:\s*state\.colorSelections/);
