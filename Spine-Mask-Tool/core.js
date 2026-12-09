@@ -910,22 +910,22 @@ export function findSpineTextureIndex(choice, textureNames) {
 }
 
 function atlasPathKey(value) {
-  return String(value ?? "").trim().replaceAll("\\\\", "/").replace(/^\.\//, "")
-    .replace(/\\/+/g, "/").replace(/\\.(png|jpe?g|webp)$/i, "").toLowerCase();
+  return String(value ?? "").trim().replaceAll("\\", "/").replace(/^\.\//, "")
+    .replace(/\/+/g, "/").replace(/\.(png|jpe?g|webp)$/i, "").toLowerCase();
 }
 function atlasPair(value) {
   const values=String(value??"").split(",").map(part=>Number(part.trim()));
   return values.length>=2&&values.every(Number.isFinite)?values:null;
 }
 export function parseSpineAtlas(source) {
-  const lines=String(source??"").replace(/^\\uFEFF/,"").replace(/\\r/g,"").split("\\n");
+  const lines=String(source??"").replace(/^\uFEFF/,"").replace(/\r/g,"").split("\n");
   const blocks=[];
   for(let index=0;index<lines.length;){
     const line=lines[index];
-    if(!line.trim()||/^\\s/.test(line)){index++;continue;}
+    if(!line.trim()||/^\s/.test(line)){index++;continue;}
     const name=line.trim(),properties={};index++;
-    while(index<lines.length&&(/^\\s/.test(lines[index])||!lines[index].trim())){
-      const match=lines[index].match(/^\\s+([a-zA-Z][\\w-]*):\\s*(.*?)\\s*$/);
+    while(index<lines.length&&(/^\s/.test(lines[index])||!lines[index].trim())){
+      const match=lines[index].match(/^\s+([a-zA-Z][\w-]*):\s*(.*?)\s*$/);
       if(match)properties[match[1].toLowerCase()]=match[2];
       index++;
     }
@@ -934,13 +934,13 @@ export function parseSpineAtlas(source) {
   const regions=[];let page=null;
   for(const block of blocks){
     const p=block.properties;
-    if(/\\.(png|jpe?g|webp)$/i.test(block.name)||
-       (p.format||p.filter||p.repeat)&&p.xy===undefined&&p.bounds===undefined){
+    if(/\.(png|jpe?g|webp)$/i.test(block.name)||
+       ((p.format||p.filter||p.repeat)&&p.xy===undefined&&p.bounds===undefined)){
       page=block.name;continue;
     }
     if(!page)continue;
     const bounds=atlasPair(p.bounds),xy=atlasPair(p.xy),size=atlasPair(p.size);
-    const rect=bounds|| (xy&&size?[...xy,...size]:null);
+    const rect=bounds||(xy&&size?[...xy,...size]:null);
     if(!rect)continue;
     const orig=atlasPair(p.orig)||[rect[2],rect[3]];
     let offset=atlasPair(p.offset)||[0,0],originalWidth=orig[0],originalHeight=orig[1];
