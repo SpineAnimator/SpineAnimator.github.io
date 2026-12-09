@@ -267,6 +267,16 @@ try {
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
 
+  // Regression: press Make Mask again on the same in-memory Spine project.
+  // This must replace/reuse tool-owned generated masks without asking the
+  // user to re-export from the original project or corrupting its animation.
+  const repeated=await makeZip(page,outDir);
+  assert.equal(repeated.exported.skeleton.spine,'4.3.26');
+  assert.ok(repeated.exported.animations?.idle,
+    'a second Make Mask must preserve the original Spine animation');
+  assert.equal(repeated.exported.slots.filter(slot=>slot.attachment==='clip').length,1,
+    'a second Make Mask must not duplicate generated clipping slots');
+
   // Two possible attachments must never be guessed. Explicitly selecting one
   // attachment must then allow the same Make Mask -> ZIP workflow.
   await page.reload({waitUntil:'domcontentloaded'});
