@@ -40,6 +40,7 @@ jobs:
             'loadFiles:async files=>importProjectFiles(files,true)',
             'getSelectableObjects:()=>state.treeChoices.map',
             'setSelectedObjects:targets=>',
+            'makeMask:async()=>doEverything()',
             'runFullWorkflow:async()=>{',
             'artifact:{bytes:native.bytes,filename:native.filename}',
             'id:native.jobId',
