@@ -275,6 +275,9 @@ function renderImportedImageFallback(){
   }
   return !!imageTiles.length;
 }
+function hasVisibleScenePreview(){
+  return !!(state.scene?.items?.length || state.scene?.imageTiles?.length);
+}
 function renderScenePreview(){
   sceneCanvas.width=1000;sceneCanvas.height=600;
   sceneCtx.setTransform(1,0,0,1,0,0);
@@ -1403,6 +1406,9 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       mode:$("highlight-edges").checked?"light-faces":"silhouette",
       selectedTargets:state.selectedChoiceIndexes.size,selectedColorRules:state.colorSelections.length,
       editor:state.editorOpenResult===true?"opened":state.editorOpenResult==="saved"?"saved":state.editorOpenResult===false?"error":"not-opened",
+      preview:{visible:hasVisibleScenePreview(),
+        mode:state.scene?.previewFallback?"texture-fallback":"assembled",
+        imageCount:state.scene?.imageTiles?.length||state.scene?.items?.length||0},
       result:state.result?{vertices:state.result.mask.stats.vertices,
         highlightApplied:state.result.mask.stats.highlightApplied,
         mobileQualityPassed:state.result.mask.stats.mobileQualityPassed,
@@ -1823,9 +1829,14 @@ async function connectEditor(auto=false,choose=false){
     state.bridge={session:opened.session,source:opened.source,importedAt:Date.now()};
     bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
     await addFiles(files,true);
-    if(state.scene?.items?.length)
-      bridgeStatus("Project scene loaded · choose layers or sample colors, then press Make Mask to apply the result in Spine.");
-    else bridgeStatus("Project loaded, but no visible region scene could be assembled. Check its active skin and referenced images.",true);
+    if(hasVisibleScenePreview()){
+      const fallback=state.scene?.previewFallback===true;
+      bridgeStatus(fallback
+        ? "Project loaded · imported texture preview is visible. Check the attachment path if you need the fully assembled scene."
+        : "Project scene loaded · choose layers or sample colors, then press Make Mask to apply the result in Spine.");
+    }else{
+      bridgeStatus("Project loaded, but no previewable textures were imported. Check the active skin and exported image files.",true);
+    }
   }catch(error){
     const message=String(error?.message||error);
     if(/outdated|update required|missing bridge capability/i.test(message))bridgeNeedsUpdate=true;
