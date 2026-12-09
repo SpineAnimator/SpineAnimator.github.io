@@ -256,6 +256,17 @@ try {
   const scene=page.locator('#scene-preview');
   assert.equal(await scene.isVisible(),true,
     'a loaded Spine project must show the full assembled scene');
+  const sceneCanvasLayout=await scene.evaluate(el=>{
+    const canvas=el.getBoundingClientRect(),stage=el.parentElement.getBoundingClientRect();
+    return {canvas:{top:canvas.top,bottom:canvas.bottom,width:canvas.width,height:canvas.height},
+      stage:{top:stage.top,bottom:stage.bottom,width:stage.width,height:stage.height},
+      contained:canvas.top>=stage.top&&canvas.bottom<=stage.bottom+1,
+      aspect:canvas.width/canvas.height};
+  });
+  assert.equal(sceneCanvasLayout.contained,true,
+    'scene canvas hitbox must remain inside its clipped stage: '+JSON.stringify(sceneCanvasLayout));
+  assert.ok(Math.abs(sceneCanvasLayout.aspect-5/3)<0.05,
+    'full scene canvas must preserve its 5:3 display aspect ratio: '+JSON.stringify(sceneCanvasLayout));
   const sceneBounds=await scene.evaluate(el=>{
     const r=el.getBoundingClientRect(),fit=Math.min(r.width/el.width,r.height/el.height);
     const width=el.width*fit,height=el.height*fit;
