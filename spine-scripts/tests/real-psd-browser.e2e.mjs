@@ -1253,6 +1253,8 @@ try {
       layerCount: state.layerTreeDiagnostic?.layerCount ?? 0,
       diagnosticStatus: state.layerTreeDiagnostic?.status ?? null,
       header: state.layerTreeDiagnostic?.header ?? null,
+      compositePixelData: state.layerTreeDiagnostic?.compositePixelData ?? null,
+      compositeAlphaSemantics: state.layerTreeDiagnostic?.compositeAlphaSemantics ?? null,
       layers: state.layerTreeDiagnostic?.layers ?? layerTreeDiagnostic,
       status: state.status,
       parseFailure: state.parseFailure,
