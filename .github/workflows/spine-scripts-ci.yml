@@ -14,6 +14,8 @@ on:
   pull_request:
     paths:
       - 'spine-scripts/**'
+      - 'layer-effects.js'
+      - 'psd-layer-renderer.js'
       - 'robots.txt'
       - 'sitemap.xml'
       - 'index.html'
