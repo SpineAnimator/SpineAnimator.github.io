@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require=createRequire(import.meta.url);
-const {rasterizeLayerSource,applyRasterMask}=require('../../psd-layer-renderer.js');
+const {rasterizeLayerSource,applyRasterMask,applyVectorMask}=require('../../psd-layer-renderer.js');
 
 test('raster mask multiplies source alpha and preserves RGB',()=>{
   const source={width:2,height:1,data:new Uint8ClampedArray([255,10,20,255,30,40,50,128])};
