@@ -1,4 +1,4 @@
-import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, maskVertices, findSpineTextureIndex } from "./core.js?v=spine-texture-glob-20261209-1";
+import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, maskVertices, findSpineTextureIndex } from "./core.js?v=multi-slot-mask-export-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
