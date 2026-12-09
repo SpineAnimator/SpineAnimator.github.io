@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, lastScenePickDiagnostic: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
+const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, sceneMode: "layers", lastScenePickDiagnostic: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
 
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
@@ -111,7 +111,7 @@ function renderSelectionTree(){
  for(let i=0;i<(state.choices||[]).length;i++){const c=state.choices[i],k=c.slot+"|"+c.attachment+"|"+c.path;if(seen.has(k))continue;seen.add(k);state.treeChoices.push({choiceIndex:i,choice:c});}
  const children=new Map();for(const b of state.json.bones||[]){const p=b.parent||"";if(!children.has(p))children.set(p,[]);children.get(p).push(b);}
  const entriesForSlot=name=>state.treeChoices.filter(e=>e.choice.slot===name);
- const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();renderScenePreview();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;selectSource();updateMakeButton();status("Layer selection updated. Press Make Mask when ready.");});return input;};
+ const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();renderScenePreview();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;selectSource(false,true);updateMakeButton();status("Layer selection updated. Press Make Mask when ready.");});return input;};
  const drawBone=(bone,parent,level)=>{const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(bone.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,bone.name,"bone",bone.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
   for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
   for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
@@ -194,12 +194,33 @@ function activeSceneItems() {
   }
   return items;
 }
-function renderScenePreview() {
+function drawSceneColorSelectionOverlay(){
+  if(!state.colorSelections.length)return;
+  const pixels=sceneCtx.getImageData(0,0,sceneCanvas.width,sceneCanvas.height);
+  const data=pixels.data,includes=state.colorSelections.filter(rule=>rule.mode==="include"),
+    excludes=state.colorSelections.filter(rule=>rule.mode==="exclude");
+  const matches=(offset,rule)=>{
+    const r=data[offset]-rule.color[0],g=data[offset+1]-rule.color[1],b=data[offset+2]-rule.color[2];
+    const tolerance=Number(rule.tolerance??COLOR_SAMPLE_TOLERANCE);
+    return .299*r*r+.587*g*g+.114*b*b<=tolerance*tolerance;
+  };
+  for(let p=0;p<data.length;p+=4){
+    if(data[p+3]<24)continue;
+    const excluded=excludes.some(rule=>matches(p,rule));
+    const included=!includes.length||includes.some(rule=>matches(p,rule));
+    if(excluded){data[p]=255;data[p+1]=Math.round(data[p+1]*.28);data[p+2]=Math.round(data[p+2]*.28);}
+    else if(includes.length&&included){data[p]=Math.round(data[p]*.28);data[p+1]=255;data[p+2]=Math.round(data[p+2]*.58);}
+    else if(includes.length){data[p]=Math.round(data[p]*.3);data[p+1]=Math.round(data[p+1]*.3);data[p+2]=Math.round(data[p+2]*.3);}
+  }
+  sceneCtx.putImageData(pixels,0,0);
+}
+function renderScenePreview(){
   sceneCanvas.width=1000;sceneCanvas.height=600;
   sceneCtx.setTransform(1,0,0,1,0,0);
   sceneCtx.clearRect(0,0,sceneCanvas.width,sceneCanvas.height);
   sceneCtx.fillStyle="#101010";sceneCtx.fillRect(0,0,sceneCanvas.width,sceneCanvas.height);
   if(!state.json){
+    const imageTiles=[];
     if(state.images.length){
       const gap=18,cols=Math.min(3,state.images.length),cellW=(sceneCanvas.width-gap*(cols+1))/cols;
       const rows=Math.ceil(state.images.length/cols),cellH=(sceneCanvas.height-gap*(rows+1))/rows;
@@ -207,15 +228,20 @@ function renderScenePreview() {
         const col=index%cols,row=Math.floor(index/cols),x=gap+col*(cellW+gap),y=gap+row*(cellH+gap);
         const fit=Math.min((cellW-12)/record.image.width,(cellH-32)/record.image.height);
         const w=record.image.width*fit,h=record.image.height*fit;
-        sceneCtx.drawImage(record.image,x+(cellW-w)/2,y+8+(cellH-32-h)/2,w,h);
+        const drawX=x+(cellW-w)/2,drawY=y+8+(cellH-32-h)/2;
+        sceneCtx.drawImage(record.image,drawX,drawY,w,h);
+        imageTiles.push({record,x:drawX,y:drawY,width:w,height:h});
         sceneCtx.fillStyle="#bbb";sceneCtx.font="14px system-ui";sceneCtx.textAlign="center";
         sceneCtx.fillText(record.file.name,x+cellW/2,y+cellH-8,cellW-12);
       });
+      state.scene={items:[],imageTiles};
+      drawSceneColorSelectionOverlay();
     }else{
       sceneCtx.fillStyle="#888";sceneCtx.font="18px system-ui";sceneCtx.textAlign="center";
       sceneCtx.fillText("Open a Spine project to preview its complete scene",500,300);
+      state.scene={items:[],imageTiles:[]};
     }
-    state.scene=null;return;
+    return;
   }
   let bones,sourceItems;
   try{bones=setupBoneMatrices();sourceItems=activeSceneItems();}
@@ -261,6 +287,7 @@ function renderScenePreview() {
       offsetX+(m[4]-minX)*scale,offsetY+(maxY-m[5])*scale);
     sceneCtx.drawImage(item.im,0,0);sceneCtx.restore();
   }
+  drawSceneColorSelectionOverlay();
   for(const item of ordered){
     if(!state.selectedChoiceIndexes.has(item.entry.choiceIndex))continue;
     const corners=item.corners.map(([x,y])=>[offsetX+(x-minX)*scale,offsetY+(maxY-y)*scale]);
@@ -278,14 +305,21 @@ function scenePointFromEvent(event){
   if(x<0||y<0||x>=drawWidth||y>=drawHeight)return null;
   return{x:x/drawWidth*sceneCanvas.width,y:y/drawHeight*sceneCanvas.height};
 }
-function selectSceneObject(event){
-  const scene=state.scene,point=scenePointFromEvent(event);
-  if(!scene||!point){
-    state.lastScenePickDiagnostic={received:true,sceneReady:!!scene,canvasPoint:point||null,hit:null,checks:[]};
-    return;
+function sceneHitAt(point){
+  const scene=state.scene;
+  if(!scene||!point)return null;
+  if(!state.json){
+    for(let index=(scene.imageTiles||[]).length-1;index>=0;index--){
+      const tile=scene.imageTiles[index];
+      if(point.x<tile.x||point.y<tile.y||point.x>=tile.x+tile.width||point.y>=tile.y+tile.height)continue;
+      const x=Math.max(0,Math.min(tile.record.image.width-1,Math.floor((point.x-tile.x)/tile.width*tile.record.image.width)));
+      const y=Math.max(0,Math.min(tile.record.image.height-1,Math.floor((point.y-tile.y)/tile.height*tile.record.image.height)));
+      const alpha=imagePixelAt(tile.record.image,x,y).alpha;
+      if(alpha>=24)return{tile,item:{im:tile.record.image},x,y,alpha};
+    }
+    return null;
   }
   const world=[scene.minX+(point.x-scene.offsetX)/scene.scale,scene.maxY-(point.y-scene.offsetY)/scene.scale];
-  let hit=null;
   const checks=[];
   for(let index=scene.items.length-1;index>=0;index--){
     const item=scene.items[index],local=pointThroughMatrix(item.inverse,world);
@@ -298,26 +332,89 @@ function selectSceneObject(event){
     const alpha=imagePixelAt(item.im,x,y).alpha;
     checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
       imageSize:[item.im.width,item.im.height],inBounds:true,alpha});
-    if(alpha<24)continue;
-    hit=item.entry.choiceIndex;break;
+    if(alpha>=24)return{item,x,y,alpha,world,checks};
   }
-  const hitChoice=hit===null?null:state.treeChoices.find(entry=>entry.choiceIndex===hit)?.choice;
+  return{item:null,world,checks};
+}
+function setSceneMode(mode){
+  state.sceneMode=mode==="colors"?"colors":"layers";
+  const selecting=state.sceneMode==="layers";
+  const layerButton=$("scene-select-mode"),colorButton=$("scene-color-mode");
+  layerButton?.setAttribute("aria-pressed",String(selecting));
+  colorButton?.setAttribute("aria-pressed",String(!selecting));
+  if(sceneCanvas)sceneCanvas.dataset.mode=state.sceneMode;
+  const instructions=$("scene-instructions");
+  if(instructions)instructions.textContent=selecting
+    ?"Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it."
+    :"Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.";
+}
+function addSceneColorSample(hit,event){
+  const image=hit.item.im, sample=imagePixelAt(image,hit.x,hit.y);
+  if(sample.alpha<24){status("Transparent pixel. Sample visible artwork on the scene.",true);return false;}
+  const mode=event.altKey?"exclude":"include";
+  const existing=state.colorSelections.findIndex(rule=>rule.mode===mode&&colorSamplesMatch(rule,sample.color));
+  if(existing>=0){
+    state.colorSelections.splice(existing,1);
+    status("Removed "+mode+" color #"+colorHex(sample.color)+". Press Make Mask to update the contour.");
+  }else{
+    if(state.colorSelections.length>=24){status("The color selection is limited to 24 samples. Remove a sample before adding another.",true);return false;}
+    state.colorSelections.push({mode,color:sample.color,tolerance:COLOR_SAMPLE_TOLERANCE});
+    state.editorOpenResult=null;
+    status((mode==="exclude"?"Excluded ":"Included ")+"color #"+colorHex(sample.color)+". Press Make Mask to update the contour.");
+  }
+  return true;
+}
+function handleSceneColorPick(event){
+  const point=scenePointFromEvent(event),hit=sceneHitAt(point);
+  if(!hit?.item){status("Click visible artwork in the full scene to sample a color.",true);return;}
+  if(hit.item.entry){
+    if(!state.selectedChoiceIndexes.has(hit.item.entry.choiceIndex))
+      state.selectedChoiceIndexes.add(hit.item.entry.choiceIndex);
+    syncTreeChecks();
+    selectSource(false,true);
+  }else if(hit.tile){
+    state.source=hit.tile.record.image;
+    state.sourceFile=hit.tile.record.file;
+    $("source-name").textContent=state.sourceFile.name+" · "+state.source.width+" × "+state.source.height;
+  }
+  if(!addSceneColorSample(hit,event))return;
+  clearResult();
+  renderScenePreview();
+  renderColorSelections();
+  updateMakeButton();
+}
+function selectSceneObject(event){
+  const scene=state.scene,point=scenePointFromEvent(event),hit=sceneHitAt(point);
+  if(!scene||!point||!hit?.item){
+    state.lastScenePickDiagnostic={received:true,sceneReady:!!scene,canvasPoint:point||null,hit:null,checks:hit?.checks||[]};
+    if(state.json)state.selectedChoiceIndexes.clear();
+    syncTreeChecks();renderScenePreview();clearResult();
+    state.editorOpenResult=null;state.actionErrorLabel=null;
+    selectSource(false,true);updateMakeButton();
+    status("Scene selection cleared. Choose a layer or sample colors, then press Make Mask.");
+    return;
+  }
+  if(hit.tile){
+    state.source=hit.tile.record.image;
+    state.sourceFile=hit.tile.record.file;
+    $("source-name").textContent=state.sourceFile.name+" · "+state.source.width+" × "+state.source.height;
+    state.editorOpenResult=null;state.actionErrorLabel=null;
+    showPreview();clearResult();updateMakeButton();
+    status("Selected "+state.sourceFile.name+". Switch to Sample colors to choose colors, then press Make Mask.");
+    return;
+  }
+  const choice=hit.item.entry.choice,hitChoice=choice;
   state.lastScenePickDiagnostic={
-    received:true,canvasPoint:point,worldPoint:world,
+    received:true,canvasPoint:point,worldPoint:hit.world,
     scene:{minX:scene.minX,maxY:scene.maxY,scale:scene.scale,offsetX:scene.offsetX,offsetY:scene.offsetY},
-    checks,hit:hitChoice?{choiceIndex:hit,slot:hitChoice.slot,attachment:hitChoice.attachment}:null
+    checks:hit.checks,hit:{choiceIndex:hit.item.entry.choiceIndex,slot:hitChoice.slot,attachment:hitChoice.attachment}
   };
-  if(hit===null)state.selectedChoiceIndexes.clear();
-  else if(state.selectedChoiceIndexes.has(hit))state.selectedChoiceIndexes.delete(hit);
-  else state.selectedChoiceIndexes.add(hit);
+  if(state.selectedChoiceIndexes.has(hit.item.entry.choiceIndex))state.selectedChoiceIndexes.delete(hit.item.entry.choiceIndex);
+  else state.selectedChoiceIndexes.add(hit.item.entry.choiceIndex);
   syncTreeChecks();renderScenePreview();clearResult();
   state.editorOpenResult=null;state.actionErrorLabel=null;
-  selectSource();updateMakeButton();
-  if(hit===null)status("Scene selection cleared. Choose a layer or sample colors, then press Make Mask.");
-  else{
-    const choice=state.treeChoices.find(entry=>entry.choiceIndex===hit)?.choice;
-    status(choice?"Selected "+choice.slot+" / "+choice.attachment+". Press Make Mask when the layer and color selections are ready.":"Scene object selected.");
-  }
+  selectSource(false,true);updateMakeButton();
+  status("Selected "+choice.slot+" / "+choice.attachment+". Press Make Mask when the layer and color selections are ready.");
 }
 function pointThroughMatrix(matrix,point){
  return[
@@ -572,7 +669,7 @@ function renderPreviewImageChoices() {
     root.append(button);
   });
 }
-function selectSource(fromPicker = false) {
+function selectSource(fromPicker = false, preserveColors = false) {
   const previousSource = state.source;
   const selected = targetInput.value === ""
     ? state.treeChoices.find(entry => state.selectedChoiceIndexes.has(entry.choiceIndex))?.choice || null
@@ -601,8 +698,7 @@ function selectSource(fromPicker = false) {
   state.source = imageRecord?.image || null;
   state.sourceFile = imageRecord?.file || null;
   if (state.source !== previousSource) {
-    state.colorSelections = [];
-    state.editorOpenResult = null;
+    if(!preserveColors)state.editorOpenResult = null;
     renderColorSelections();
   }
   if (state.source) {
@@ -815,7 +911,13 @@ function handlePreviewColorPick(event) {
   renderColorSelections();
   updateMakeButton();
 }
-sceneCanvas.addEventListener("click",selectSceneObject);
+sceneCanvas.addEventListener("click",event=>{
+  if(state.sceneMode==="colors"||event.altKey)handleSceneColorPick(event);
+  else selectSceneObject(event);
+});
+$("scene-select-mode").addEventListener("click",()=>setSceneMode("layers"));
+$("scene-color-mode").addEventListener("click",()=>setSceneMode("colors"));
+setSceneMode("layers");
 canvas.addEventListener("click", handlePreviewColorPick);
 canvas.addEventListener("contextmenu", event => {
   if (event.altKey) event.preventDefault();
@@ -1122,8 +1224,6 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       return matched.map(entry=>({choiceIndex:entry.choiceIndex,slot:entry.choice.slot,
         attachment:entry.choice.attachment,skin:entry.choice.skin,path:entry.choice.path}));
     },
-    // Agents can prepare selections, but generation is authorized only by
-    // the visible Make Mask / Generate mask button's one-shot user action.
     makeMask:async()=>{
       if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate and open the selected mask in Spine.");
       explicitMakeMaskAction=false;
