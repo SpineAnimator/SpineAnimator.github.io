@@ -161,6 +161,53 @@ test('keeps bright faces, counters and shadow exclusions in automatic highlight 
 });
 
 
+test('falls back to the full alpha silhouette when light-face detail exceeds the mobile vertex budget', () => {
+  const cols = 10, rows = 5, shape = 13;
+  const width = cols * 22 + 12, height = rows * 20 + 12;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x, y, rgba) => data.set(rgba, (y * width + x) * 4);
+  for (let y = 5; y < height - 5; y++) for (let x = 5; x < width - 5; x++)
+    paint(x, y, [54, 24, 14, 255]);
+  for (let y = 8; y < height - 8; y++) for (let x = 8; x < width - 8; x++)
+    if (x % 23 < 14) paint(x, y, [150, 70, 35, 255]);
+
+  // Two transparent counters must remain open after the safe silhouette fallback.
+  for (const [x0, y0] of [[40, 30], [160, 50]]) {
+    for (let y = y0; y < y0 + 15; y++) for (let x = x0; x < x0 + 8; x++)
+      data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
+  }
+
+  // A deterministic set of irregular bright faces creates a detailed highlight
+  // contour that cannot meet the 240-vertex budget without losing face pixels.
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let row = 0; row < rows; row++) for (let column = 0; column < cols; column++) {
+    const x0 = 13 + column * 22, y0 = 13 + row * 20;
+    for (let y = 0; y < shape; y++) for (let x = 0; x < shape; x++) {
+      const edge = x === 0 || y === 0 || x === shape - 1 || y === shape - 1;
+      if (!edge || random() > .28) paint(x0 + x, y0 + y, [245, 226, 160, 255]);
+    }
+  }
+
+  const result = imageMask({ width, height, data }, { highlightFaces: true });
+  assert.equal(result.stats.highlightRequested, true);
+  assert.equal(result.stats.highlightApplied, false);
+  assert.equal(result.stats.highlightReason, 'mobile_quality_fallback');
+  assert.equal(result.stats.innerHolesPreserved, true);
+  assert.ok(result.stats.slits >= 2, 'both internal counters must be routed as invisible slits');
+  assert.equal(result.stats.mobileQualityPassed, true);
+  assert.ok(result.points.length <= 240);
+  assert.equal(result.visibleAlpha[10 * width + 10], 255,
+    'full silhouette fallback must retain the mid-tone artwork instead of clipping only bright faces');
+  assert.equal(result.visibleAlpha[35 * width + 43], 0,
+    'the first transparent counter must stay transparent');
+  assert.equal(result.visibleAlpha[55 * width + 163], 0,
+    'the second transparent counter must stay transparent');
+});
+
 test('traces a compact text-like layer with many counters and fragmented highlights', () => {
   const width = 182, height = 66;
   const data = new Uint8ClampedArray(width * height * 4);
