@@ -116,8 +116,10 @@
       const blend=String(layer.blendMode||'normal').toLowerCase();
       if(layer.adjustment)addUnsupported(name,'adjustment layers are not supported');
       if(hasData(layer.text)||hasData(layer.textData)||hasData(layer.typeTool))addUnsupported(name,'text layers are not supported');
-      if(hasData(layer.mask)||hasData(layer.userMask)||hasData(layer.realMask)||hasData(layer.layerMask))addUnsupported(name,'layer masks are not supported');
-      if(hasData(layer.vectorMask)||hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(name,'vector layers or vector masks are not supported');
+      const rasterMask=layer.mask?.imageData||layer.mask?.canvas||layer.realMask?.imageData||layer.realMask?.canvas||layer.userMask?.imageData||layer.userMask?.canvas;
+      if((hasData(layer.mask)||hasData(layer.realMask)||hasData(layer.userMask))&&!rasterMask)addUnsupported(name,'mask metadata has no raster pixels for baking');
+      if(hasData(layer.vectorMask)&&(!Array.isArray(layer.vectorMask.paths)||!layer.vectorMask.paths.length))addUnsupported(name,'vector mask path data is unavailable');
+      if(hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(name,'vector fill or shape source is not supported');
       if(hasData(layer.layerEffects)||hasData(layer.filterMask))addUnsupported(name,'legacy layer effects and filter masks are not supported');
       if(layer.clipping)addUnsupported(name,'clipping masks are not supported');
       if(blend&&!['normal','pass through','passthrough'].includes(blend))addUnsupported(name,'blend mode '+blend+' is not supported');
@@ -186,7 +188,19 @@
           else record.kind='empty';
           continue;
         }
-        let attachmentSource=applyOpacity(rawCanvas,Math.max(0,Math.min(1,effectiveOpacity)),'PSD layer '+index+' "'+sourceName+'" opacity'),effectOffset={x:0,y:0};
+        let maskedCanvas=rawCanvas;
+        if(layer.mask||layer.realMask||layer.userMask||layer.vectorMask){
+          const maskRenderer=window.SpineLayerRenderer;
+          if(!maskRenderer?.rasterizeLayerSource)throw Error('PSD layer mask renderer failed to load.');
+          const sourcePixels=rawCanvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,rawCanvas.width,rawCanvas.height);
+          const maskResult=maskRenderer.rasterizeLayerSource({width:rawCanvas.width,height:rawCanvas.height,data:sourcePixels.data,layer,bounds:{x:left,y:top},documentSize:{width:psd.width,height:psd.height}});
+          for(const reason of maskResult.unsupported||[])addUnsupported(sourceName,reason);
+          if((maskResult.applied||[]).length){
+            maskedCanvas=document.createElement('canvas');maskedCanvas.width=maskResult.width;maskedCanvas.height=maskResult.height;
+            maskedCanvas.getContext('2d').putImageData(checkedImageData(maskResult.data,maskResult.width,maskResult.height,'PSD layer '+index+' "'+sourceName+'" mask output'),0,0);
+          }
+        }
+        let attachmentSource=applyOpacity(maskedCanvas,Math.max(0,Math.min(1,effectiveOpacity)),'PSD layer '+index+' "'+sourceName+'" opacity'),effectOffset={x:0,y:0};
         if(hasData(layer.effects)){
           const rasterizer=window.SpineLayerEffects;
           if(!rasterizer?.rasterizeLayerEffects)throw Error('PSD layer-effect rasterizer failed to load.');
