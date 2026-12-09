@@ -57,13 +57,12 @@
     const fillRules=new Set(paths.map(path=>path.fillRule||'non-zero'));
     if(fillRules.size>1)throw new Error('Mixed vector mask fill rules require a dedicated compositor');
     if(typeof document==='undefined')throw new Error('Vector mask rasterization requires a browser canvas');
-    const alpha=new Uint8ClampedArray(input.width*input.height);
+    const canvas=document.createElement('canvas');canvas.width=input.width;canvas.height=input.height;
+    const ctx=canvas.getContext('2d');
+    ctx.beginPath();
     for(const path of paths){
       const knots=path.knots||[];
       if(knots.length<2)continue;
-      const canvas=document.createElement('canvas');canvas.width=input.width;canvas.height=input.height;
-      const ctx=canvas.getContext('2d');
-      ctx.beginPath();
       const firstAnchor=pointXY(knots[0],1);
       ctx.moveTo(firstAnchor.x-layerBounds.x,firstAnchor.y-layerBounds.y);
       for(let i=1;i<knots.length;i++){
@@ -74,13 +73,9 @@
         ctx.bezierCurveTo(c1.x-layerBounds.x,c1.y-layerBounds.y,c2.x-layerBounds.x,c2.y-layerBounds.y,end.x-layerBounds.x,end.y-layerBounds.y);
       }
       if(!path.open)ctx.closePath();
-      ctx.fill(path.fillRule==='even-odd'?'evenodd':'nonzero');
-      const coverage=ctx.getImageData(0,0,input.width,input.height).data;
-      for(let p=0;p<alpha.length;p++){
-        const next=coverage[p*4+3]/255,previous=alpha[p]/255;
-        alpha[p]=Math.round((next+previous*(1-next))*255);
-      }
     }
+    ctx.fill(vectorMask.fillRule==='even-odd'?'evenodd':'nonzero');
+    const alpha=ctx.getImageData(0,0,input.width,input.height).data;
     const data=new Uint8ClampedArray(input.data);
     const invert=(vectorMask.invert===true)!==(vectorMask.fillStartsWithAllPixels===true);
     const density=Math.max(0,Math.min(255,Number.isFinite(vectorMask.density)?vectorMask.density:255))/255;
