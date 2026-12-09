@@ -777,3 +777,39 @@ test('routes a letter counter around enclosed cavities when no straight slit is 
   assert.equal(queue.length, opened.reduce((sum, value) => sum + value, 0),
     'opening the counter must not disconnect the foreground ring');
 });
+
+
+test('re-export removes only valid tool-generated masks and preserves original slots and source', () => {
+  const skeleton = {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'auto_mask_old_a', bone: 'root', attachment: 'clip' },
+      { name: 'layerA', bone: 'root', attachment: 'artA' },
+      { name: 'auto_mask_old_b', bone: 'root', attachment: 'clip' },
+      { name: 'layerB', bone: 'root', attachment: 'artB' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      auto_mask_old_a: { clip: { type: 'clipping', end: 'layerA', vertexCount: 3, vertices: [0, 0, 1, 0, 0, 1] } },
+      auto_mask_old_b: { clip: { type: 'clipping', end: 'layerB', vertexCount: 3, vertices: [0, 0, 1, 0, 0, 1] } },
+      layerA: { artA: { type: 'region', path: 'artA' } },
+      layerB: { artB: { type: 'region', path: 'artB' } }
+    } }],
+    animations: { idle: { drawOrder: [{ time: 0, offsets: [{ slot: 'layerB', offset: -1 }] }] } }
+  };
+  const before = JSON.stringify(skeleton);
+  const masks = [
+    { slot: 'layerA', skin: 'default', attachment: 'artA', clipBone: 'root', points: [[0, 0], [10, 0], [0, 10]] },
+    { slot: 'layerB', skin: 'default', attachment: 'artB', clipBone: 'root', points: [[0, 0], [20, 0], [0, 20]] }
+  ];
+  const output = exportLocalEditorSlotMasks(skeleton, masks);
+  assert.equal(JSON.stringify(skeleton), before, 'source project must remain untouched');
+  assert.deepEqual(output.json.slots.map(slot => slot.name), [
+    'auto_mask_layerA', 'layerA', 'auto_mask_layerB', 'layerB'
+  ]);
+  assert.equal(output.json.skins[0].attachments.auto_mask_old_a, undefined);
+  assert.equal(output.json.skins[0].attachments.auto_mask_old_b, undefined);
+  assert.equal(output.json.skins[0].attachments.auto_mask_layerA.clip.type, 'clipping');
+  assert.equal(output.json.skins[0].attachments.auto_mask_layerB.clip.type, 'clipping');
+  assert.ok(output.json.animations.idle, 'animation data must be preserved');
+});
