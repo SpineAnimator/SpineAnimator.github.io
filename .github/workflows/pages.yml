@@ -594,13 +594,19 @@ jobs:
             grep -Fq 'id="do-all"' "$RUNNER_TEMP/mask-tool.html" || return 1
             grep -Fq 'id="quick-install-bridge"' "$RUNNER_TEMP/mask-tool.html" || return 1
             grep -Fq 'id="linux-result-link"' "$RUNNER_TEMP/mask-tool.html" || return 1
-            grep -Fq 'app.js?v=repeated-make-mask-e2e-20261209' "$RUNNER_TEMP/mask-tool.html" || return 1
+            # Cache-busting identifiers evolve with frontend changes; verify the served
+            # script reference exists instead of pinning an obsolete identifier.
+            grep -Eq 'src="\\./app\\.js\\?v=[A-Za-z0-9._-]+"' "$RUNNER_TEMP/mask-tool.html" || return 1
             for asset in app.js core.js linux-api.js; do
               curl -fLsS --max-time 15 \
                 "https://spineanimator.github.io/Spine-Mask-Tool/$asset?check=$GITHUB_SHA" \
                 -o "$RUNNER_TEMP/mask-$asset" || return 1
               node --input-type=module --check < "$RUNNER_TEMP/mask-$asset" || return 1
             done
+            # Verify the live deployment includes the atlas-backed attachment fix.
+            grep -Fq 'parseSpineAtlas(await file.text())' "$RUNNER_TEMP/mask-app.js" || return 1
+            grep -Fq 'atlas-region-page-textures' "$RUNNER_TEMP/mask-app.js" || return 1
+            grep -Fq 'export function parseSpineAtlas' "$RUNNER_TEMP/mask-core.js" || return 1
             return 0
           }
           VERIFIED=0
