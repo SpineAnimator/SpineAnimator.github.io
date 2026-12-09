@@ -232,9 +232,11 @@ try {
     'the separate color-preview block must be removed from the visible layout');
   assert.equal(await page.locator('#preview-image-picker').isVisible(),false,
     'color sampling must not require switching to a separate texture thumbnail');
-  await unifiedScene.scrollIntoViewIfNeeded();
   await page.locator('#scene-color-mode').click();
   assert.equal(await page.locator('#scene-color-mode').getAttribute('aria-pressed'),'true');
+  // Mode activation scrolls the preview panel to its toolbar; re-scroll the
+  // scene canvas itself into view before sending sampling clicks.
+  await unifiedScene.scrollIntoViewIfNeeded();
   const sceneSamples=await unifiedScene.evaluate(el=>{
     const context=el.getContext('2d',{willReadFrequently:true});
     const pixels=context.getImageData(0,0,el.width,el.height).data;
