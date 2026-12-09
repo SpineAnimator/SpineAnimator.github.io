@@ -283,21 +283,36 @@ try {
   assert.equal(await scene.isVisible(),true,
     'a loaded Spine project must show the full assembled scene');
   await scene.scrollIntoViewIfNeeded();
-  const sceneBounds=await scene.evaluate(el=>{
-    const r=el.getBoundingClientRect(),fit=Math.min(r.width/el.width,r.height/el.height);
-    const width=el.width*fit,height=el.height*fit;
-    return {left:r.left+(r.width-width)/2,top:r.top+(r.height-height)/2,width,height};
+  // Pick a point from the first rendered texture run (the body fixture), not
+  // from an assumed fraction of the blank canvas surrounding the scene.
+  const sceneTarget=await scene.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const fit=Math.min(rect.width/el.width,rect.height/el.height);
+    const drawWidth=el.width*fit,drawHeight=el.height*fit;
+    const left=rect.left+(rect.width-drawWidth)/2;
+    const top=rect.top+(rect.height-drawHeight)/2;
+    const y=Math.floor(el.height/2);
+    const row=el.getContext('2d',{willReadFrequently:true}).getImageData(0,y,el.width,1).data;
+    let first=-1,last=-1;
+    for(let x=0;x<el.width;x++){
+      const p=x*4;
+      const texturePixel=row[p]>200&&row[p+1]>120&&row[p+1]<220&&row[p+2]>50&&row[p+2]<120&&row[p+3]>0;
+      if(texturePixel){if(first<0)first=x;last=x;}
+      else if(first>=0)break;
+    }
+    if(first<0)return {first,last,rgba:null};
+    const x=Math.floor((first+last)/2);
+    const rgba=Array.from(row.subarray(x*4,x*4+4));
+    return {first,last,x,y,rgba,
+      clientX:left+(x+.5)*fit,clientY:top+(y+.5)*fit};
   });
-  const clickScene=async fraction=>page.mouse.click(
-    sceneBounds.left+sceneBounds.width*fraction,
-    sceneBounds.top+sceneBounds.height*.5
-  );
+  assert.ok(sceneTarget.first>=0&&sceneTarget.last>sceneTarget.first,
+    'the body texture must be visibly rendered in the assembled scene: '+JSON.stringify(sceneTarget));
+  await page.mouse.click(sceneTarget.clientX,sceneTarget.clientY);
   assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).length),0,
     'multi-region import must not guess which Spine attachment to mask');
-  // The first 48 px texture is centered at x=-30 in a 108-unit scene;
-  // its center is at 24/108 = 0.222 of the rendered scene width.
-  await clickScene(.22);
+
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
     'clicking artwork in the assembled scene must select its Spine layer');
