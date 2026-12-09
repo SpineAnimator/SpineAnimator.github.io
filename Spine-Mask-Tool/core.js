@@ -649,7 +649,7 @@ function paintLine(mask, w, h, x1, y1, x2, y2, value, width) {
     }
   }
 }
-function safeSlit(hole, mask, outside, w, h) {
+export function safeSlit(hole, mask, outside, w, h) {
   const candidates = [], seen = new Set();
   // Straight shortest cuts can sever narrow bridges. Check each candidate
   // on a temporary mask and accept only cuts preserving a connected foreground.
