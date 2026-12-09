@@ -40,9 +40,11 @@ test('inner-shadow rejects out-of-range choke and RGB values without modifying p
   }
 });
 
-test('inner shadow with another active effect fails closed until Photoshop order is verified',()=>{
+test('inner shadow with another active effect fails closed atomically until Photoshop order is verified',()=>{
   const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[{enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},angle:45,opacity:1,color:{r:0,g:0,b:0}}],solidFill:{enabled:true,color:{r:200,g:100,b:50},opacity:1}}});
-  assert.ok(result.unsupported.some(item=>item==='innerShadow: combined Photoshop effect ordering is not verified'));assert.ok(!result.applied.includes('innerShadow'));
+  assert.deepEqual([...result.data],[40,80,120,255]);assert.deepEqual(result.applied,[]);
+  assert.ok(result.unsupported.some(item=>item.startsWith('innerShadow: combined Photoshop effect ordering is not verified')));
+  assert.ok(result.unsupported.some(item=>item.startsWith('solidFill: mixed Photoshop effect ordering is not verified')));
 });
 
 test('drop shadow requiring global light fails closed when document angle is absent',()=>{
@@ -76,9 +78,11 @@ test('disabled Photoshop effects do not alter source pixels or report unsupporte
   assert.deepEqual([...result.data],[40,80,120,255]);assert.deepEqual(result.applied,[]);assert.deepEqual(result.unsupported,[]);
 });
 
-test('effect renderer reports unsupported effect types without discarding supported output',()=>{
+test('mixed supported and unsupported effect types fail closed without partial compositing',()=>{
   const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[{enabled:true}],solidFill:{enabled:true,color:{r:200,g:100,b:50},opacity:1}}});
-  assert.deepEqual(result.applied,['solidFill']);assert.ok(result.unsupported.some(item=>item.startsWith('innerShadow')));assert.equal(result.data.length,4);assert.equal(result.data[3],255);
+  assert.deepEqual([...result.data],[40,80,120,255]);assert.deepEqual(result.applied,[]);
+  assert.ok(result.unsupported.some(item=>item.startsWith('innerShadow: combined Photoshop effect ordering is not verified')));
+  assert.ok(result.unsupported.some(item=>item.startsWith('solidFill: mixed Photoshop effect ordering is not verified')));
 });
 
 test('solid-color stroke supports ag-psd RGBA colors and applies color alpha',()=>{
