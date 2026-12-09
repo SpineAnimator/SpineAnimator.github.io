@@ -412,6 +412,8 @@ try {
     'Agent Generate must return to idle while preserving the two selected layer targets');
   assert.equal(await page.locator('#generate').isEnabled(),true,
     'Agent Generate must be ready for another explicit mask operation');
+  assert.equal(downloadCount,1,'the explicit two-layer Agent action must produce exactly one ZIP');
+  downloadCount=0;
   await page.locator('#agent-toggle').click();
 
   // The Spine picker imports the project only. It must not generate or export
