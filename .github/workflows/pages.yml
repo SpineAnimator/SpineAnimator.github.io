@@ -1500,6 +1500,14 @@ jobs:
             page.on('requestfailed',r=>failedRequests.push({url:r.url(),error:r.failure()?.errorText||''}));
             page.on('response',r=>{const path=new URL(r.url()).pathname;if(path.endsWith('/app.js')||path.endsWith('/bundle.js'))appResponses.push({url:r.url(),status:r.status()});});
             const mockedPlans=new Map();
+            const ciVisualAnalysis=layerIds=>({
+              subject:{kind:'unclassified',confidence:0},
+              parts:layerIds.map((id,index)=>({
+                id:'ci-source-part-'+index,kind:'source-layer',confidence:1,
+                motionRole:index===0?'primary':'static',layerIds:[id],chains:[]
+              })),
+              warnings:[]
+            });
             page.on('request',r=>{
               if(r.url().includes('/api/psd-source'))sourceRequests.push(r.url());
               if(r.method()==='POST'&&new URL(r.url()).pathname==='/api/plan-async')planRequests.push(r.postDataJSON());
@@ -1532,6 +1540,7 @@ jobs:
                 assert.ok(requestId,'async planner must send X-Request-ID');
                 const layerIds=(planRequest.layers||[]).map(layer=>layer.id);
                 const validSmokePlan={
+                  analysis:ciVisualAnalysis(layerIds),
                   scene:{
                     nodes:layerIds.map(id=>({id,asset:id})),
                     drawOrder:layerIds,
@@ -1576,6 +1585,7 @@ jobs:
                 }
                 const layerIds=(planRequest.layers||[]).map(layer=>layer.id);
                 const validSmokePlan={
+                  analysis:ciVisualAnalysis(layerIds),
                   scene:{
                     nodes:layerIds.map(id=>({id,asset:id})),
                     drawOrder:layerIds,
