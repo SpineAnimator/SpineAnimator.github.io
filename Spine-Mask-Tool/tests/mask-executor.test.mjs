@@ -154,6 +154,70 @@ test('builds one valid clipping polygon from disconnected artwork with counters'
   assert.ok(exported.json.animations.idle, 'animation was not preserved');
 });
 
+test('explicit color sampling takes precedence over automatic highlight segmentation', () => {
+  const width = 128, height = 96;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x0, y0, w, h, rgba) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++)
+      data.set(rgba, (y * width + x) * 4);
+  };
+
+  // A dark colored frame surrounds a bright face. The inner transparent
+  // counter must remain excluded when the artist explicitly samples the frame.
+  paint(5, 5, 118, 86, [34, 20, 12, 255]);
+  paint(18, 18, 92, 60, [245, 225, 145, 255]);
+  for (let y = 34; y < 62; y++) for (let x = 47; x < 81; x++)
+    data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
+
+  const result = imageMask({ width, height, data }, {
+    highlightFaces: true,
+    colorSelections: [{ mode: 'include', color: [34, 20, 12], tolerance: 0 }]
+  });
+  const at = (x, y) => result.visibleAlpha[y * width + x];
+
+  assert.equal(result.stats.highlightRequested, true);
+  assert.equal(result.stats.highlightApplied, false);
+  assert.equal(result.stats.highlightReason, 'explicit_color_selection');
+  assert.equal(at(10, 10), 255, 'the explicitly sampled dark frame must be included');
+  assert.equal(at(30, 30), 0, 'the unsampled bright face must be excluded');
+  assert.equal(at(60, 45), 0, 'the transparent counter must remain excluded');
+  assert.equal(result.stats.mobileQualityPassed, true);
+  assert.equal(result.stats.innerHolesPreserved, true);
+});
+
+test('uses a bounded size-aware optimizer for complex alpha contours while preserving holes', () => {
+  const width = 560, height = 560;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const cx = width / 2, cy = height / 2;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+    const radius = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+    const edge = 215 + 2.8 * Math.sin(angle * 137) + 2.1 * Math.cos(angle * 211);
+    if (radius >= 25 && radius <= edge) {
+      const p = (y * width + x) * 4;
+      data[p] = 178; data[p + 1] = 112; data[p + 2] = 58; data[p + 3] = 255;
+    }
+  }
+
+  const result = imageMask({ width, height, data }, { highlightFaces: false, simplify: 0 });
+
+  assert.ok(result.stats.verticesBeforeOptimization > result.stats.mobileVertexBudget,
+    'fixture must exercise the high-complexity simplification path');
+  assert.equal(result.stats.optimizationTimeLimitMs,
+    Math.min(8000, Math.max(2500, Math.ceil(result.stats.verticesBeforeOptimization * 1.5))),
+    'complex contours must receive a size-aware, bounded optimization window');
+  assert.ok(result.stats.optimizationElapsedMs <= result.stats.optimizationTimeLimitMs);
+  assert.equal(typeof result.stats.optimizationTimedOut, 'boolean');
+  assert.ok(result.stats.vertices <= 240);
+  assert.equal(result.stats.mobileQualityPassed, true);
+  assert.equal(result.stats.innerHolesPreserved, true);
+  assert.equal(result.visibleAlpha[cy * width + cx], 0,
+    'the central counter must remain excluded');
+  assert.equal(result.visibleAlpha[cy * width + cx + 60], 255,
+    'visible ring artwork must remain covered');
+});
+
 test('keeps bright faces, counters and shadow exclusions in automatic highlight mode', () => {
   const width = 118, height = 68;
   const rgba = new Uint8ClampedArray(width * height * 4);
