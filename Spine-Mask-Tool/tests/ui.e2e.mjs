@@ -113,14 +113,32 @@ async function importFixture(page,names,texture=png) {
     return false;
   });
 }
+async function importWildcardTextureFixture(page) {
+  const project=skeleton(['fr*']);
+  project.skins[0].attachments['fr*']['fr*'].path='images/fr*';
+  const files=[
+    {name:'wildcard.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))},
+    {name:'fr_head.png',mimeType:'image/png',buffer:png()}
+  ];
+  await page.locator('#project-files').setInputFiles(files);
+  await page.waitForFunction(()=>
+    document.querySelectorAll('#selection-tree input[type="checkbox"]').length===3);
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector('#scene-preview');
+    if(!canvas)return false;
+    const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=3;i<data.length;i+=4)if(data[i])return true;
+    return false;
+  });
+}
 async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
   await download.saveAs(path);
   const entries=execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim().split(/\r?\n/);
   const jsonName=entries.find(name=>name.endsWith('-mask.json'));
   assert.ok(jsonName,'export ZIP must contain the masked Spine JSON');
-  assert.ok(entries.includes('images/body.png') || entries.includes('images/eyes.png'),
-    'export ZIP must preserve the source region texture');
+  assert.ok(entries.some(name=>/^images\/.*\.(png|webp|jpe?g)$/i.test(name)),
+    'export ZIP must preserve at least one imported region texture');
   const exported=JSON.parse(execFileSync('unzip',['-p',path,jsonName],{encoding:'utf8'}));
   const clipSlot=exported.slots.find(slot=>slot.attachment==='clip');
   assert.ok(clipSlot,'exported skeleton must contain a clipping slot');
@@ -335,6 +353,19 @@ try {
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
   assert.equal(downloadCount,1,'the explicit single-region Make Mask action must produce exactly one ZIP');
+  // Exercise a Spine path wildcard ("fr*") resolving to one imported region PNG.
+  await page.reload({waitUntil:'domcontentloaded'});
+  await importWildcardTextureFixture(page);
+  await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
+  const wildcard=await makeZip(page,outDir);
+  assert.ok(wildcard.entries.includes('images/fr_head.png'),
+    'wildcard region matching must preserve the exact resolved texture in the ZIP');
+  assert.equal(wildcard.exported.skeleton.spine,'4.3.26');
+  const wildcardSkin=wildcard.exported.skins.find(item=>item.name==='default');
+  assert.equal(wildcardSkin.attachments['fr*']['fr*'].path,'fr_head',
+    'the output project must use the concrete texture filename so Spine Editor can reopen it');
+  downloadCount=0;
+
   // Start a fresh counter scope for the next import/selection-only scenario.
   downloadCount=0;
 
@@ -479,6 +510,18 @@ try {
   await page.locator('#agent-toggle').click();
   const multi=await makeZip(page,outDir,'#generate');
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
+  const multiClips=multi.exported.slots.filter(slot=>slot.attachment==='clip');
+  assert.equal(multiClips.length,2,
+    'selecting body and eyes must export two independent clipping slots, not one range mask');
+  const multiSkin=multi.exported.skins.find(item=>item.name==='default');
+  for(const target of ['body','eyes']){
+    const targetIndex=multi.exported.slots.findIndex(slot=>slot.name===target);
+    const clip=multi.exported.slots[targetIndex-1];
+    assert.equal(clip?.attachment,'clip',target+' must have its own clipping slot immediately before it');
+    assert.equal(multiSkin.attachments[clip.name].clip.end,target,
+      target+' clip must end at its own slot and must not intersect the next selected layer');
+  }
+
   assert.match(await page.locator('#generate').textContent(),/^Generate mask · 2$/,
     'Agent Generate must return to idle while preserving the two selected layer targets');
   assert.equal(await page.locator('#generate').isEnabled(),true,

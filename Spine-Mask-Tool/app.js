@@ -1,4 +1,4 @@
-import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices } from "./core.js?v=manual-make-mask-20261209";
+import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, maskVertices, findSpineTextureIndex } from "./core.js?v=multi-slot-full-spine-explicit-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
@@ -145,7 +145,32 @@ function setupBoneMatrices(){
  return{bones,cache};
 }
 function commonBone(names,data){const chains=names.map(n=>{const a=[];let b=data.bones.get(n);while(b){a.push(b.name);b=b.parent?data.bones.get(b.parent):null;}return a;});return(chains[0]||[]).find(n=>chains.every(c=>c.includes(n)));}
-function sourceForChoice(c){const names=[basename(c.path),basename(c.attachment)];const found=state.images.filter(x=>names.includes(basename(x.file.name)));if(found.length>1)throw Error("Multiple textures share the same filename: "+c.path);return found[0]||null;}
+function sourceForChoice(c){
+ const names=state.images.map(x=>x.file.name);
+ const index=findSpineTextureIndex(c,names);
+ if(index<0){
+  const imported=names.length?names.slice(0,20).join(", "):"none";
+  throw Error("Missing texture for "+c.attachment+" (Spine path: "+(c.path||"not specified")+
+    "). Imported textures: "+imported+(names.length>20?", …":""));
+ }
+ return state.images[index];
+}
+function normalizeWildcardTexturePaths(project,entries){
+ const skins=Array.isArray(project.skins)?project.skins:
+  Object.entries(project.skins||{}).map(([name,attachments])=>({name,attachments}));
+ for(const entry of entries){
+  const choice=entry.choice,pattern=String(choice.path||choice.attachment||"");
+  if(!pattern.includes("*")&&!pattern.includes("?"))continue;
+  const asset=sourceForChoice(choice);
+  const skin=skins.find(item=>item.name===(choice.skin||"default"));
+  const region=skin?.attachments?.[choice.slot]?.[choice.attachment];
+  if(!region||typeof region!=="object")throw Error("Could not normalize wildcard path for "+choice.slot+" / "+choice.attachment);
+  // The exported ZIP stores region PNGs under images/ using their exact names.
+  // Replace the glob only in the output copy so licensed Spine Editor can load
+  // the concrete texture while the imported source JSON remains unchanged.
+  region.path=basename(asset.file.name);
+ }
+}
 function composeSelectedArtwork(entries){
  const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
  const first=slots.findIndex(s=>s.name===selectedSlots[0]),last=slots.findIndex(s=>s.name===selectedSlots.at(-1));
@@ -481,14 +506,79 @@ function weightedMaskVertices(composition,maskPoints){
  });
 }
 async function generateSelectedObjects(){
- const entries=state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex));if(!entries.length)throw Error("Select an object in the tree.");
- const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked,colorSelections:state.colorSelections});
- const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
- const distinctBones=new Set(c.items.map(item=>item.boneName));
- const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
- const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
- state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
- showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;$("summary").textContent="ONE CLIPPING MASK · "+mask.stats.vertices+" vertices";status("Mask ready.");
+ const entries=state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex));
+ if(!entries.length)throw Error("Select an object in the tree.");
+ const groups=new Map();
+ for(const entry of entries){
+  const skin=entry.choice.skin||"default",key=entry.choice.slot+"\u0000"+skin;
+  if(!groups.has(key))groups.set(key,{slot:entry.choice.slot,skin,entries:[]});
+  groups.get(key).entries.push(entry);
+ }
+ if(groups.size>80)throw Error("Select at most 80 slot/skin groups to preserve the 240-vertex mobile budget.");
+ const perMaskBudget=Math.max(3,Math.floor(240/groups.size));
+ const generated=[];
+ for(const group of groups.values()){
+  const composition=composeSelectedArtwork(group.entries);
+  if(composition.selectedSlots.length!==1)
+   throw Error("Each independent clipping mask must target exactly one Spine slot.");
+  const image=composition.canvas.getContext("2d",{willReadFrequently:true})
+    .getImageData(0,0,composition.canvas.width,composition.canvas.height);
+  const mask=imageMask(image,{
+   highlightFaces:$("highlight-edges").checked,
+   colorSelections:state.colorSelections,
+   vertexBudget:perMaskBudget
+  });
+  const points=mask.points.map(([x,y])=>[
+   composition.minX+x/composition.scale,
+   composition.maxY-y/composition.scale
+  ]);
+  generated.push({
+   slot:group.slot,skin:group.skin,attachment:group.entries[0].choice.attachment,
+   composition,mask,points,clipBone:composition.clipBone
+  });
+ }
+ const totalVertices=generated.reduce((sum,item)=>sum+item.mask.points.length,0);
+ if(totalVertices>240)
+  throw Error("Combined mobile clipping budget exceeded: "+totalVertices+" vertices for "+generated.length+" slot/skin masks.");
+ const output=exportLocalEditorSlotMasks(state.json,generated.map(item=>({
+  slot:item.slot,skin:item.skin,attachment:item.attachment,
+  clipBone:item.clipBone,points:item.points
+ })));
+ normalizeWildcardTexturePaths(output.json,entries);
+ const first=generated[0],stats={
+  ...first.mask.stats,
+  vertices:totalVertices,
+  mobileVertexBudget:240,
+  concurrentSkeletons:30,
+  totalSceneClippingVertices:totalVertices*30,
+  mobileQualityPassed:generated.every(item=>item.mask.stats.mobileQualityPassed),
+  innerHolesPreserved:generated.every(item=>item.mask.stats.innerHolesPreserved),
+  highlightApplied:generated.every(item=>item.mask.stats.highlightApplied),
+  shapes:generated.reduce((sum,item)=>sum+item.mask.stats.shapes,0),
+  darkLeakPercent:Math.max(...generated.map(item=>item.mask.stats.darkLeakPercent||0)),
+  missingLightPercent:Math.max(...generated.map(item=>item.mask.stats.missingLightPercent||0)),
+  slotMaskCount:generated.length,
+  perSlot:generated.map(item=>({
+   slot:item.slot,skin:item.skin,vertices:item.mask.stats.vertices,
+   mobileVertexBudget:item.mask.stats.mobileVertexBudget,
+   innerHolesPreserved:item.mask.stats.innerHolesPreserved,
+   highlightApplied:item.mask.stats.highlightApplied
+  }))
+ };
+ const aggregateMask={...first.mask,stats};
+ state.source=first.composition.canvas;
+ state.sourceFile=null;
+ state.result={
+  mask:aggregateMask,masks:generated.map(item=>item.mask),json:output.json,
+  slot:output.clippingSlots[first.slot],clippingSlots:output.clippingSlots,
+  imageOnly:false,multi:true,selectedSlots:output.selectedSlots,
+  weightedBones:generated.length
+ };
+ showPreview(first.mask);
+ $("download-json").disabled=false;$("native-preview").disabled=false;
+ $("download-spine-zip").disabled=false;$("download-png").hidden=true;
+ $("summary").textContent=generated.length+" SLOT MASKS · "+totalVertices+" vertices";
+ status("Independent slot masks ready.");
 }
 
 async function decode(file) {
