@@ -1025,8 +1025,7 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
   control.disabled=true;
   try{
     if(!zip){
-      if(!state.result)await generate();
-      if(!state.result)throw Error("Generate the clipping mask first.");
+      if(!state.result)throw Error("Press Make Mask before verifying the Spine project.");
       zip=await buildPreservedSpineProjectZip();
     }
     const link=$("linux-result-link");
@@ -1141,7 +1140,7 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
           inputSha256:native.inputSha256,outputSha256:native.outputSha256,receipt:native.receipt,
           verifiedBy:native.verifiedBy}}};
     },
-    generate:()=>generate(),
+    generate:()=>doEverything(),
     verifyLinuxCI:()=>verifyLinuxZip(),
     getLinuxStatus:()=>state.linuxCI||{status:"idle"},
     getStatus:()=>({ready:!!state.result,selectionPending:false,
