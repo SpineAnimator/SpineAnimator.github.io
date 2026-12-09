@@ -77,18 +77,23 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --disable-pip-version-check --quiet 'psd-tools[composite]==1.27.0'
-          python - <<'PY'
+          fixture="$RUNNER_TEMP/clgb71.psd"
+          curl --fail --location --silent --show-error \
+            --retry 5 --retry-all-errors --retry-delay 2 \
+            --connect-timeout 10 --max-time 90 \
+            'https://files.catbox.moe/clgb71.psd' --output "$fixture"
+          python - "$fixture" <<'PY'
           from hashlib import sha256
           from io import BytesIO
           from json import dumps
-          from urllib.request import urlopen
+          from pathlib import Path
+          import sys
           import numpy as np
           from psd_tools import PSDImage
 
-          url = 'https://files.catbox.moe/clgb71.psd'
           expected_bytes = 4485543
           expected_sha256 = '7adee866547a3b3cc9838b655cf70865980c5dba00313373cbf903fed776c7b2'
-          data = urlopen(url, timeout=30).read()
+          data = Path(sys.argv[1]).read_bytes()
           assert len(data) == expected_bytes, 'pinned PSD fixture byte length changed'
           assert sha256(data).hexdigest() == expected_sha256, 'pinned PSD fixture SHA-256 changed'
           psd = PSDImage.open(BytesIO(data))
