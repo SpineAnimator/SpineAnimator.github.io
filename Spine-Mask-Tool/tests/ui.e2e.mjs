@@ -130,14 +130,15 @@ async function verifyZip(download,outDir) {
   assert.ok(exported.animations?.idle,'original animation must survive export');
   return {path,entries,exported};
 }
-async function makeZip(page,outDir) {
+async function makeZip(page,outDir,buttonSelector='#do-all') {
+  const action=page.locator(buttonSelector);
   const downloadPromise = page.waitForEvent('download',{timeout:30000}).catch(async error => {
     const status = await page.locator('#status').textContent();
-    const button = await page.locator('#do-all').textContent();
+    const button = await action.textContent();
     const agent = await page.evaluate(() => window.SpineMaskAgentControl.getStatus());
     throw new Error('Make Mask produced no download: '+String(status)+'; button='+String(button)+'; agent='+JSON.stringify(agent)+'; '+error.message);
   });
-  const [download] = await Promise.all([downloadPromise,page.locator('#do-all').click()]);
+  const [download] = await Promise.all([downloadPromise,action.click()]);
   return verifyZip(download,outDir);
 }
 
@@ -352,8 +353,12 @@ try {
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'restoring hierarchy selection must not generate a mask');
   assert.equal(downloadCount,0);
-  const multi=await makeZip(page,outDir);
+  await page.locator('#agent-toggle').click();
+  const multi=await makeZip(page,outDir,'#generate');
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
+  assert.equal(await page.locator('#generate').textContent(),'Generate mask',
+    'Agent Generate must finish through the shared Make Mask workflow');
+  await page.locator('#agent-toggle').click();
 
   // The Spine picker imports the project only. It must not generate or export
   // until the artist selects a layer and explicitly presses Make Mask.
