@@ -1,4 +1,4 @@
-import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=scene-selection-debounce-20261209";
+import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices } from "./core.js?v=manual-make-mask-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
@@ -6,9 +6,7 @@ const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"),
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
 const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
-const SELECTION_MASK_DELAY_MS = 1200;
-let selectionMaskTimer = null, selectionMaskRevision = 0, automaticMakeClick = false;
-let quickPickerArmed = false;
+
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
 let simpleBridgeRequested = false;
@@ -72,8 +70,8 @@ function setTargets() {
   for (let i = 0; i < state.images.length; i++) imagePicker.add(new Option(state.images[i].file.name, String(i)));
   $("image-row").hidden = state.images.length === 0;
   targetInput.replaceChildren();
-  if (state.bridge && choices.length > 1)
-    targetInput.add(new Option("Select exact Spine region...", ""));
+  if (choices.length > 1)
+    targetInput.add(new Option("Choose exact target region for color mask...", ""));
   for (let i = 0; i < choices.length; i++) {
     const c = choices[i], opt = document.createElement("option");
     opt.value = String(i);
@@ -91,20 +89,15 @@ function boneMap(){return new Map((state.json?.bones||[]).map(b=>[b.name,b]));}
 function descendantsOf(name){const map=boneMap(),out=new Set([name]);let changed=true;while(changed){changed=false;for(const b of map.values())if(b.parent&&out.has(b.parent)&&!out.has(b.name)){out.add(b.name);changed=true;}}return out;}
 function updateMakeButton(){
  const button=$("do-all"),n=state.selectedChoiceIndexes?.size||0;
- button.textContent=n?"Make Mask · "+n:"Make Mask";
- button.disabled=quickBusy||(!state.json&&!state.images.length&&!state.binary);
- if (state.json && !state.selectedChoiceIndexes.size) {
-  button.disabled = true;
-  button.title = "Select an object in the tree before creating a mask.";
-  return;
- }
- const slots=state.json?.slots||[];
- const chosen=[...new Set(state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex)).map(e=>e.choice.slot))];
- const indices=chosen.map(name=>slots.findIndex(slot=>slot.name===name)).filter(i=>i>=0).sort((x,y)=>x-y);
- const hasGap=indices.length>1&&indices.at(-1)-indices[0]+1>indices.length;
- button.title=hasGap
-  ?"One mask covers the range from the first to the last selected slot; intermediate slots are clipped inside the contour."
-  :"";
+ const colorOnlyTarget=!!state.source&&state.colorSelections.length>0&&(!state.json||!!selectedRegion());
+ const canMake=n>0||colorOnlyTarget||(!state.json&&!state.binary&&!!state.source);
+ button.textContent=n?"Make Mask · "+n:
+   state.colorSelections.length?"Make Mask · "+state.colorSelections.length+" colors":"Make Mask";
+ button.disabled=quickBusy||(!canMake&&!state.binary);
+ button.title=canMake?"Selection is ready. Press Make Mask to generate and apply the clipping mask.":
+   state.json?"Select Spine layer(s), or choose a texture and sample colors, then press Make Mask.":
+   state.binary?"Import the binary project through Spine Editor.":
+   "Open a Spine project or image first.";
 }
 function syncTreeChecks(){const root=$("selection-tree");if(!root)return;for(const box of root.querySelectorAll('input[type="checkbox"]')){const type=box.dataset.treeType,id=box.dataset.treeId;let keys=[];if(type==="bone"){const d=descendantsOf(id);keys=state.treeChoices.filter(e=>{const s=state.json.slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);}).map(e=>e.choiceIndex);}else if(type==="slot")keys=state.treeChoices.filter(e=>e.choice.slot===id).map(e=>e.choiceIndex);else keys=[Number(id)];const count=keys.filter(k=>state.selectedChoiceIndexes.has(k)).length;box.checked=keys.length>0&&count===keys.length;box.indeterminate=count>0&&count<keys.length;}}
 function renderSelectionTree(){
@@ -112,18 +105,14 @@ function renderSelectionTree(){
  if(!state.json)return;
  const slots=state.json.slots||[],seen=new Set();
  for(let i=0;i<(state.choices||[]).length;i++){const c=state.choices[i],k=c.slot+"|"+c.attachment+"|"+c.path;if(seen.has(k))continue;seen.add(k);state.treeChoices.push({choiceIndex:i,choice:c});}
- const automaticIndex = getUnambiguousRegionIndex(state.treeChoices);
- if (automaticIndex >= 0) state.selectedChoiceIndexes.add(state.treeChoices[automaticIndex].choiceIndex);
  const children=new Map();for(const b of state.json.bones||[]){const p=b.parent||"";if(!children.has(p))children.set(p,[]);children.get(p).push(b);}
  const entriesForSlot=name=>state.treeChoices.filter(e=>e.choice.slot===name);
- const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{root.removeAttribute("data-auto-selected");for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();renderScenePreview();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;selectSource();updateMakeButton();scheduleSelectionMask();});return input;};
+ const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();renderScenePreview();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;selectSource();updateMakeButton();status("Layer selection updated. Press Make Mask when ready.");});return input;};
  const drawBone=(bone,parent,level)=>{const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(bone.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,bone.name,"bone",bone.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
   for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
   for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
  };
  const boneNames=new Set((state.json.bones||[]).map(b=>b.name));for(const b of state.json.bones||[])if(!b.parent||!boneNames.has(b.parent))drawBone(b,root,0);
- if (automaticIndex >= 0) root.dataset.autoSelected = "true";
- else root.removeAttribute("data-auto-selected");
  syncTreeChecks();
  updateMakeButton();
  renderScenePreview();
@@ -301,12 +290,11 @@ function selectSceneObject(event){
   else state.selectedChoiceIndexes.add(hit);
   syncTreeChecks();renderScenePreview();clearResult();
   state.editorOpenResult=null;state.actionErrorLabel=null;
-  selectSource();updateMakeButton();scheduleSelectionMask();
-  if(hit===null)status("Scene selection cleared.");
+  selectSource();updateMakeButton();
+  if(hit===null)status("Scene selection cleared. Choose a layer or sample colors, then press Make Mask.");
   else{
     const choice=state.treeChoices.find(entry=>entry.choiceIndex===hit)?.choice;
-    status(choice?"Selected "+choice.slot+" / "+choice.attachment+
-      ". Add another scene object or layer; the mask will build after a short pause.":"Scene object selected.");
+    status(choice?"Selected "+choice.slot+" / "+choice.attachment+". Press Make Mask when the layer and color selections are ready.":"Scene object selected.");
   }
 }
 function pointThroughMatrix(matrix,point){
@@ -367,22 +355,6 @@ function weightedMaskVertices(composition,maskPoints){
   const local=pointThroughMatrix(best.source.boneFromClip,point);
   return{influences:[{boneIndex:best.source.boneIndex,x:local[0],y:local[1],weight:1}]};
  });
-}
-function cancelSelectionMaskTimer(){
-  selectionMaskRevision++;
-  if(selectionMaskTimer!==null){clearTimeout(selectionMaskTimer);selectionMaskTimer=null;}
-}
-function scheduleSelectionMask(){
-  cancelSelectionMaskTimer();
-  if(!state.json||!state.selectedChoiceIndexes.size)return;
-  const revision=selectionMaskRevision,count=state.selectedChoiceIndexes.size;
-  status("Selected "+count+" scene layer(s). Add another object if needed; automatic mask starts in 1.2 seconds.");
-  selectionMaskTimer=setTimeout(()=>{
-    selectionMaskTimer=null;
-    if(revision!==selectionMaskRevision||!state.json||!state.selectedChoiceIndexes.size)return;
-    automaticMakeClick=true;
-    $("do-all").click();
-  },SELECTION_MASK_DELAY_MS);
 }
 async function generateSelectedObjects(){
  const entries=state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex));if(!entries.length)throw Error("Select an object in the tree.");
@@ -524,11 +496,10 @@ async function addFiles(fileList, fromBridge = false) {
     }
     setTargets();
     selectSource();
-    if(state.json&&state.selectedChoiceIndexes.size===1)scheduleSelectionMask();
     if (state.binary && !state.json && convertError)
       status("Native Spine conversion: "+convertError+" · Install Bridge or choose a JSON export with images.",true);
     else if (state.binary && !state.json) status("Binary .spine / .skel needs conversion. Import from Spine Editor using the Bridge, or supply its exported JSON with region PNGs.", true);
-    else if (state.json) status("Spine JSON loaded. Select a region and generate its clipping mask.");
+    else if (state.json) status("Spine JSON loaded. Select one or more layers or sample colors, then press Make Mask.");
     else if (state.images.length) status("Image loaded. A new Spine 4.3 skeleton with one clipping attachment will be created.");
     else status("No Spine JSON or region image found. Select a project ZIP, folder or exported Spine JSON with images.", true);
     // Generation is explicit: the artist chooses objects in the hierarchy first.
@@ -595,6 +566,16 @@ function selectSource(fromPicker = false) {
   }
   const index = picker.value === "" ? -1 : Number(picker.value);
   const imageRecord = index >= 0 ? state.images[index] : null;
+  if (fromPicker && state.json && imageRecord) {
+    const imageName = basename(imageRecord.file.name);
+    const matching = (state.choices || []).map((choice, choiceIndex) => ({
+      choice, choiceIndex
+    })).filter(({choice}) =>
+      basename(choice.path) === imageName || basename(choice.attachment) === imageName
+    );
+    if (matching.length === 1) targetInput.value = String(matching[0].choiceIndex);
+    else if (!state.selectedChoiceIndexes.size && matching.length > 1) targetInput.value = "";
+  }
   state.source = imageRecord?.image || null;
   state.sourceFile = imageRecord?.file || null;
   if (state.source !== previousSource) {
@@ -610,6 +591,7 @@ function selectSource(fromPicker = false) {
   }
   renderPreviewImageChoices();
   clearResult();
+  updateMakeButton();
 }
 // The Spine clipping attachment needs a connected polygon, but the visible
 // image must use the ORIGINAL artwork silhouette, never the bridge/slit map.
@@ -771,7 +753,6 @@ function previewPixelCoordinates(event) {
   };
 }
 function handlePreviewColorPick(event) {
-  cancelSelectionMaskTimer();
   if (!state.source) return;
   const point = previewPixelCoordinates(event);
   if (!point) return;
@@ -883,7 +864,6 @@ async function generate() {
     const points = mask.points.map(([x,y]) => [x / aw * originalW, y / ah * originalH]);
     const output = exportJson(state.json, selected, points, originalW, originalH);
     state.result = { mask, json: output.json, slot: output.slot, imageOnly: !state.json };
-    if(state.bridge && state.json && selectedRegion()) queueBridgeWrite();
     showPreview(mask);
     $("download-json").disabled = false;
     $("native-preview").disabled = false;
@@ -911,23 +891,21 @@ filesInput.addEventListener("change", e => {
   const selected=Array.from(e.target.files||[]);
   void importProjectFiles(selected,selected.some(file=>/\.(zip|spine|skel|json)$/i.test(file.name)));
 });
-$("open-project").addEventListener("click",()=> { quickPickerArmed = false; $("project-files").click(); });
+$("open-project").addEventListener("click",()=> $("project-files").click());
 $("open-folder").addEventListener("click",()=> $("project-folder").click());
 $("open-editor").addEventListener("click",()=> void connectEditor(false));
 $("project-files").addEventListener("change", async e => {
-  const runQuick = quickPickerArmed;
-  quickPickerArmed = false;
   if (!e.target.files?.length) return;
   const result = await importProjectFiles(e.target.files, true);
   if (result.status === "loaded") {
     quickFileFallbackAvailable = false;
     $("quick-choose-project").hidden = true;
+    status("Project loaded. Select layers or sample colors, then press Make Mask.");
   }
-  if (runQuick) await doEverything();
 });
 $("project-folder").addEventListener("change",e=>{void importProjectFiles(e.target.files,true);});
-targetInput.addEventListener("change", () => {selectSource();if(state.source)generate();});
-$("image-source").addEventListener("change", () => {selectSource(true);if(state.source)generate();});
+targetInput.addEventListener("change", () => {selectSource();status("Target region selected. Press Make Mask to generate.");});
+$("image-source").addEventListener("change", () => {selectSource(true);status("Preview texture selected. Sample colors if needed, then press Make Mask.");});
 $("generate").addEventListener("click", generate);
 
 // Reuse the validated generator and preserved-project ZIP exporter. Never
@@ -1071,7 +1049,7 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
   }finally{linuxVerifyBusy=false;control.disabled=false;}
 }
 $("linux-verify").addEventListener("click",()=>void verifyLinuxZip());
-$("do-all").addEventListener("click", () => void doEverything());
+$("do-all").addEventListener("click", () => void window.SpineMaskAgentControl.makeMask());
 $("quick-from-spine").addEventListener("click", () => {
   simpleBridgeRequested = true;
   $("quick-bridge-status").hidden = false;
@@ -1080,7 +1058,6 @@ $("quick-from-spine").addEventListener("click", () => {
 });
 $("quick-choose-project").addEventListener("click", () => {
   if (quickFileFallbackAvailable || !bridgeInstalled) {
-    quickPickerArmed = true;
     $("project-files").click();
     return;
   }
@@ -1088,7 +1065,10 @@ $("quick-choose-project").addEventListener("click", () => {
   void connectEditor(false, true);
 });
 $("highlight-edges").addEventListener("change", () => {
-  if(state.source&&(!state.json||selectedRegion()))generate();
+  clearResult();
+  if(state.source)showPreview();
+  updateMakeButton();
+  status("Mask mode changed. Press Make Mask to rebuild the clipping mask.");
 });
 // Stable agent interface. No image data is exposed here or transmitted.
 Object.defineProperty(window,"SpineMaskAgentControl",{
@@ -1124,16 +1104,24 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       if(new Set(matched.map(x=>x.choiceIndex)).size!==matched.length)
         throw Error("Duplicate mask targets are not allowed.");
       state.selectedChoiceIndexes=new Set(matched.map(x=>x.choiceIndex));
-      syncTreeChecks();renderScenePreview();updateMakeButton();clearResult();scheduleSelectionMask();
+      syncTreeChecks();renderScenePreview();updateMakeButton();clearResult();
       return matched.map(entry=>({choiceIndex:entry.choiceIndex,slot:entry.choice.slot,
         attachment:entry.choice.attachment,skin:entry.choice.skin,path:entry.choice.path}));
     },
+    makeMask:async()=>doEverything(),
     runFullWorkflow:async()=>{
-      cancelSelectionMaskTimer();
-      if(!state.json)throw Error("A Spine JSON skeleton with region images is required for automated multi-target masking.");
-      if(!state.selectedChoiceIndexes.size)throw Error("Select exact mask targets before running the workflow.");
-      await generateSelectedObjects();
+      if(!state.json)throw Error("A Spine JSON skeleton with region images is required for automated masking.");
+      const hasLayerSelection=state.selectedChoiceIndexes.size>0;
+      const hasColorOnlySelection=!!state.source&&state.colorSelections.length>0&&!!selectedRegion();
+      if(!hasLayerSelection&&!hasColorOnlySelection)
+        throw Error("Select Spine layer(s) or sample colors before making a mask.");
+      if(hasLayerSelection)await generateSelectedObjects();
+      else await generate();
       if(!state.result?.json)throw Error("Mask generation did not produce a Spine JSON result.");
+      if(state.bridge){
+        const opened=await writeToEditor(++bridgeWriteEpoch);
+        if(!opened)return {status:"failed",error:$("bridge-status").textContent||"Spine Editor did not confirm opening."};
+      }
       const prepared=await buildPreservedSpineProjectZip();
       const native=await verifyLinuxZip(prepared,{download:false});
       if(native.status!=="ready"||!(native.bytes instanceof Uint8Array))
@@ -1147,9 +1135,10 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
     generate:()=>generate(),
     verifyLinuxCI:()=>verifyLinuxZip(),
     getLinuxStatus:()=>state.linuxCI||{status:"idle"},
-    getStatus:()=>({ready:!!state.result,selectionPending:selectionMaskTimer!==null,
+    getStatus:()=>({ready:!!state.result,selectionPending:false,
       mode:$("highlight-edges").checked?"light-faces":"silhouette",
-      selectedTargets:state.selectedChoiceIndexes.size,
+      selectedTargets:state.selectedChoiceIndexes.size,selectedColorRules:state.colorSelections.length,
+      editor:state.editorOpenResult===true?"opened":state.editorOpenResult==="saved"?"saved":state.editorOpenResult===false?"error":"not-opened",
       result:state.result?{vertices:state.result.mask.stats.vertices,
         highlightApplied:state.result.mask.stats.highlightApplied,
         mobileQualityPassed:state.result.mask.stats.mobileQualityPassed,
@@ -1176,7 +1165,6 @@ $("download-png").addEventListener("click", async () => {
   if (blob) downloadBlob(blob, "image.png");
 });
 $("reset").addEventListener("click", () => {
-  cancelSelectionMaskTimer();
   state.images = []; state.json = null; state.binary = null; state.source = null;state.scene=null;
   state.colorSelections = [];
   renderColorSelections();
@@ -1572,7 +1560,7 @@ async function connectEditor(auto=false,choose=false){
     bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
     await addFiles(files,true);
     if(state.scene?.items?.length)
-      bridgeStatus("Project scene loaded · click objects or choose layers in the hierarchy. Mask generation waits 1.2 seconds after your last selection.");
+      bridgeStatus("Project scene loaded · choose layers or sample colors, then press Make Mask to apply the result in Spine.");
     else bridgeStatus("Project loaded, but no visible region scene could be assembled. Check its active skin and referenced images.",true);
   }catch(error){
     const message=String(error?.message||error);
@@ -1593,13 +1581,6 @@ async function connectEditor(auto=false,choose=false){
       void connectEditor(false,queuedChoice);
     }
   }
-}
-function queueBridgeWrite(){
-  const epoch=++bridgeWriteEpoch;
-  setTimeout(()=>{
-    if(epoch!==bridgeWriteEpoch||bridgeWriterBusy||!state.bridge||!state.result)return;
-    void writeToEditor(epoch);
-  },350);
 }
 async function writeBytesToHost(stage,name,bytes){
   const total=bytes.length,chunkSize=48*1024;
