@@ -211,7 +211,7 @@
     if(activeKeys.size>1){
       for(const entry of activeEntries){
         const label=entry.key+(entry.isArray?'['+entry.index+']':'');
-        const reason=descriptorOrderText+'mixed Photoshop effect ordering is not verified; no effects were baked';
+        const reason=descriptorOrderComplete?descriptorOrderText+'mixed Photoshop effect ordering is not verified; no effects were baked':entry.key==='innerShadow'?'combined Photoshop effect ordering is not verified':'mixed Photoshop effect ordering is not verified; no effects were baked';
         unsupported.push(label+': '+reason);
       }
       return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
