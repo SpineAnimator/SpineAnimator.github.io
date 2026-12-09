@@ -54,6 +54,8 @@
     if(!Array.isArray(paths)||!paths.length)throw new Error('Vector mask path data is empty');
     if(paths.some(path=>path.operation&&path.operation!=='combine'))
       throw new Error('Vector mask boolean path operations require a dedicated compositor');
+    const fillRules=new Set(paths.map(path=>path.fillRule||'non-zero'));
+    if(fillRules.size>1)throw new Error('Mixed vector mask fill rules require a dedicated compositor');
     if(typeof document==='undefined')throw new Error('Vector mask rasterization requires a browser canvas');
     const canvas=document.createElement('canvas');canvas.width=input.width;canvas.height=input.height;
     const ctx=canvas.getContext('2d');
@@ -76,7 +78,8 @@
     const alpha=ctx.getImageData(0,0,input.width,input.height).data;
     const data=new Uint8ClampedArray(input.data);
     const invert=(vectorMask.invert===true)!==(vectorMask.fillStartsWithAllPixels===true);
-    for(let p=0;p<data.length;p+=4){let a=alpha[p+3]/255;if(invert)a=1-a;data[p+3]=Math.round(data[p+3]*a);}
+    const density=Math.max(0,Math.min(255,Number.isFinite(vectorMask.density)?vectorMask.density:255))/255;
+    for(let p=0;p<data.length;p+=4){let a=alpha[p+3]/255;if(invert)a=1-a;a=1-(1-a)*density;data[p+3]=Math.round(data[p+3]*a);}
     return {data,width:input.width,height:input.height,applied:true};
   }
   function rasterizeLayerSource(input){
@@ -94,7 +97,8 @@
       const maskMeta=input.layer.mask||input.layer.realMask||input.layer.userMask||{};
       if(Number(maskMeta.vectorMaskFeather||0)>0){result.unsupported.push('vectorMask: Photoshop feathered vector masks are not yet supported');return result;}
       try{
-        const next=applyVectorMask(result,vectorMask,input.documentSize,bounds);
+        const density=Number.isFinite(maskMeta.vectorMaskDensity)?maskMeta.vectorMaskDensity:255;
+        const next=applyVectorMask(result,{...vectorMask,density},input.documentSize,bounds);
         result={...next,applied:[...result.applied,'vectorMask'],unsupported:result.unsupported};
       }catch(error){result.unsupported.push('vectorMask: '+String(error.message||error));}
     }
