@@ -1907,9 +1907,9 @@ async function connectEditor(auto=false,choose=false,expectedProjectName=""){
     const ordered=[...selected].sort((a,b)=>(a.key==="skeleton.json"?-1:0)-(b.key==="skeleton.json"?-1:0));
     const files=[];
     for(const item of ordered)files.push(await readBridgeFile(opened.session,item));
-    if(!files.some(file=>/^skeleton\\.json$/i.test(file.name)))
+    if(!files.some(file=>/^skeleton\.json$/i.test(file.name)))
       throw Error("The selected Spine project did not provide its exported skeleton JSON.");
-    if(!files.some(file=>/\\.(png|jpe?g|webp)$/i.test(file.name)))
+    if(!files.some(file=>/\.(png|jpe?g|webp)$/i.test(file.name)))
       throw Error("The Spine project has no readable referenced texture pages. Check its images folder and atlas paths.");
     $("reset").click();
     state.bridge={session:opened.session,source:opened.source,importedAt:Date.now()};
