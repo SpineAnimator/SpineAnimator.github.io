@@ -773,10 +773,6 @@ function removeGeneratedMasks(data) {
   }
   return generated.map(({slot})=>slot.name);
 }
-function updateExistingMask(data) {
-  removeGeneratedMasks(data);
-  return null;
-}
 export function exportJson(original, target, points, sourceW, sourceH) {
   const data = original ? normalizeSpineImagePath(original) : {
     skeleton: { spine: "4.3.26", x: -sourceW / 2, y: -sourceH / 2, width: sourceW, height: sourceH, images: "./images/" },
@@ -788,6 +784,7 @@ export function exportJson(original, target, points, sourceW, sourceH) {
   };
   if (!Array.isArray(data.slots) || !data.slots.length) throw Error("Skeleton has no slots.");
   const selected = target || { slot: "image", attachment: "image", skin: "default", data: { width: sourceW, height: sourceH } };
+  removeGeneratedMasks(data);
   const ix = data.slots.findIndex(s => s.name === selected.slot);
   if (ix < 0) throw Error("Selected slot does not exist.");
   const slot = data.slots[ix];
@@ -795,8 +792,6 @@ export function exportJson(original, target, points, sourceW, sourceH) {
   let name = base, suffix = 1;
   while (data.slots.some(s => s.name === name)) name = base + "_" + (suffix++);
   const values = maskVertices(points, sourceW, sourceH, selected.data);
-  const existing = updateExistingMask(data);
-  if (existing) return { json:data, slot:existing };
   data.slots.splice(ix, 0, { name, bone: slot.bone, attachment: "clip" });
   const clip = { type: "clipping", end: selected.slot, vertexCount: points.length,
     vertices: values, color: "ff9911ff" };
@@ -915,12 +910,12 @@ export function exportLocalEditorMask(original,target,points,sourceW,sourceH) {
     throw Error("Existing Spine JSON, target image and valid mask required.");
   if(points.length>2500)throw Error("Clipping mask exceeds 2500 vertices.");
   const json=normalizeSpineImagePath(original);
+  removeGeneratedMasks(json);
   const index=json.slots?.findIndex(s=>s.name===target.slot);
   if(index===undefined||index<0)throw Error("Target Spine slot not found.");
   const originalSlot=json.slots[index];
+  const slotsBeforeInsert=json.slots.slice();
   const vertices=maskVertices(points,sourceW,sourceH,target.data);
-  const existing=updateExistingMask(json);
-  if(existing) return {json,clippingSlot:existing,targetSlot:target.slot};
   const base="auto_mask_"+target.slot.replace(/[^a-zA-Z0-9_]/g,"_");
   let clippingSlot=base,n=2;
   while(json.slots.some(s=>s.name===clippingSlot))clippingSlot=base+"_"+n++;
@@ -943,7 +938,7 @@ export function exportLocalEditorMask(original,target,points,sourceW,sourceH) {
   for(const animation of Object.values(json.animations||{})){
     for(const frame of animation.drawOrder||animation.draworder||[]){
       for(const offset of frame.offsets||[]){
-        const originalIndex=original.slots.findIndex(s=>s.name===offset.slot);
+        const originalIndex=slotsBeforeInsert.findIndex(s=>s.name===offset.slot);
         if(originalIndex<0)continue;
         const dest=originalIndex+offset.offset;
         const mappedFrom=originalIndex>=index?originalIndex+1:originalIndex;
