@@ -283,6 +283,19 @@ try {
   assert.equal(await scene.isVisible(),true,
     'a loaded Spine project must show the full assembled scene');
   await scene.scrollIntoViewIfNeeded();
+  const sceneLayout=await page.evaluate(()=>{
+    const scene=document.querySelector('#scene-preview').getBoundingClientRect();
+    const color=document.querySelector('#preview').getBoundingClientRect();
+    return {scene:{top:scene.top,bottom:scene.bottom},color:{top:color.top,bottom:color.bottom},
+      overlap:scene.bottom>color.top&&scene.top<color.bottom,
+      colorHitAtSceneCenter:(()=>{
+        const x=scene.left+scene.width/2,y=scene.top+scene.height/2;
+        const hit=document.elementFromPoint(x,y);
+        return hit?.id||hit?.tagName||null;
+      })()};
+  });
+  assert.equal(sceneLayout.overlap,false,
+    'the assembled scene canvas must not overlap the color-sampling preview: '+JSON.stringify(sceneLayout));
   // Pick a point from the first rendered texture run (the body fixture), not
   // from an assumed fraction of the blank canvas surrounding the scene.
   const sceneTarget=await scene.evaluate(el=>{
