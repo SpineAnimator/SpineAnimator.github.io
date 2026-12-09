@@ -1136,32 +1136,46 @@ jobs:
             assert.equal(await partBChoice.isChecked(),true,'Selecting a slot must select its image');
             assert.match(await page.locator('#do-all').textContent(),/Make Mask/);
             await page.locator('#do-all').click();
-            await page.waitForFunction(()=>
-              (/Mask applied|New \.spine project saved/i).test(document.querySelector('#bridge-status')?.textContent||''),
-              null,{timeout:45000});
+            try{
+              await page.waitForFunction(()=>
+                (/Mask applied|New \.spine project saved/i).test(document.querySelector('#bridge-status')?.textContent||''),
+                null,{timeout:45000});
+            }catch(error){
+              const diagnostic=await page.evaluate(()=>{
+                const x=window.__testLocalBridge;
+                return {status:document.querySelector('#status')?.textContent||'',
+                  bridgeStatus:document.querySelector('#bridge-status')?.textContent||'',
+                  button:document.querySelector('#do-all')?.textContent||'',
+                  commits:x?.commits??null,resultSlots:x?.result?.slots?.map(s=>s.name)||[],
+                  selected:window.SpineMaskAgentControl?.getSelectableObjects?.().filter(v=>v.selected)||[],
+                  agent:window.SpineMaskAgentControl?.getStatus?.()||null};
+              });
+              throw new Error('Independent slot-mask Bridge save did not complete: '+JSON.stringify(diagnostic)+'; '+error.message);
+            }
             const local=await page.evaluate(()=>{
-              const x=window.__testLocalBridge,clips=x.result.skins.flatMap(s=>Object.values(s.attachments))
-                .flatMap(slot=>Object.values(slot)).filter(a=>a?.type==='clipping');
-              const maskSlot=x.result.slots.find(s=>s.name==='auto_mask_multi');
-              const vertices=clips[0]?.vertices||[],count=clips[0]?.vertexCount||0;
-              const boneIndices=[...new Set(Array.from({length:count},(_,i)=>vertices[i*5+1]))].sort();
+              const x=window.__testLocalBridge;
+              const maskSlots=x.result.slots.filter(s=>s.name.startsWith('auto_mask_'));
+              const clips=maskSlots.map(slot=>({
+                slot:slot.name,bone:slot.bone,
+                clip:x.result.skins[0].attachments[slot.name]?.clip||null
+              }));
               return {count:x.commits,sourceUnmodified:x.original.includes('"idle"'),
                 slots:x.result.slots.map(s=>s.name),animations:!!x.result.animations?.idle,
-                clip:clips[0],clipCount:clips.length,clipBone:maskSlot?.bone,
-                weighted:vertices.length===count*5&&Array.from({length:count},(_,i)=>vertices[i*5]===1&&vertices[i*5+4]===1).every(Boolean),
-                boneIndices,
+                clips,clipCount:clips.filter(v=>v.clip?.type==='clipping').length,
                 hotspot:!!x.result.skins[0].attachments.hotspot?.hotspot,
                 writes:Object.keys(x.writes),expected:x.expected?.map(f=>f.name)||[],
                 opened:!!x.result};
             });
             assert.equal(local.count,1,'only one native roundtrip should commit');
-            assert.deepEqual(local.slots,['auto_mask_multi','image_a','image_b','hotspot']);
+            assert.deepEqual(local.slots,['auto_mask_image_a','image_a','auto_mask_image_b','image_b','hotspot']);
             assert.equal(local.animations,true,'Source animation was lost');
-            assert.equal(local.clipCount,1,'Exactly one clipping attachment must be sent to Spine');
-            assert.equal(local.clipBone,'root','Combined mask must use the common parent bone');
-            assert.equal(local.weighted,true,'Clipping vertices must be weighted to their animated source bones');
-            assert.deepEqual(local.boneIndices,[1,2],'Both source bones must drive the clipping vertices');
-            assert.equal(local.clip.end,'image_b','Clipping must end at the last selected slot');
+            assert.equal(local.clipCount,2,'Each selected Spine slot must have an independent clipping attachment');
+            assert.deepEqual(local.clips.map(v=>v.clip?.end),['image_a','image_b'],
+              'Each clipping attachment must end at its own target slot');
+            assert.deepEqual(local.clips.map(v=>v.bone),['left','right'],
+              'Each clipping attachment must remain in its target bone space');
+            assert.ok(local.clips.every(v=>v.clip?.vertexCount>=3&&v.clip?.vertices?.length===v.clip.vertexCount*2),
+              'Per-slot clips must contain bounded unweighted bone-local coordinate pairs');
             assert.equal(local.hotspot,true,'Unselected hotspot attachment must be preserved');
             assert.deepEqual(local.writes,['mask.json'],'Only modified Spine JSON may be sent to the originating editor');
             assert.deepEqual(local.expected,['mask.json']);
