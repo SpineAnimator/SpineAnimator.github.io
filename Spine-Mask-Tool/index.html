@@ -218,7 +218,7 @@ body:not(.agent-mode) .quick-bridge-actions a { display:inline-flex; align-items
       </div>
       <details class="helper"><summary>Export details</summary>
         <p>The sampled colors from multiple Spine slots form one shared connected contour with invisible bridges. The generated Spine clip opens on the selected targets; non-consecutive targets reuse the same contour without clipping unrelated slots.</p>
-        <p>The Spine ZIP contains the alpha-protected second image; geometry JSON alone cannot hide connector pixels under an opaque texture. For image-only input, use JSON and image.png in the Spine images/ folder. A packed atlas is supported when its .atlas metadata and referenced page PNGs are included; binary .spine must be converted with licensed Spine Editor.</p>
+        <p>The Spine ZIP contains the alpha-protected second image; geometry JSON alone cannot hide connector pixels under an opaque texture. For image-only input, use JSON and image.png in the Spine images/ folder. A saved .spine project is imported through the local Bridge, which reads its referenced images and atlas pages. Exported JSON must be accompanied by its .atlas metadata and page PNGs; binary .skel requires a matching JSON export.</p>
       </details>
     </section>
   </div>
