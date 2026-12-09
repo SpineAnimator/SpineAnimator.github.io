@@ -122,3 +122,21 @@ test("Full Preview color mode resolves edge clicks to the nearest visible texel"
   assert.match(app, /if\(sampled\)return\{item,x:sampled\.x,y:sampled\.y,alpha:sampled\.alpha/,
     "color sample hit-testing must return the actual visible source texel");
 });
+
+test("multi-slot selection generates independent per-skin clipping attachments under one mobile budget", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const core = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(app, /const groups=new Map\(\)/,
+    "selected attachments must be partitioned before mask geometry is generated");
+  assert.match(app, /entry\.choice\.slot\+["']\\u0000["']\+skin/,
+    "different slots and skin variants must not share one composited contour");
+  assert.match(app, /vertexBudget:perMaskBudget/,
+    "each mask must receive only its allocated share of the 240-vertex budget");
+  assert.match(app, /exportLocalEditorSlotMasks\(state\.json/,
+    "the UI must use the independent per-slot Spine exporter");
+  assert.match(core, /Combined mobile clipping budget exceeded/,
+    "the exporter must reject aggregate geometry above 240 vertices");
+  assert.match(html, /Each selected slot receives its own <strong>clipping<\/strong> attachment/,
+    "the UI must describe per-slot clipping semantics");
+});
