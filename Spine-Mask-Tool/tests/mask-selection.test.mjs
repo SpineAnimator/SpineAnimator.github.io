@@ -112,7 +112,7 @@ test("multiple selected slots are composed once and traced by one imageMask call
   const source=app();
   const generator=source.slice(source.indexOf("async function generateColorSelectedObjects"),source.indexOf("async function generateSelectedObjects"));
   assert.match(generator,/const entries=selectedColorEntries\(\)/);
-  assert.match(generator,/composeSelectedArtwork\(entries\)/);
+  assert.match(generator,/composeSelectedArtwork\(entries\)/);\n  assert.match(source,/const orderedEntries=\[\.\.\.entries\]\.sort\([\\s\\S]*?slot\.name===a\.choice\.slot/);
   assert.equal((generator.match(/imageMask\(/g)||[]).length,1);
   assert.match(generator,/weightedMaskVertices\(composition,mask\.points\)/);
   assert.match(generator,/exportLocalEditorMultiMask\(/);
