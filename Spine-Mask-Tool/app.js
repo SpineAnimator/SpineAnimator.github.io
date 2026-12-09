@@ -746,7 +746,7 @@ function renderColorSelections() {
   });
   $("clear-color-picks").disabled = state.colorSelections.length === 0;
   $("color-pick-help").textContent = state.colorSelections.length
-    ? state.colorSelections.length + " color sample(s) selected"
+    ? state.colorSelections.length + (state.colorSelections.length === 1 ? " color sample selected" : " color samples selected")
     : "No color samples selected.";
 }
 function imagePixelAt(source, x, y) {
