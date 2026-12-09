@@ -206,6 +206,12 @@ test('falls back to the full alpha silhouette when light-face detail exceeds the
     'the first transparent counter must stay transparent');
   assert.equal(result.visibleAlpha[70 * width + 185], 0,
     'the second transparent counter must stay transparent');
+
+  assert.throws(() => imageMask({ width, height, data }, {
+    highlightFaces: true,
+    colorSelections: [{ mode: 'include', color: [245, 226, 160], tolerance: 0 }]
+  }), /Mobile clipping budget/,
+  'explicit eyedropper selections must fail closed instead of restoring excluded artwork');
 });
 
 test('traces a compact text-like layer with many counters and fragmented highlights', () => {
