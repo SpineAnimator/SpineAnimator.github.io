@@ -89,13 +89,41 @@ export function imageMask(image, options = {}) {
   if (options.colorSelections?.length) {
     mask.set(applyColorSelection(mask, { width: w, height: h, data: d }, options.colorSelections));
   }
+  const colorSelectedMask = options.colorSelections?.length ? new Uint8Array(mask) : null;
   let comps = regions(mask, w, h, 1);
+  const componentsBeforeMinimumArea = comps.length;
   let removed = 0;
-  for (const comp of comps) if (comp.pixels.length < minArea) {
-    for (const p of comp.pixels) mask[p] = 0;
-    removed++;
+  const filterBelowMinimumArea = threshold => {
+    let filtered = 0;
+    for (const comp of comps) if (comp.pixels.length < threshold) {
+      for (const p of comp.pixels) mask[p] = 0;
+      filtered++;
+    }
+    removed += filtered;
+    comps = regions(mask, w, h, 1);
+  };
+  let minimumAreaApplied = minArea;
+  filterBelowMinimumArea(minimumAreaApplied);
+  // Color sampling can isolate many tiny antialiased flecks that are valid
+  // pixels but not useful independent Spine shapes. When the 150-shape limit
+  // is exceeded, raise the minimum area conservatively until the mask becomes
+  // tractable. This never restores excluded pixels: filtering only removes
+  // components from the explicit color-selected result.
+  if (comps.length > 150 && colorSelectedMask) {
+    const autoMinimumAreaLimit = Math.min(128,
+      Math.max(minArea, Math.ceil(total * 0.0001)));
+    while (comps.length > 150 && minimumAreaApplied < autoMinimumAreaLimit) {
+      minimumAreaApplied = Math.min(autoMinimumAreaLimit,
+        Math.max(minimumAreaApplied + 1, Math.ceil(minimumAreaApplied * 1.75)));
+      filterBelowMinimumArea(minimumAreaApplied);
+    }
+    if (comps.length > 150 || !comps.length) {
+      mask.set(colorSelectedMask);
+      comps = regions(mask, w, h, 1);
+      throw Error("Too many disconnected shapes (over 150) remain after automatically raising minimum area to " +
+        minimumAreaApplied + " px. Sample a broader color region or increase minimum area.");
+    }
   }
-  comps = regions(mask, w, h, 1);
   // Highlight extraction can turn many small highlights into disconnected
   // islands even when the original alpha silhouette is one valid component.
   // Fail closed to the original silhouette instead of rejecting an otherwise
@@ -253,6 +281,8 @@ export function imageMask(image, options = {}) {
       missingLightPixels: optimized.missing, missingLightPercent: optimized.missingPercent,
       innerHolesPreserved: optimized.holesPreserved, mobileQualityPassed: optimized.qualityPassed,
       shapes: comps.length, bridges, slits, filledPinholes, ignored: removed, transparent,
+      componentsBeforeMinimumArea, minimumAreaRequested: minArea, minimumAreaApplied,
+      minimumAreaFiltered: removed,
       smoothingRequested, smoothingApplied, smoothingDisplacementPixels: +smoothingDisplacementPixels.toFixed(4), smoothingReason,
       highlightRequested, highlightApplied: highlight.applied, highlightReason: highlight.reason, highlightCutoff: highlight.cutoff }
   };
