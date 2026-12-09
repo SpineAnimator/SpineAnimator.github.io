@@ -1858,6 +1858,7 @@ async function connectEditor(auto=false,choose=false,expectedProjectName=""){
     if(!auto){
       connectEditor.manualQueued=true;
       connectEditor.chooseQueued=!!choose || !!connectEditor.chooseQueued;
+      connectEditor.expectedNameQueued=String(expectedProjectName||connectEditor.expectedNameQueued||"");
       bridgeStatus("Completing bridge check; requested import will start automatically…");
     }
     return {status:"queued"};
@@ -1946,8 +1947,10 @@ async function connectEditor(auto=false,choose=false,expectedProjectName=""){
     if(connectEditor.manualQueued){
       connectEditor.manualQueued=false;
       const queuedChoice=!!connectEditor.chooseQueued;
+      const queuedExpectedName=String(connectEditor.expectedNameQueued||"");
       connectEditor.chooseQueued=false;
-      void connectEditor(false,queuedChoice);
+      connectEditor.expectedNameQueued="";
+      void connectEditor(false,queuedChoice,queuedExpectedName);
     }
   }
 }
