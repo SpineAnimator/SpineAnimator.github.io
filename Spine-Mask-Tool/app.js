@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
+const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, lastScenePickDiagnostic: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
 
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
@@ -278,16 +278,34 @@ function scenePointFromEvent(event){
   return{x:x/drawWidth*sceneCanvas.width,y:y/drawHeight*sceneCanvas.height};
 }
 function selectSceneObject(event){
-  const scene=state.scene,point=scenePointFromEvent(event);if(!scene||!point)return;
+  const scene=state.scene,point=scenePointFromEvent(event);
+  if(!scene||!point){
+    state.lastScenePickDiagnostic={received:true,sceneReady:!!scene,canvasPoint:point||null,hit:null,checks:[]};
+    return;
+  }
   const world=[scene.minX+(point.x-scene.offsetX)/scene.scale,scene.maxY-(point.y-scene.offsetY)/scene.scale];
   let hit=null;
+  const checks=[];
   for(let index=scene.items.length-1;index>=0;index--){
     const item=scene.items[index],local=pointThroughMatrix(item.inverse,world);
     const x=Math.floor(local[0]),y=Math.floor(local[1]);
-    if(x<0||y<0||x>=item.im.width||y>=item.im.height)continue;
-    if(imagePixelAt(item.im,x,y).alpha<24)continue;
+    if(x<0||y<0||x>=item.im.width||y>=item.im.height){
+      checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
+        imageSize:[item.im.width,item.im.height],inBounds:false,alpha:null});
+      continue;
+    }
+    const alpha=imagePixelAt(item.im,x,y).alpha;
+    checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
+      imageSize:[item.im.width,item.im.height],inBounds:true,alpha});
+    if(alpha<24)continue;
     hit=item.entry.choiceIndex;break;
   }
+  const hitChoice=hit===null?null:state.treeChoices.find(entry=>entry.choiceIndex===hit)?.choice;
+  state.lastScenePickDiagnostic={
+    received:true,canvasPoint:point,worldPoint:world,
+    scene:{minX:scene.minX,maxY:scene.maxY,scale:scene.scale,offsetX:scene.offsetX,offsetY:scene.offsetY},
+    checks,hit:hitChoice?{choiceIndex:hit,slot:hitChoice.slot,attachment:hitChoice.attachment}:null
+  };
   if(hit===null)state.selectedChoiceIndexes.clear();
   else if(state.selectedChoiceIndexes.has(hit))state.selectedChoiceIndexes.delete(hit);
   else state.selectedChoiceIndexes.add(hit);
@@ -1065,6 +1083,7 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
   value:Object.freeze({
     getHighlightEdges:()=>$("highlight-edges").checked,
     getColorSelections:()=>state.colorSelections.map(rule=>({...rule,color:[...rule.color]})),
+    getScenePickDiagnostic:()=>state.lastScenePickDiagnostic,
     setHighlightEdges:enabled=>{
       $("highlight-edges").checked=!!enabled;
       return $("highlight-edges").checked;
