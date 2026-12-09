@@ -167,3 +167,24 @@ test("new pull-request mask commits supersede stale validation runs without canc
   assert.match(workflow, /group:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*&&\s*format\('public-pages-pr-/);
   assert.match(workflow, /cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*\}\}/);
 });
+
+
+test("Pages HTTPS verification expects the published connected-eyedropper app cache key", () => {
+  const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
+  assert.match(workflow, /app\.js\?v=one-connected-eyedropper-mask-20261209/);
+  assert.doesNotMatch(workflow, /app\.js\?v=repeated-make-mask-e2e-20261209/);
+});
+
+
+test("compact artist layout hides advanced controls without implicit grid rows", () => {
+  const page = html();
+  const ruleStart = page.indexOf("body:not(.agent-mode) .chips");
+  const ruleEnd = page.indexOf("}", ruleStart);
+  assert.ok(ruleStart >= 0 && ruleEnd > ruleStart, "compact-only hidden-controls rule must exist");
+  const hiddenRule = page.slice(ruleStart, ruleEnd);
+  for (const selector of [".chips", ".fields", ".control-panel", ".file-zone", ".preview-head", ".actions"]) {
+    assert.ok(hiddenRule.includes("body:not(.agent-mode) " + selector), selector + " must stay hidden in compact mode");
+  }
+  assert.ok(hiddenRule.includes("display:none!important"), "compact controls must be hidden with CSS");
+  assert.ok(page.includes('grid-template-areas:"header" "panels" "quick" "status"'), "compact grid must contain only its visible rows");
+});
