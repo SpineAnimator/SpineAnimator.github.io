@@ -62,7 +62,90 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   const response = await page.goto('http://127.0.0.1:4174/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   assert.equal(response.status(), 200);
-  await page.waitForFunction(() => !!window.SpineLayerEffects?.rasterizeLayerEffects && !!window.agPsd?.readPsd);
+  await page.waitForFunction(() => !!window.SpineLayerEffects?.rasterizeLayerEffects &&
+    !!window.SpineLayerMasks?.rasterizeLayerMasks && !!window.agPsd?.readPsd);
+  const vectorMaskAudit = await page.evaluate(() => {
+    const rectangle = (left, top, right, bottom) => [[left,top],[right,top],[right,bottom],[left,bottom]]
+      .map(([x,y]) => ({ linked: false, points: [x,y,x,y,x,y] }));
+    const width = 8, height = 8;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let p = 0; p < data.length; p += 4) {
+      data[p] = 255; data[p + 1] = 180; data[p + 2] = 90; data[p + 3] = 255;
+    }
+    const result = window.SpineLayerMasks.rasterizeLayerMasks({
+      width, height, data, layerLeft: 0, layerTop: 0,
+      vectorMask: { fillStartsWithAllPixels: false, paths: [
+        { open: false, fillRule: 'even-odd', operation: 'combine', knots: rectangle(1,1,7,7) },
+        { open: false, fillRule: 'even-odd', operation: 'subtract', knots: rectangle(3,3,5,5) }
+      ] },
+      createCanvas: () => document.createElement('canvas')
+    });
+    const alpha = (x,y) => result.data[(y * width + x) * 4 + 3];
+    return { applied: result.applied, outer: alpha(2,2), hole: alpha(4,4), outside: alpha(0,0) };
+  });
+  assert.deepEqual(vectorMaskAudit.applied, ['vectorMask']);
+  assert.equal(vectorMaskAudit.outer, 255, 'vector mask must preserve pixels inside the outer path');
+  assert.equal(vectorMaskAudit.hole, 0, 'vector mask subtract operation must cut out the inner path');
+  assert.equal(vectorMaskAudit.outside, 0, 'vector mask must clip pixels outside the path');
+
+  // Exercise the exact production order: vector mask first, then two inner
+  // shadows in descriptor order, then a smooth inner bevel on the masked alpha.
+  const combinedStyleAudit = await page.evaluate(() => {
+    const width = 20, height = 20;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 2; y < 18; y++) for (let x = 2; x < 18; x++) {
+      const p = (y * width + x) * 4;
+      data[p] = 220; data[p + 1] = 180; data[p + 2] = 130; data[p + 3] = 255;
+    }
+    const rectangle = (left, top, right, bottom) => [[left,top],[right,top],[right,bottom],[left,bottom]]
+      .map(([x,y]) => ({ linked: false, points: [x,y,x,y,x,y] }));
+    const masked = window.SpineLayerMasks.rasterizeLayerMasks({
+      width, height, data, layerLeft: 0, layerTop: 0,
+      vectorMask: { fillStartsWithAllPixels: false, paths: [
+        { open: false, fillRule: 'even-odd', operation: 'combine', knots: rectangle(1,1,19,19) },
+        { open: false, fillRule: 'even-odd', operation: 'subtract', knots: rectangle(8,8,12,12) }
+      ] },
+      createCanvas: () => document.createElement('canvas')
+    });
+    const effected = window.SpineLayerEffects.rasterizeLayerEffects({
+      width, height, data: masked.data,
+      effects: {
+        innerShadow: [
+          { enabled: true, size: 2, distance: 1, angle: 45, choke: 0, opacity: 0.35,
+            color: { r: 0, g: 0, b: 0 }, blendMode: 'normal' },
+          { enabled: true, size: 2, distance: 1, angle: 225, choke: 0, opacity: 0.25,
+            color: { r: 255, g: 255, b: 255 }, blendMode: 'normal' }
+        ],
+        bevel: {
+          enabled: true, style: 'inner bevel', technique: 'smooth', direction: 'up',
+          size: 3, soften: 0, angle: 45, altitude: 60, strength: 100,
+          highlightOpacity: 0.8, shadowOpacity: 0.8,
+          highlightColor: { r: 255, g: 255, b: 255 },
+          shadowColor: { r: 0, g: 0, b: 0 },
+          highlightBlendMode: 'screen', shadowBlendMode: 'multiply'
+        }
+      }
+    });
+    const alpha = (x, y) => effected.data[(y * width + x) * 4 + 3];
+    return {
+      maskApplied: masked.applied,
+      effectsApplied: effected.applied,
+      unsupported: effected.unsupported,
+      width: effected.width, height: effected.height,
+      outsideAlpha: alpha(0, 0),
+      maskedHoleAlpha: alpha(9, 9),
+      interiorAlpha: alpha(5, 5)
+    };
+  });
+  assert.deepEqual(combinedStyleAudit.maskApplied, ['vectorMask']);
+  assert.ok(combinedStyleAudit.effectsApplied.includes('innerShadow'), 'both inner shadows must be accepted');
+  assert.ok(combinedStyleAudit.effectsApplied.includes('bevel'), 'bevel must be accepted after both inner shadows');
+  assert.deepEqual(combinedStyleAudit.unsupported, [], 'the combined effect stack must not leave unsupported descriptors');
+  assert.equal(combinedStyleAudit.width, 20, 'inner effects must preserve source width');
+  assert.equal(combinedStyleAudit.height, 20, 'inner effects must preserve source height');
+  assert.equal(combinedStyleAudit.outsideAlpha, 0, 'vector mask must keep exterior transparent after effects');
+  assert.equal(combinedStyleAudit.maskedHoleAlpha, 0, 'vector-mask subtraction must remain transparent after effects');
+  assert.equal(combinedStyleAudit.interiorAlpha, 255, 'inner effects must preserve masked source alpha');
   await page.locator('#prompt').fill('Animate the shadowed artwork gently');
   await page.locator('#source-file').setInputFiles({
     name: 'drop-shadow-fixture.psd', mimeType: 'application/octet-stream',

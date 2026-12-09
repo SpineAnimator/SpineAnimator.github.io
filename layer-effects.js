@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow']);
+  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow','innerShadow','bevel']);
   function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
@@ -109,12 +109,16 @@
     return out;
   }
   function distanceTransform1D(values,length,output,vertices,boundaries){
+    let first=-1;
+    for(let i=0;i<length;i++)if(Number.isFinite(values[i])&&values[i]<1e19){first=i;break;}
+    if(first<0){for(let i=0;i<length;i++)output[i]=1e20;return;}
     let k=0;
-    vertices[0]=0;boundaries[0]=-Infinity;boundaries[1]=Infinity;
-    for(let q=1;q<length;q++){
+    vertices[0]=first;boundaries[0]=-Infinity;boundaries[1]=Infinity;
+    for(let q=first+1;q<length;q++){
+      if(!Number.isFinite(values[q])||values[q]>=1e19)continue;
       let v=vertices[k];
       let intersection=((values[q]+q*q)-(values[v]+v*v))/(2*q-2*v);
-      while(intersection<=boundaries[k]){
+      while(k>0&&intersection<=boundaries[k]){
         k--;v=vertices[k];
         intersection=((values[q]+q*q)-(values[v]+v*v))/(2*q-2*v);
       }
@@ -259,6 +263,93 @@
     }
     return {data:backdrop,width:outWidth,height:outHeight,offset:{x:-pad,y:-pad}};
   }
+
+  function sampleBilinear(values,width,height,x,y){
+    const x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;
+    const at=(xx,yy)=>xx<0||yy<0||xx>=width||yy>=height?0:values[yy*width+xx];
+    return at(x0,y0)*(1-fx)*(1-fy)+at(x0+1,y0)*fx*(1-fy)+at(x0,y0+1)*(1-fx)*fy+at(x0+1,y0+1)*fx*fy;
+  }
+  function applyInnerShadows(data,width,height,effects,scale,globalAngle){
+    for(const effect of effects){
+      const size=unitPixels(effect.size,'innerShadow.size',scale,0);
+      const distance=unitPixels(effect.distance,'innerShadow.distance',scale,0);
+      const choke=unitPixels(effect.choke,'innerShadow.choke',1,0);
+      const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:finite(effect.angle,NaN);
+      const opacity=finite(effect.opacity,1),color=effect.color;
+      if(!Number.isFinite(angle)||size<0||distance<0||choke<0||opacity<0||opacity>1||
+        !color||![color.r,color.g,color.b].every(Number.isFinite))
+        throw new Error('innerShadow requires valid angle, pixel size/distance, choke, 0..1 opacity and RGB color');
+      if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('innerShadow blend mode '+effect.blendMode+' is not supported');
+      if(size>512||distance>512||choke>100)throw new Error('innerShadow parameters exceed supported bounds');
+      const alpha=new Float32Array(width*height);
+      for(let i=0;i<alpha.length;i++)alpha[i]=data[i*4+3]/255;
+      const outside=new Float32Array(alpha.length);
+      let hasTransparentPixel=false;
+      for(let i=0;i<alpha.length;i++){outside[i]=1-alpha[i];if(alpha[i]<0.999)hasTransparentPixel=true;}
+      if(!hasTransparentPixel)throw new Error('innerShadow needs transparent exterior pixels to define the layer boundary');
+      const spread=choke>0?spreadAlpha(outside,width,height,choke):outside;
+      const blurred=gaussianBlur(spread,width,height,size*0.45,Math.ceil(size*2.5));
+      const radians=angle*Math.PI/180,dx=-Math.cos(radians)*distance,dy=Math.sin(radians)*distance;
+      const cr=clamp(color.r/255),cg=clamp(color.g/255),cb=clamp(color.b/255);
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+        const i=y*width+x,p=i*4,a=alpha[i];
+        if(a<=0)continue;
+        const shadow=clamp(sampleBilinear(blurred,width,height,x+dx,y+dy)*opacity*a);
+        if(shadow<=0)continue;
+        const blend=(base,ink)=>base*(1-shadow)+ink*shadow;
+        data[p]=Math.round(blend(data[p]/255,cr)*255);
+        data[p+1]=Math.round(blend(data[p+1]/255,cg)*255);
+        data[p+2]=Math.round(blend(data[p+2]/255,cb)*255);
+      }
+    }
+  }
+  function applySmoothInnerBevel(data,width,height,effect,scale,globalAngle){
+    const style=effect.style||'inner bevel',technique=effect.technique||'smooth',direction=effect.direction||'up';
+    if(style!=='inner bevel'||technique!=='smooth'||!['up','down'].includes(direction))
+      throw new Error('only smooth inner bevel with up/down direction is supported');
+    const size=unitPixels(effect.size,'bevel.size',scale,0);
+    const soften=unitPixels(effect.soften,'bevel.soften',scale,0);
+    const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:finite(effect.angle,NaN);
+    const altitude=finite(effect.altitude,NaN),strength=finite(effect.strength,100);
+    const hiOpacity=finite(effect.highlightOpacity,1),shOpacity=finite(effect.shadowOpacity,1);
+    const hi=effect.highlightColor,sh=effect.shadowColor;
+    if(!(size>0)||size>512||soften<0||soften>128||!Number.isFinite(angle)||!Number.isFinite(altitude)||
+      altitude<0||altitude>90||strength<0||strength>1000||hiOpacity<0||hiOpacity>1||shOpacity<0||shOpacity>1||
+      !hi||!sh||![hi.r,hi.g,hi.b,sh.r,sh.g,sh.b].every(Number.isFinite))
+      throw new Error('bevel requires valid smooth inner bevel geometry, light and RGB colors');
+    const hiMode=effect.highlightBlendMode||'screen',shMode=effect.shadowBlendMode||'multiply';
+    if(!['normal','screen'].includes(hiMode)||!['normal','multiply'].includes(shMode))
+      throw new Error('bevel blend modes must be screen/normal for highlight and multiply/normal for shadow');
+    const outside=new Uint8Array(width*height),alpha=new Float32Array(width*height);
+    let hasExterior=false;
+    for(let i=0;i<outside.length;i++){alpha[i]=data[i*4+3]/255;outside[i]=alpha[i]<0.5?1:0;if(outside[i])hasExterior=true;}
+    if(!hasExterior)throw new Error('bevel needs transparent exterior pixels to define the layer boundary');
+    const distanceMap=distanceTransform2D(outside,width,height);
+    const lightAngle=angle*Math.PI/180,alt=altitude*Math.PI/180;
+    let lx=Math.cos(lightAngle)*Math.cos(alt),ly=-Math.sin(lightAngle)*Math.cos(alt),lz=Math.sin(alt);
+    if(direction==='down'){lx=-lx;ly=-ly;lz=-lz;}
+    const blur=soften>0?gaussianBlur(Float32Array.from(distanceMap,v=>Math.sqrt(v)),width,height,soften*0.45,Math.ceil(soften*2.5)):null;
+    const hiColor=[hi.r,hi.g,hi.b],shColor=[sh.r,sh.g,sh.b];
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=y*width+x,p=i*4;if(alpha[i]<=0||outside[i])continue;
+      const d=blur?blur[i]:Math.sqrt(distanceMap[i]);
+      if(d>size+soften)continue;
+      const gx=(Math.sqrt(distanceMap[y*width+Math.min(width-1,x+1)])-Math.sqrt(distanceMap[y*width+Math.max(0,x-1)]))*0.5;
+      const gy=(Math.sqrt(distanceMap[Math.min(height-1,y+1)*width+x])-Math.sqrt(distanceMap[Math.max(0,y-1)*width+x]))*0.5;
+      const gl=Math.hypot(gx,gy)||1,nx=gx/gl,ny=gy/gl;
+      const slope=clamp(1-d/Math.max(size,1),0,1)*Math.min(1,strength/100);
+      const nz=Math.sqrt(Math.max(0,1-slope*slope));
+      const dot=nx*lx*slope+ny*ly*slope+nz*lz;
+      const h=clamp(Math.max(0,dot)*hiOpacity*alpha[i]);
+      const s=clamp(Math.max(0,-dot)*shOpacity*alpha[i]);
+      for(let c=0;c<3;c++){
+        let base=data[p+c]/255;
+        if(h>0){const color=hiColor[c]/255;const mixed=hiMode==='screen'?1-(1-base)*(1-color):color;base=base*(1-h)+mixed*h;}
+        if(s>0){const color=shColor[c]/255;const mixed=shMode==='multiply'?base*color:color;base=base*(1-s)+mixed*s;}
+        data[p+c]=Math.round(clamp(base)*255);
+      }
+    }
+  }
   function applyOverlay(data,width,height,effect,kind){
     const opacity=clamp(finite(effect.opacity,1));
     const invalid=[];
@@ -298,7 +389,7 @@
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
       throw new TypeError('Layer pixel buffer dimensions are invalid');
     let data=new Uint8ClampedArray(input.data),outWidth=width,outHeight=height,offset={x:0,y:0};
-    const applied=[],unsupported=[],shadows=[];
+    const applied=[],unsupported=[],shadows=[],innerShadows=[],bevels=[];
     if(!effects||effects.disabled===true)return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
@@ -308,9 +399,26 @@
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
         if(key==='dropShadow'){shadows.push(effect);continue;}
+        if(key==='innerShadow'){innerShadows.push(effect);continue;}
+        if(key==='bevel'){bevels.push(effect);continue;}
         try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
+    }
+    if(innerShadows.length){
+      try{
+        const resolutionScale=finite(input.resolutionScale,1),effectScale=finite(effects.scale,resolutionScale);
+        if(!(effectScale>0))throw new Error('innerShadow resolution scale must be positive');
+        applyInnerShadows(data,outWidth,outHeight,innerShadows,effectScale,input.globalAngle);applied.push('innerShadow');
+      }catch(error){unsupported.push('innerShadow: '+String(error.message||error));}
+    }
+    if(bevels.length){
+      try{
+        if(bevels.length!==1)throw new Error('multiple bevel instances are not supported');
+        const resolutionScale=finite(input.resolutionScale,1),effectScale=finite(effects.scale,resolutionScale);
+        if(!(effectScale>0))throw new Error('bevel resolution scale must be positive');
+        applySmoothInnerBevel(data,outWidth,outHeight,bevels[0],effectScale,input.globalAngle);applied.push('bevel');
+      }catch(error){unsupported.push('bevel: '+String(error.message||error));}
     }
     if(shadows.length){
       try{
