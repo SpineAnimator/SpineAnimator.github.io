@@ -116,7 +116,8 @@
       const blend=String(layer.blendMode||'normal').toLowerCase();
       if(layer.adjustment)addUnsupported(name,'adjustment layers are not supported');
       if(hasData(layer.text)||hasData(layer.textData)||hasData(layer.typeTool))addUnsupported(name,'text layers are not supported');
-      const rasterMask=layer.mask?.imageData||layer.mask?.canvas||layer.realMask?.imageData||layer.realMask?.canvas||layer.userMask?.imageData||layer.userMask?.canvas;
+      const hasRasterPixels=mask=>!!(mask&&(mask.imageData?.data||mask.canvas||mask.data&&Number.isInteger(mask.width)&&Number.isInteger(mask.height)));
+      const rasterMask=hasRasterPixels(layer.mask)||hasRasterPixels(layer.realMask)||hasRasterPixels(layer.userMask);
       if((hasData(layer.mask)||hasData(layer.realMask)||hasData(layer.userMask))&&!rasterMask)addUnsupported(name,'mask metadata has no raster pixels for baking');
       if(hasData(layer.vectorMask)&&(!Array.isArray(layer.vectorMask.paths)||!layer.vectorMask.paths.length))addUnsupported(name,'vector mask path data is unavailable');
       if(hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(name,'vector fill or shape source is not supported');
