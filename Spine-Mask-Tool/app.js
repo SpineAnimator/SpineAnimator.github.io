@@ -113,7 +113,7 @@ function renderSelectionTree(){
  if (automaticIndex >= 0) state.selectedChoiceIndexes.add(state.treeChoices[automaticIndex].choiceIndex);
  const children=new Map();for(const b of state.json.bones||[]){const p=b.parent||"";if(!children.has(p))children.set(p,[]);children.get(p).push(b);}
  const entriesForSlot=name=>state.treeChoices.filter(e=>e.choice.slot===name);
- const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{root.removeAttribute("data-auto-selected");for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;updateMakeButton();});return input;};
+ const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{root.removeAttribute("data-auto-selected");for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;selectSource();updateMakeButton();});return input;};
  const drawBone=(bone,parent,level)=>{const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(bone.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,bone.name,"bone",bone.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
   for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
   for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
@@ -381,10 +381,56 @@ async function addFiles(fileList, fromBridge = false) {
     // Generation is explicit: the artist chooses objects in the hierarchy first.
   } catch (e) { status(e.message, true); }
 }
+function imageThumbnail(image) {
+  const width = 84, height = 52;
+  const scale = Math.min(width / image.width, height / image.height);
+  const drawWidth = Math.max(1, Math.round(image.width * scale));
+  const drawHeight = Math.max(1, Math.round(image.height * scale));
+  const thumb = document.createElement("canvas");
+  thumb.width = width;
+  thumb.height = height;
+  const context = thumb.getContext("2d");
+  context.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+  return thumb.toDataURL("image/png");
+}
+function renderPreviewImageChoices() {
+  const root = $("preview-image-choices");
+  if (!root) return;
+  root.replaceChildren();
+  if (!state.images.length) {
+    const empty = document.createElement("span");
+    empty.className = "preview-image-empty";
+    empty.textContent = "Open a Spine project with region images to see previews here.";
+    root.append(empty);
+    return;
+  }
+  state.images.forEach((record, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "preview-image-choice";
+    button.dataset.imageIndex = String(index);
+    button.setAttribute("aria-pressed", String(record.image === state.source));
+    button.setAttribute("aria-label", "Preview " + record.file.name + " for color sampling");
+    button.title = "Show " + record.file.name + " in the color-sampling preview";
+    const thumbnail = document.createElement("img");
+    thumbnail.alt = "";
+    thumbnail.src = record.thumbnail || (record.thumbnail = imageThumbnail(record.image));
+    const label = document.createElement("span");
+    label.textContent = record.file.name;
+    button.append(thumbnail, label);
+    button.addEventListener("click", () => {
+      $("image-source").value = String(index);
+      selectSource(true);
+      status("Previewing " + record.file.name + ". Click the large picture to include a color; hold Option/Alt and click to exclude it.");
+    });
+    root.append(button);
+  });
+}
 function selectSource(fromPicker = false) {
-  state.colorSelections = [];
-  renderColorSelections();
-  const selected = targetInput.value === "" ? null : (state.choices?.[Number(targetInput.value)] || null);
+  const previousSource = state.source;
+  const selected = targetInput.value === ""
+    ? state.treeChoices.find(entry => state.selectedChoiceIndexes.has(entry.choiceIndex))?.choice || null
+    : (state.choices?.[Number(targetInput.value)] || null);
   const picker = $("image-source");
   if (!fromPicker) {
     let matched = -1;
@@ -398,6 +444,10 @@ function selectSource(fromPicker = false) {
   const imageRecord = index >= 0 ? state.images[index] : null;
   state.source = imageRecord?.image || null;
   state.sourceFile = imageRecord?.file || null;
+  if (state.source !== previousSource) {
+    state.colorSelections = [];
+    renderColorSelections();
+  }
   if (state.source) {
     $("source-name").textContent = state.sourceFile.name + " · " + state.source.width + " × " + state.source.height;
     showPreview();
@@ -405,6 +455,7 @@ function selectSource(fromPicker = false) {
     $("source-name").textContent = "No image supplied";
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
+  renderPreviewImageChoices();
   clearResult();
 }
 // The Spine clipping attachment needs a connected polygon, but the visible
@@ -956,6 +1007,7 @@ $("reset").addEventListener("click", () => {
   $("project-files").value=""; $("project-folder").value="";
   targetInput.replaceChildren(); $("target-row").hidden = true;
   $("image-source").replaceChildren(); $("image-row").hidden = true;
+  renderPreviewImageChoices();
   $("source-name").textContent = "No image supplied";
   state.fillImage?.close?.(); state.fillImage=null;
   $("native-fill").value="";
