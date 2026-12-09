@@ -32,12 +32,18 @@ test("mask creation and Spine opening require an explicit Make Mask or Agent API
     "selection must never schedule mask generation");
   assert.doesNotMatch(app, /queueBridgeWrite\(\)/,
     "preview generation and option changes must not open a project in Spine");
-  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
-    "the Agent API must expose the same explicit Make Mask action");
-  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    "the Make Mask button must delegate through the Agent API");
-  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    "the Agent Generate mask button must use the same explicit workflow");
+  assert.match(app, /makeMask:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    "the Agent API must reject generation until a visible button authorizes it");
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    "the Make Mask button must authorize the shared Agent API workflow");
+  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    "the Agent Generate button must authorize the shared workflow");
+  assert.match(app, /async function invokeMakeMaskFromButton\(\)[\s\S]*?explicitMakeMaskAction=true[\s\S]*?SpineMaskAgentControl\.makeMask\(\)/,
+    "only a real Make Mask button click may provide one-shot authorization");
+  assert.match(app, /generate:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    "the Agent Generate API must reject unauthorised direct calls");
+  assert.match(app, /runFullWorkflow:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    "the full Agent workflow must reject unauthorised direct calls");
   assert.match(app, /const button = document\.body\.classList\.contains\("agent-mode"\) \? \$\("generate"\) : \$\("do-all"\)/,
     "the shared workflow must report progress on the active mode's button");
   assert.match(app, /generate:\(\)=>doEverything\(\)/,
@@ -89,4 +95,12 @@ test("one full Spine scene viewport supports layer selection and Option/Alt colo
   assert.match(app, /colorSelections:\s*state\.colorSelections/);
   assert.match(app, /function imagePixelAt\(source, x, y\)/);
   assert.match(app, /getColorSelections:/);
+});
+test("Full Spine caption combines layer selection and color sampling instructions", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(app, /Full Spine scene · click visible artwork to select\/deselect its layer, or choose layers in the hierarchy\. Selected objects combine into one mask\. Color sampling · click a color to include it; hold Option\/Alt and click to exclude it\./);
+  assert.match(html, /id="scene-instructions"/);
+  assert.equal((html.match(/class="scene-caption"/g) || []).length, 1,
+    "there must be exactly one caption for the combined instructions");
 });
