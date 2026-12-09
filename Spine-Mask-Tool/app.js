@@ -1,4 +1,4 @@
-import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=canvas-eyedropper-alt-20261209";
+import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=scene-selection-debounce-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
