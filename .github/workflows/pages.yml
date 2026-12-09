@@ -754,8 +754,19 @@ jobs:
             const png=Buffer.from(png64,'base64');
             await page.locator('#files').setInputFiles([{name:'image.png',mimeType:'image/png',buffer:png}]);
             await page.waitForFunction(()=>document.getElementById('source-name')?.textContent.includes('image.png'));
-            await page.locator('#generate').click();
+            const [makeMaskZipDownload]=await Promise.all([
+              page.waitForEvent('download'),page.locator('#generate').click()
+            ]);
             await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'),{timeout:30000});
+            const primaryZipPath=path.join(os.tmpdir(),'mask-ui-test-complete-spine.zip');
+            await makeMaskZipDownload.saveAs(primaryZipPath);
+            const primaryZipBytes=fs.readFileSync(primaryZipPath);
+            assert.ok(primaryZipBytes.subarray(0,4).equals(Buffer.from([0x50,0x4b,0x03,0x04])),
+              'Explicit Make Mask must first download a complete Spine ZIP');
+            const primaryZipEntries=execFileSync('unzip',['-Z1',primaryZipPath],{encoding:'utf8'}).trim().split(/\r?\n/);
+            assert.ok(primaryZipEntries.includes('image-mask.json'),'Make Mask ZIP must contain its Spine JSON');
+            assert.ok(primaryZipEntries.includes('images/image.png'),'Make Mask ZIP must preserve the source texture');
+            console.log('MASK_TOOL_PRIMARY_MAKE_MASK_ZIP_PASS '+JSON.stringify(primaryZipEntries));
             assert.equal(await page.locator('#download-json').isEnabled(),true);
             const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#download-json').click()]);
             const out=path.join(os.tmpdir(),'mask-ui-test.json');
@@ -896,8 +907,17 @@ jobs:
             await page.waitForFunction(()=>document.getElementById('status')?.textContent.includes('Select the exact PNG'));
             assert.equal(await page.locator('#download-json').isDisabled(),true);
             await page.locator('#image-source').selectOption({label:'real.png'});
-            await page.locator('#generate').click();
+            const [selectedRegionZipDownload]=await Promise.all([
+              page.waitForEvent('download'),page.locator('#generate').click()
+            ]);
             await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'));
+            const selectedRegionZipPath=path.join(os.tmpdir(),'mask-selected-region-spine.zip');
+            await selectedRegionZipDownload.saveAs(selectedRegionZipPath);
+            const selectedRegionEntries=execFileSync('unzip',['-Z1',selectedRegionZipPath],{encoding:'utf8'}).trim().split(/\r?\n/);
+            assert.ok(selectedRegionEntries.some(name=>name.endsWith('.json')),
+              'Explicit Make Mask for a selected Spine region must download a project ZIP');
+            assert.ok(selectedRegionEntries.some(name=>name.endsWith('.png')),
+              'Selected-region ZIP must preserve its texture');
             assert.equal(await page.locator('#download-json').isEnabled(),true);
             const [secondDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#download-json').click()]);
             await secondDownload.saveAs(out);
