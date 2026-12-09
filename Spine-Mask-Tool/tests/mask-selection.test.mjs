@@ -82,6 +82,12 @@ test("one full Spine scene viewport supports layer selection and Option/Alt colo
     "include/exclude feedback must be rendered directly on the full scene");
   assert.match(app, /function sceneHitAt\(point\)/,
     "both interaction modes must resolve the clicked scene object and texture pixel");
+  assert.match(app, /function nearestVisibleTexel\(source,localX,localY,radius=2\)/,
+    "Full Preview color sampling must handle subpixel edge clicks by choosing a nearby visible source texel");
+  assert.match(app, /state\.sceneMode==="colors"\s*\?\s*nearestVisibleTexel\(/,
+    "nearest-visible sampling must apply only in color mode, not change layer hit-testing");
+  assert.match(app, /if\(alpha<24\)continue/,
+    "transparent texels must remain excluded from sampling");
   assert.match(app, /function addSceneColorSample\(hit,event\)/);
   assert.match(app, /const mode=event\.altKey\?"exclude":"include"/,
     "Alt/Option-click must exclude the sampled color");
