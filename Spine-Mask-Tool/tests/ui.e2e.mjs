@@ -118,7 +118,7 @@ async function importSingleUnmatchedTextureFixture(page) {
     {name:'mismatch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(['sprite-region'])))},
     {name:'texture-export.png',mimeType:'image/png',buffer:png()}
   ];
-  await page.locator('#project-files').setInputFiles(files);
+  await page.locator('#files').setInputFiles(files);
   await page.waitForFunction(() =>
     (document.querySelector('#source-name')?.textContent || '').startsWith('texture-export.png'));
   const visible = await page.locator('#preview').evaluate(el => {
