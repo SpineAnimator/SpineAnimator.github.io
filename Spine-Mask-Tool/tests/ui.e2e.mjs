@@ -223,40 +223,41 @@ try {
     'preview canvas must not intercept Generate mask clicks at 1280x720: '+JSON.stringify(generateHitTest));
   await page.locator('#agent-toggle').click();
 
-  // Scroll the preview panel to the color sampling stage after rendering the full-height scene.
-  await page.locator('#preview').scrollIntoViewIfNeeded();
-  // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
-  const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
-    const x=Math.floor(el.width*.30),y=Math.floor(el.height*.5);
-    const point={x:left+w*.30,y:top+h*.5};
-    return {
-      sourceName:document.querySelector('#source-name')?.textContent,
-      canvas:{width:el.width,height:el.height,rect:{left:r.left,top:r.top,width:r.width,height:r.height},
-        pixel:Array.from(el.getContext('2d').getImageData(x,y,1,1).data),
-        pointerEvents:getComputedStyle(el).pointerEvents},
-      viewport:{width:innerWidth,height:innerHeight},
-      hitTarget:document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null
+  // The full Spine scene is the only visible, interactive preview.
+  const unifiedScene=page.locator('#scene-preview');
+  assert.equal(await unifiedScene.isVisible(),true,'the full Spine scene is the single visible preview');
+  assert.equal(await page.locator('#preview').isVisible(),false,
+    'the legacy source-only color canvas must not be shown as a second preview');
+  assert.equal(await page.locator('.image-preview-stage').isVisible(),false,
+    'the separate color-preview block must be removed from the visible layout');
+  assert.equal(await page.locator('#preview-image-picker').isVisible(),false,
+    'color sampling must not require switching to a separate texture thumbnail');
+  await page.locator('#scene-color-mode').click();
+  assert.equal(await page.locator('#scene-color-mode').getAttribute('aria-pressed'),'true');
+  const sceneSamples=await unifiedScene.evaluate(el=>{
+    const context=el.getContext('2d',{willReadFrequently:true});
+    const pixels=context.getImageData(0,0,el.width,el.height).data;
+    const rect=el.getBoundingClientRect(),fit=Math.min(rect.width/el.width,rect.height/el.height);
+    const pointFor=wanted=>{
+      for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
+        const p=(y*el.width+x)*4;
+        if(pixels[p+3]>200&&Math.abs(pixels[p]-wanted[0])<5&&
+          Math.abs(pixels[p+1]-wanted[1])<5&&Math.abs(pixels[p+2]-wanted[2])<5){
+          return {x,y,clientX:rect.left+(x+.5)*fit,clientY:rect.top+(y+.5)*fit,
+            color:Array.from(pixels.subarray(p,p+4))};
+        }
+      }
+      return null;
     };
+    return {red:pointFor([220,20,20]),blue:pointFor([20,20,220])};
   });
-  console.log('MASK_PREVIEW_E2E_DIAGNOSTIC',JSON.stringify(previewDiagnostic));
-  const rendered=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s;
-    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};
-  });
-  const pick=async(fraction,alt=false)=>{
-    if(alt)await page.keyboard.down('Alt');
-    try {
-      await page.mouse.click(rendered.left+rendered.width*fraction,rendered.top+rendered.height*.5);
-    } finally {
-      if(alt)await page.keyboard.up('Alt');
-    }
-  };
-  await pick(.30);
-  await pick(.70);
-  await pick(.30,true);
+  assert.ok(sceneSamples.red&&sceneSamples.blue,
+    'the full-scene canvas must contain both sampleable source colors: '+JSON.stringify(sceneSamples));
+  await page.mouse.click(sceneSamples.red.clientX,sceneSamples.red.clientY);
+  await page.mouse.click(sceneSamples.blue.clientX,sceneSamples.blue.clientY);
+  await page.keyboard.down('Alt');
+  try { await page.mouse.click(sceneSamples.red.clientX,sceneSamples.red.clientY); }
+  finally { await page.keyboard.up('Alt'); }
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'sampling include/exclude colors must not generate or open a mask');
@@ -265,21 +266,27 @@ try {
   assert.deepEqual(colors[0].color,[220,20,20]);
   assert.deepEqual(colors[1].color,[20,20,220]);
   assert.deepEqual(colors[2].color,[220,20,20]);
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(item=>item.selected).map(item=>item.slot)),['body'],
+    'sampling a color from the full scene must select the source attachment');
   assert.equal(await page.locator('#do-all').isEnabled(),true,
-    'color-only selection must enable the explicit Make Mask action');
+    'sampling colors directly from the full scene must enable explicit Make Mask');
   assert.equal(await page.locator('#color-picks button').count(),3,
-    'each picked color should be removable from the selection');
-  const previewColors=await page.locator('#preview').evaluate(el=>{
-    const c=el.getContext('2d');
+    'each picked color should remain removable');
+  const previewColors=await unifiedScene.evaluate((el,points)=>{
+    const context=el.getContext('2d');
     return {
-      excluded:Array.from(c.getImageData(12,24,1,1).data),
-      included:Array.from(c.getImageData(35,24,1,1).data)
+      excluded:Array.from(context.getImageData(points.red.x,points.red.y,1,1).data),
+      included:Array.from(context.getImageData(points.blue.x,points.blue.y,1,1).data)
     };
-  });
+  },sceneSamples);
   assert.ok(previewColors.excluded[0]>previewColors.excluded[1]&&previewColors.excluded[0]>previewColors.excluded[2],
-    'Alt/Option-excluded pixels must be visibly red in the canvas preview');
+    'Alt/Option-excluded colors must be visibly red on the unified scene');
   assert.ok(previewColors.included[1]>previewColors.included[0]&&previewColors.included[1]>previewColors.included[2],
-    'included pixels must be visibly green in the canvas preview');
+    'included colors must be visibly green on the unified scene');
+  await page.locator('#scene-select-mode').click();
+  assert.equal(await page.locator('#scene-select-mode').getAttribute('aria-pressed'),'true',
+    'layer selection mode must be recoverable without switching previews');
   const outDir=await mkdtemp(resolve(tmpdir(),'spine-mask-e2e-'));
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
@@ -299,18 +306,22 @@ try {
   const sceneLayout=await page.evaluate(()=>{
     const scene=document.querySelector('#scene-preview').getBoundingClientRect();
     const stage=document.querySelector('.scene-stage').getBoundingClientRect();
-    const color=document.querySelector('#preview').getBoundingClientRect();
-    return {scene:{top:scene.top,bottom:scene.bottom},stage:{width:stage.width,height:stage.height,aspect:stage.width/stage.height},
-      color:{top:color.top,bottom:color.bottom},
-      overlap:scene.bottom>color.top&&scene.top<color.bottom,
-      colorHitAtSceneCenter:(()=>{
-        const x=scene.left+scene.width/2,y=scene.top+scene.height/2;
-        const hit=document.elementFromPoint(x,y);
-        return hit?.id||hit?.tagName||null;
-      })()};
+    const color=document.querySelector('#preview');
+    return {stage:{width:stage.width,height:stage.height,aspect:stage.width/stage.height},
+      legacyColorVisible:!!color&&getComputedStyle(color).display!=='none'&&color.getBoundingClientRect().width>0,
+      imageStageVisible:getComputedStyle(document.querySelector('.image-preview-stage')).display!=='none',
+      imagePickerVisible:getComputedStyle(document.querySelector('#preview-image-picker')).display!=='none',
+      sceneVisible:scene.width>0&&scene.height>0};
   });
-  assert.equal(sceneLayout.overlap,false,
-    'the assembled scene canvas must not overlap the color-sampling preview: '+JSON.stringify(sceneLayout));
+  assert.equal(sceneLayout.legacyColorVisible,false,
+    'there must not be a second visible color-sampling canvas: '+JSON.stringify(sceneLayout));
+  assert.equal(sceneLayout.imageStageVisible,false,
+    'the duplicate color preview stage must be hidden: '+JSON.stringify(sceneLayout));
+  assert.equal(sceneLayout.imagePickerVisible,false,
+    'the separate texture image picker must not be part of the viewport');
+  assert.equal(sceneLayout.sceneVisible,true,'the unified Spine scene must remain visible');
+  assert.ok(Math.abs(sceneLayout.stage.aspect-5/3)<0.05,
+    'the full assembled Spine scene must retain its 5:3 viewport: '+JSON.stringify(sceneLayout));
   assert.ok(Math.abs(sceneLayout.stage.aspect-5/3)<0.05,
     'the full assembled Spine scene must retain a 5:3 viewport: '+JSON.stringify(sceneLayout));
   // Pick a point from the first rendered texture run (the body fixture), not
@@ -380,23 +391,15 @@ try {
   assert.equal(downloadCount,0,'selecting multiple layers must not trigger export');
   const imageChoices=page.locator('#preview-image-choices button');
   assert.equal(await imageChoices.count(),2,
-    'every imported texture must have a visible thumbnail for color sampling');
-  assert.equal(await imageChoices.first().isVisible(),true,
-    'texture thumbnails must remain visible in Simple mode');
-  assert.match(await imageChoices.nth(0).textContent(),/body\.png/);
-  assert.match(await imageChoices.nth(1).textContent(),/eyes\.png/);
+    'texture metadata remains available internally for Agent workflows');
+  assert.equal(await page.locator('#preview-image-picker').isVisible(),false,
+    'Simple mode must use the assembled scene rather than a separate image picker');
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),5,
     'both attachments and slots plus their parent bone must be checked in the layer tree');
   assert.match(await page.locator('#source-name').textContent(),/body\.png/,
-    'selecting a Spine attachment must load its matching picture into the color preview');
-  assert.ok(await page.locator('#preview').evaluate(el=>el.getContext('2d').getImageData(24,24,1,1).data[3]>0),
-    'the selected texture must be visibly rendered before color picking');
-  await imageChoices.nth(1).click();
-  assert.match(await page.locator('#source-name').textContent(),/eyes\.png/,
-    'clicking a texture thumbnail must switch the color-sampling picture');
-  assert.equal(await imageChoices.nth(1).getAttribute('aria-pressed'),'true');
-  await imageChoices.nth(0).click();
-  assert.match(await page.locator('#source-name').textContent(),/body\.png/);
+    'selecting a Spine attachment must retain its source texture metadata');
+  assert.equal(await page.locator('#scene-preview').isVisible(),true,
+    'the complete scene remains the only visible sampling and layer-selection surface');
   const treeChecks=page.locator('#selection-tree input[type="checkbox"]');
   const parentBone=treeChecks.nth(0), secondAttachment=treeChecks.nth(4);
   assert.equal(await parentBone.isChecked(),true,
