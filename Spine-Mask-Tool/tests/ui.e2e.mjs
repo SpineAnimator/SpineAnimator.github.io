@@ -209,9 +209,20 @@ try {
   await page.locator('#scene-color-pick').click();
   assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'true');
   const sceneSamplePoints=await page.locator('#scene-preview').evaluate(el=>{
+    const pixels=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+    const find=(red,blue)=>{
+      for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
+        const i=(y*el.width+x)*4;
+        if(pixels[i]===red&&pixels[i+1]===20&&pixels[i+2]===blue&&pixels[i+3]>240)return{x,y};
+      }
+      return null;
+    };
+    const red=find(220,20),blue=find(20,220);
+    if(!red||!blue)throw Error('Full Preview fixture colors were not rendered: '+JSON.stringify({red,blue}));
     const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
     const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
-    return [[486,300],[510,300],[486,300]].map(([x,y])=>({x:left+w*x/el.width,y:top+h*y/el.height}));
+    const client=p=>({x:left+w*(p.x+.5)/el.width,y:top+h*(p.y+.5)/el.height});
+    return [client(red),client(blue),client(red)];
   });
   await page.mouse.click(sceneSamplePoints[0].x,sceneSamplePoints[0].y);
   await page.mouse.click(sceneSamplePoints[1].x,sceneSamplePoints[1].y);
