@@ -1,4 +1,53 @@
 // Spine Mask Tool geometry and Spine JSON adapter. Client-side only, no external services.
+
+// Apply eyedropper color rules to the current alpha/highlight selection.
+// Includes are a union; exclusions always win. Each rule uses a weighted RGB
+// distance so Option/Alt-click subtracts the sampled color without mutating
+// the source silhouette.
+export function applyColorSelection(baseMask, imageData, selections = []) {
+  if (!baseMask || typeof baseMask.length !== "number") {
+    throw new TypeError("A binary base mask is required.");
+  }
+  const width = Number(imageData?.width), height = Number(imageData?.height);
+  const pixels = imageData?.data;
+  if (!Number.isInteger(width) || !Number.isInteger(height) ||
+      width < 1 || height < 1 || !pixels ||
+      pixels.length !== width * height * 4 ||
+      baseMask.length !== width * height) {
+    throw new TypeError("Color selection image dimensions do not match the base mask.");
+  }
+  if (!Array.isArray(selections)) {
+    throw new TypeError("Color selection rules must be an array.");
+  }
+  const rules = selections.map((rule, index) => {
+    if (!rule || !["include", "exclude"].includes(rule.mode) ||
+        !Array.isArray(rule.color) || rule.color.length !== 3 ||
+        !rule.color.every(value => Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 255)) {
+      throw new TypeError("Invalid eyedropper color rule at index " + index + ".");
+    }
+    const tolerance = Math.max(0, Math.min(255, Number(rule.tolerance ?? 24)));
+    if (!Number.isFinite(tolerance)) throw new TypeError("Invalid color tolerance.");
+    return { mode: rule.mode, color: rule.color.map(Number), tolerance, limit: tolerance * tolerance };
+  });
+  const included = rules.filter(rule => rule.mode === "include");
+  const excluded = rules.filter(rule => rule.mode === "exclude");
+  const result = new Uint8Array(baseMask);
+  if (!rules.length) return result;
+  const matches = (pixel, rule) => {
+    const r = pixels[pixel * 4] - rule.color[0];
+    const g = pixels[pixel * 4 + 1] - rule.color[1];
+    const b = pixels[pixel * 4 + 2] - rule.color[2];
+    return (0.299 * r * r + 0.587 * g * g + 0.114 * b * b) <= rule.limit;
+  };
+  for (let i = 0; i < result.length; i++) {
+    if (!result[i]) continue;
+    const allowed = !included.length || included.some(rule => matches(i, rule));
+    const removed = excluded.some(rule => matches(i, rule));
+    if (!allowed || removed) result[i] = 0;
+  }
+  return result;
+}
+
 export function normalizeSpineImagePath(original) {
   if (!original || typeof original !== "object" || Array.isArray(original)) {
     throw new TypeError("A Spine skeleton JSON object is required.");
@@ -34,21 +83,63 @@ export function imageMask(image, options = {}) {
   // the dark extrusion, mid-tones and highlights from actual image pixels.
   const highlightRequested = options.highlightFaces === true;
   const sourceMask = new Uint8Array(mask);
-  let highlight = { applied: false, reason: "disabled", weights: null, cutoff: 0 };
-  if (highlightRequested) highlight = findLightFaces(d, mask, total);
+  const hasColorSelections = Array.isArray(options.colorSelections) && options.colorSelections.length > 0;
+  let highlight = {
+    applied: false,
+    reason: hasColorSelections ? "explicit_color_selection" : "disabled",
+    weights: null,
+    cutoff: 0
+  };
+  // Explicit artist color samples are authoritative; automatic highlight
+  // segmentation must not remove colors before their include/exclude rules run.
+  if (highlightRequested && !hasColorSelections) highlight = findLightFaces(d, mask, total);
   if (highlight.applied) mask.set(highlight.binary);
-  let comps = regions(mask, w, h, 1);
-  let removed = 0;
-  for (const comp of comps) if (comp.pixels.length < minArea) {
-    for (const p of comp.pixels) mask[p] = 0;
-    removed++;
+  if (hasColorSelections) {
+    mask.set(applyColorSelection(sourceMask, { width: w, height: h, data: d }, options.colorSelections));
   }
-  comps = regions(mask, w, h, 1);
+  const colorSelectedMask = hasColorSelections ? new Uint8Array(mask) : null;
+  let comps = regions(mask, w, h, 1);
+  const componentsBeforeMinimumArea = comps.length;
+  let removed = 0;
+  const filterBelowMinimumArea = threshold => {
+    let filtered = 0;
+    for (const comp of comps) if (comp.pixels.length < threshold) {
+      for (const p of comp.pixels) mask[p] = 0;
+      filtered++;
+    }
+    removed += filtered;
+    comps = regions(mask, w, h, 1);
+  };
+  let minimumAreaApplied = minArea;
+  filterBelowMinimumArea(minimumAreaApplied);
+  // Color sampling can isolate many tiny antialiased flecks that are valid
+  // pixels but not useful independent Spine shapes. When the 150-shape limit
+  // is exceeded, raise the minimum area conservatively until the mask becomes
+  // tractable. This never restores excluded pixels: filtering only removes
+  // components from the explicit color-selected result.
+  if (comps.length > 150 && colorSelectedMask) {
+    const autoMinimumAreaLimit = Math.min(128,
+      Math.max(minArea, Math.ceil(total * 0.0001)));
+    while (comps.length > 150 && minimumAreaApplied < autoMinimumAreaLimit) {
+      minimumAreaApplied = Math.min(autoMinimumAreaLimit,
+        Math.max(minimumAreaApplied + 1, Math.ceil(minimumAreaApplied * 1.75)));
+      filterBelowMinimumArea(minimumAreaApplied);
+    }
+    if (comps.length > 150 || !comps.length) {
+      mask.set(colorSelectedMask);
+      comps = regions(mask, w, h, 1);
+      throw Error("Too many disconnected shapes (over 150) remain after automatically raising minimum area to " +
+        minimumAreaApplied + " px. Sample a broader color region or increase minimum area.");
+    }
+  }
   // Highlight extraction can turn many small highlights into disconnected
   // islands even when the original alpha silhouette is one valid component.
   // Fail closed to the original silhouette instead of rejecting an otherwise
   // usable layer or manufacturing hundreds of clipping bridges.
-  if (comps.length > 150 && highlight.applied) {
+  // Never replace an explicit eyedropper selection with the unfiltered
+  // alpha silhouette. If that color selection fragments into too many
+  // components, fail closed below rather than silently restoring excluded pixels.
+  if (comps.length > 150 && highlight.applied && !options.colorSelections?.length) {
     mask.set(sourceMask);
     highlight = { ...highlight, applied: false, reason: "geometry_fallback", weights: null };
     comps = regions(mask, w, h, 1);
@@ -58,6 +149,32 @@ export function imageMask(image, options = {}) {
       removed++;
     }
     comps = regions(mask, w, h, 1);
+  }
+  // Alpha-based masks can contain hundreds of isolated antialiasing specks.
+  // Raise the threshold only when the Spine 150-component cap is exceeded.
+  // Explicit eyedropper selections use their separate fail-closed filter above.
+  if (comps.length > 150 && !colorSelectedMask) {
+    const autoMinimumAreaLimit = Math.max(minArea, 8);
+    if (minimumAreaApplied < autoMinimumAreaLimit) {
+      const unfilteredMask = new Uint8Array(mask);
+      const removedBeforeAutoFilter = removed;
+      minimumAreaApplied = autoMinimumAreaLimit;
+      filterBelowMinimumArea(minimumAreaApplied);
+      if (!comps.length) {
+        // Never let noise filtering erase an image made entirely of small marks.
+        mask.set(unfilteredMask);
+        comps = regions(mask, w, h, 1);
+        removed = removedBeforeAutoFilter;
+        minimumAreaApplied = minArea;
+        throw Error("Over 150 disconnected shapes are smaller than the safe automatic limit is " +
+          autoMinimumAreaLimit + " px. Select fewer details or adjust the artwork.");
+      }
+    }
+    if (comps.length > 150) {
+      throw Error("Too many disconnected shapes (over 150 remain after filtering components smaller than " +
+        minimumAreaApplied + " px; safe automatic limit is " + autoMinimumAreaLimit +
+        " px). Remove isolated noise or refine the selection.");
+    }
   }
   // Visible silhouette is captured BEFORE any connector or inner-hole slit.
   // This is the only coverage map used for rendering second images. It prevents
@@ -119,7 +236,7 @@ export function imageMask(image, options = {}) {
       if (attempt === 0) holeSeeds.push(hole.pixels[Math.floor(hole.pixels.length / 2)]);
       const cut = safeSlit(hole, mask, outer, w, h);
       if (!cut) continue;
-      paintLine(mask, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
+      paintSlit(mask, w, h, cut);
       slits++; progress++;
     }
     if (!progress) throw Error("Cannot safely join inner letter contours. Adjust settings.");
@@ -146,11 +263,50 @@ export function imageMask(image, options = {}) {
   // vertices. This is a configurable agent-side concurrency assumption,
   // never a manual slider and never a guaranteed device-independent FPS.
   const simultaneous = Math.max(1, Math.min(120, Math.round(Number(options.concurrentSkeletons ?? 30) || 30)));
-  const vertexBudget = Math.min(320, Math.max(80, Math.floor(7200 / simultaneous)));
-  const optimized = reduceContourVertices(polygon, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied);
+  const requestedVertexBudget = Number(options.vertexBudget);
+  const vertexBudget = Number.isFinite(requestedVertexBudget) && requestedVertexBudget > 0
+    ? Math.max(3, Math.min(240, Math.floor(requestedVertexBudget)))
+    : Math.min(320, Math.max(80, Math.floor(7200 / simultaneous)));
+  let optimized = reduceContourVertices(polygon, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied);
+  const smoothingRequested = options.smoothContour !== false;
+  let smoothingApplied = false, smoothingDisplacementPixels = 0, smoothingReason = smoothingRequested ? "quality_gate" : "disabled";
+  if (optimized.qualityPassed && smoothingRequested && polygon.length >= 6) {
+    const smoothed = smoothRing(polygon, 0.16);
+    smoothingDisplacementPixels = smoothed.reduce((sum, point, index) =>
+      sum + Math.hypot(point[0] - polygon[index][0], point[1] - polygon[index][1]), 0) / smoothed.length;
+    const baseline = contourPixels(polygon, w, h);
+    const simple = smoothed.length >= 3 && !intersects(smoothed) &&
+      !holeSeeds.some(p => pointInPolygon((p % w) + 0.5, Math.floor(p / w) + 0.5, smoothed));
+    if (simple) {
+      const candidate = reduceContourVertices(smoothed, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied);
+      const parity = candidate.qualityPassed
+        ? evaluateMobileMask(candidate.points, baseline, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied)
+        : null;
+      if (parity) {
+        optimized = { ...candidate, ...parity, before: optimized.before, accepted: true };
+        smoothingApplied = true;
+        smoothingReason = "accepted";
+      } else smoothingReason = "coverage_or_geometry_guard";
+    } else smoothingReason = "simple_polygon_or_counter_guard";
+  }
+  if (!optimized.qualityPassed && highlight.applied && !options.colorSelections?.length) {
+    // The optional light-face contour can be too detailed for the aggregate
+    // mobile budget even though the original alpha silhouette is still safe.
+    // Retry against the full source alpha, preserving counters and all artwork.
+    // Never do this after an explicit eyedropper choice: that would restore
+    // pixels the artist deliberately excluded.
+    const fallback = imageMask(image, { ...options, highlightFaces: false });
+    fallback.stats.highlightRequested = true;
+    fallback.stats.highlightApplied = false;
+    fallback.stats.highlightReason = "mobile_quality_fallback";
+    return fallback;
+  }
   if (!optimized.qualityPassed) {
     throw Error("Mobile clipping budget (" + vertexBudget +
-      " vertices at " + simultaneous + " skeletons) cannot preserve light faces and holes safely.");
+      " vertices at " + simultaneous + " skeletons) cannot preserve the selected shape safely. " +
+      (optimized.optimizationTimedOut
+        ? "Contour optimization reached its " + optimized.optimizationTimeLimitMs + " ms safety limit."
+        : "No valid contour passed the light-face, silhouette and hole-preservation checks."));
   }
   polygon = optimized.points;
   return {
@@ -159,12 +315,19 @@ export function imageMask(image, options = {}) {
     stats: { vertices: polygon.length, mobileVertexBudget: vertexBudget,
       concurrentSkeletons: simultaneous, totalSceneClippingVertices: polygon.length * simultaneous,
       verticesBeforeOptimization: optimized.before,
+      optimizationTimeLimitMs: optimized.optimizationTimeLimitMs,
+      optimizationElapsedMs: optimized.optimizationElapsedMs,
+      optimizationTimedOut: optimized.optimizationTimedOut,
+      adaptiveSimplificationEpsilon: optimized.adaptiveSimplificationEpsilon || 0,
       vertexReductionPercent: Math.round(100 * (1 - polygon.length / optimized.before)),
       contourDriftPixels: optimized.drift, optimizationAccepted: optimized.accepted,
       darkLeakPixels: optimized.dark, darkLeakPercent: optimized.darkPercent,
       missingLightPixels: optimized.missing, missingLightPercent: optimized.missingPercent,
       innerHolesPreserved: optimized.holesPreserved, mobileQualityPassed: optimized.qualityPassed,
       shapes: comps.length, bridges, slits, filledPinholes, ignored: removed, transparent,
+      componentsBeforeMinimumArea, minimumAreaRequested: minArea, minimumAreaApplied,
+      minimumAreaFiltered: removed,
+      smoothingRequested, smoothingApplied, smoothingDisplacementPixels: +smoothingDisplacementPixels.toFixed(4), smoothingReason,
       highlightRequested, highlightApplied: highlight.applied, highlightReason: highlight.reason, highlightCutoff: highlight.cutoff }
   };
 }
@@ -189,7 +352,7 @@ function contourPixels(points,w,h){
   }
   return out;
 }
-function optimizeMobilePolygon(base,visibleAlpha,holeSeeds,rgba,w,h,limit,darkWeight,protectHighlights){
+function optimizeMobilePolygon(base,visibleAlpha,holeSeeds,rgba,w,h,limit,darkWeight,protectHighlights,timeLimitMs){
   const n=base.length,prev=new Int32Array(n),next=new Int32Array(n);
   const alive=new Uint8Array(n).fill(1),versions=new Uint32Array(n);
   for(let i=0;i<n;i++){prev[i]=(i+n-1)%n;next[i]=(i+1)%n;}
@@ -284,7 +447,7 @@ function optimizeMobilePolygon(base,visibleAlpha,holeSeeds,rgba,w,h,limit,darkWe
   }
   for(let i=0;i<n;i++)push(candidate(i));
   const started=Date.now();
-  while(count>limit&&heap.length&&Date.now()-started<2500){
+  while(count>limit&&heap.length&&Date.now()-started<timeLimitMs){
     const item=pop();
     if(!item||!alive[item.i]||versions[item.i]!==item.version)continue;
     const fresh=candidate(item.i);
@@ -307,7 +470,9 @@ function optimizeMobilePolygon(base,visibleAlpha,holeSeeds,rgba,w,h,limit,darkWe
       pos=next[pos];
     }while(pos!==start&&polygon.length<=n);
   }
-  return polygon;
+  const elapsedMs=Date.now()-started;
+  return {points:polygon,elapsedMs,
+    timedOut:count>limit&&heap.length>0&&elapsedMs>=timeLimitMs};
 }
 function evaluateMobileMask(polygon,baseline,visibleAlpha,holeSeeds,rgba,w,h,budget,protectHighlights){
   if(polygon.length>budget||polygon.length<3||intersects(polygon)||
@@ -333,24 +498,56 @@ function evaluateMobileMask(polygon,baseline,visibleAlpha,holeSeeds,rgba,w,h,bud
 function reduceContourVertices(base,alpha,holeSeeds,rgba,w,h,budget,protectHighlights){
   const before=base.length;
   const initial=contourPixels(base,w,h);
+  // High-detail contours need more than the former fixed 2.5 s to simplify.
+  // Scale the one-shot, user-triggered optimizer with contour size, but cap
+  // the synchronous work at 8 s to keep pathological inputs bounded.
+  const timeLimitMs=Math.min(8000,Math.max(2500,Math.ceil(before*1.5)));
+  const optimizationStarted=Date.now();
+  if(before>budget){
+    // Retry a few coarser simple polygons before vertex-by-vertex pruning.
+    // Every candidate must pass the original raster parity, hole, highlight,
+    // and self-intersection checks; no tolerance is accepted on geometry alone.
+    for(const epsilon of [0.75,1,1.4,2,2.8,3.8,5,6.5,8,10,12,16]){
+      const candidate=simplifyRing(base,epsilon);
+      if(candidate.length>budget||candidate.length<3)continue;
+      const evaluation=evaluateMobileMask(candidate,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
+      if(evaluation)return {
+        ...evaluation,before,accepted:true,qualityPassed:true,
+        adaptiveSimplificationEpsilon:epsilon,
+        optimizationTimeLimitMs:timeLimitMs,
+        optimizationElapsedMs:Date.now()-optimizationStarted,
+        optimizationTimedOut:false
+      };
+    }
+  }
   if(before<=budget){
     const accepted=evaluateMobileMask(base,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
     return {points:base,before,drift:0,dark:accepted?.dark??0,
       darkPercent:accepted?.darkPercent??0,missing:accepted?.missing??0,
       missingPercent:accepted?.missingPercent??0,holesPreserved:!!accepted,
-      qualityPassed:!!accepted,accepted:false};
+      qualityPassed:!!accepted,accepted:false,adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,
+      optimizationElapsedMs:0,optimizationTimedOut:false};
   }
   // Cost: very high for including shadow pixels, high for removing a bright
   // face, moderate for including other opaque pixels, negligible outside alpha.
   // Try progressively stricter shadow penalties only when a candidate fails
-  // the automatic visual-quality gate.
+  // the automatic visual-quality gate. All attempts share one total deadline.
+  let lastOptimization={elapsedMs:0,timedOut:false};
   for(const darkWeight of (protectHighlights?[80,120,200]:[0])){
-    const candidate=optimizeMobilePolygon(base,alpha,holeSeeds,rgba,w,h,budget,darkWeight,protectHighlights);
-    const evaluation=evaluateMobileMask(candidate,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
-    if(evaluation)return {...evaluation,before,accepted:true,qualityPassed:true};
+    const remaining=Math.max(0,timeLimitMs-(Date.now()-optimizationStarted));
+    if(!remaining)break;
+    const candidate=optimizeMobilePolygon(base,alpha,holeSeeds,rgba,w,h,budget,darkWeight,protectHighlights,remaining);
+    lastOptimization=candidate;
+    const evaluation=evaluateMobileMask(candidate.points,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
+    if(evaluation)return {...evaluation,before,accepted:true,qualityPassed:true,
+      adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,optimizationElapsedMs:Date.now()-optimizationStarted,
+      optimizationTimedOut:false};
   }
+  const elapsedMs=Date.now()-optimizationStarted;
   return {points:base,before,drift:0,dark:0,darkPercent:0,missing:0,
-    missingPercent:0,holesPreserved:false,accepted:false,qualityPassed:false};
+    missingPercent:0,holesPreserved:false,accepted:false,qualityPassed:false,
+    adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,optimizationElapsedMs:elapsedMs,
+    optimizationTimedOut:lastOptimization.timedOut||elapsedMs>=timeLimitMs};
 }
 // Histogram-driven segmentation; all image processing takes place in browser
 // memory. This function does not upload or retain source pixels.
@@ -452,10 +649,10 @@ function paintLine(mask, w, h, x1, y1, x2, y2, value, width) {
     }
   }
 }
-function safeSlit(hole, mask, outside, w, h) {
+export function safeSlit(hole, mask, outside, w, h) {
   const candidates = [], seen = new Set();
-  // Straight shortest cuts can sever narrow bridges. Check each candidate
-  // on a temporary mask and accept only cuts preserving a connected foreground.
+  // First try cheap cardinal cuts. Every candidate is validated against
+  // foreground connectivity before it can be used.
   for (const p of samples(hole.border, 650)) {
     const x = p % w, y = (p / w) | 0;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -482,7 +679,76 @@ function safeSlit(hole, mask, outside, w, h) {
     paintLine(trial, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
     if (regions(trial, w, h, 1).length === 1) return cut;
   }
+
+  // A straight ray is not always available: counters can sit behind curved
+  // letter strokes or other enclosed cavities. Search a 4-connected route
+  // through the foreground instead. A route is accepted only if removing it
+  // leaves the entire foreground connected, so narrow glyph joins are not cut.
+  const total = w * h;
+  const previous = new Int32Array(total);
+  previous.fill(-1);
+  const queue = new Int32Array(total);
+  let head = 0, tail = 0;
+  for (const p of samples(hole.border, 2048)) {
+    const x = p % w, y = (p / w) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || xx >= w || yy < 0 || yy >= h) continue;
+      const index = yy * w + xx;
+      if (mask[index] && previous[index] === -1) {
+        previous[index] = -2;
+        queue[tail++] = index;
+      }
+    }
+  }
+  let visited = 0, testedGoals = 0;
+  const visitLimit = Math.min(total, 400000);
+  const goalLimit = 96;
+  while (head < tail && visited < visitLimit && testedGoals < goalLimit) {
+    const current = queue[head++];
+    visited++;
+    const x = current % w, y = (current / w) | 0;
+    let reachesOutside = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && xx < w && yy >= 0 && yy < h && outside[yy * w + xx]) {
+        reachesOutside = true;
+        break;
+      }
+    }
+    if (reachesOutside) {
+      const path = [];
+      for (let at = current; at >= 0; at = previous[at]) path.push(at);
+      const trial = new Uint8Array(mask);
+      for (const pixel of path) trial[pixel] = 0;
+      testedGoals++;
+      if (regions(trial, w, h, 1).length === 1) {
+        const first = path[path.length - 1], last = path[0];
+        return {
+          x1: first % w, y1: (first / w) | 0,
+          x2: last % w, y2: (last / w) | 0,
+          solid: path.length, path
+        };
+      }
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || xx >= w || yy < 0 || yy >= h) continue;
+      const next = yy * w + xx;
+      if (mask[next] && previous[next] === -1) {
+        previous[next] = current;
+        queue[tail++] = next;
+      }
+    }
+  }
   return null;
+}
+function paintSlit(mask, w, h, cut) {
+  if (Array.isArray(cut.path)) {
+    for (const pixel of cut.path) mask[pixel] = 0;
+    return;
+  }
+  paintLine(mask, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
 }
 function traceBoundary(mask, w, h) {
   const edges = [], starts = new Map();
@@ -524,6 +790,22 @@ function compressCollinear(a) {
     if ((q[0] - p[0]) * (r[1] - q[1]) !== (q[1] - p[1]) * (r[0] - q[0])) out.push(q);
   }
   return out;
+}
+
+// A conservative cyclic Laplacian pass removes pixel-scale stair-stepping.
+// The caller accepts it only after polygon, counter and raster-coverage checks.
+function smoothRing(points, strength = 0.16) {
+  if (!Array.isArray(points) || points.length < 6) return points;
+  const amount = Math.max(0, Math.min(0.2, Number(strength) || 0));
+  if (!amount) return points.map(point => point.slice());
+  return points.map((point, index) => {
+    const previous = points[(index + points.length - 1) % points.length];
+    const next = points[(index + 1) % points.length];
+    return [
+      point[0] * (1 - 2 * amount) + (previous[0] + next[0]) * amount,
+      point[1] * (1 - 2 * amount) + (previous[1] + next[1]) * amount
+    ];
+  });
 }
 function simplifyRing(points, eps) {
   if (points.length < 6) return points;
@@ -574,6 +856,59 @@ function intersects(points) {
   }
   return false;
 }
+// Resolve Spine region paths against imported image filenames. Exact matches
+// take precedence; * and ? are supported for wildcard paths. Ambiguous patterns
+// fail closed so the tool never masks a different attachment by accident.
+function normalizedTextureName(value) {
+  const leaf = String(value ?? "").trim().replaceAll("\\", "/").split("/").pop();
+  const dot = leaf.lastIndexOf(".");
+  const extension = dot >= 0 ? leaf.slice(dot).toLowerCase() : "";
+  const imageExtensions = [".png", ".jpg", ".jpeg", ".webp"];
+  return (imageExtensions.includes(extension) ? leaf.slice(0, dot) : leaf).toLowerCase();
+}
+function textureGlobRegex(pattern) {
+  const regexMeta = new Set([".", "+", "^", "$", "(", ")", "|", "{", "}", "[", "]", "\\"]);
+  let expression = "";
+  for (const character of pattern) {
+    if (character === "*") expression += ".*";
+    else if (character === "?") expression += ".";
+    else expression += regexMeta.has(character) ? "\\" + character : character;
+  }
+  return new RegExp("^" + expression + "$", "i");
+}
+export function findSpineTextureIndex(choice, textureNames) {
+  if (!choice || typeof choice !== "object" || !Array.isArray(textureNames))
+    throw new TypeError("A Spine region and an array of imported texture names are required.");
+  const files = textureNames.map((value, index) => {
+    const name = String(typeof value === "string" ? value : value?.name ?? "");
+    return { index, name, key: normalizedTextureName(name) };
+  }).filter(file => file.name && file.key);
+  const patterns = [...new Set([choice.path, choice.attachment]
+    .filter(value => typeof value === "string" && value.trim()))];
+
+  // Prefer exact path/attachment matches before interpreting glob characters.
+  for (const value of patterns) {
+    const key = normalizedTextureName(value);
+    const matches = files.filter(file => file.key === key);
+    if (matches.length > 1)
+      throw new Error('Multiple imported textures have the same Spine region name "' + value + '": ' +
+        matches.map(file => file.name).join(", "));
+    if (matches.length === 1) return matches[0].index;
+  }
+
+  for (const value of patterns) {
+    const pattern = normalizedTextureName(value);
+    if (!pattern.includes("*") && !pattern.includes("?")) continue;
+    const regex = textureGlobRegex(pattern);
+    const matches = files.filter(file => regex.test(file.key));
+    if (matches.length > 1)
+      throw new Error('Spine texture path pattern "' + value + '" matches multiple imported textures: ' +
+        matches.map(file => file.name).join(", ") + ". Import the exact region image or choose a specific texture.");
+    if (matches.length === 1) return matches[0].index;
+  }
+  return -1;
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
@@ -733,49 +1068,27 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
   if(first<0||last<first)throw Error("Invalid clipping range.");
   // Spine clips every slot in this draw-order interval. Geometry is built only from selected attachments.
   const generated=slots.filter(s=>s.name?.startsWith("auto_mask_"));
-  let maskName="auto_mask_multi";
+  if(generated.length>1)throw Error("Project contains multiple generated masks; clean up the previous result first.");
+  let maskName=generated[0]?.name||"auto_mask_multi";
   const oldSlots=slots.slice();
-  if(generated.length){
-    const generatedNames=new Set(generated.map(s=>s.name));
-    const skins=Array.isArray(json.skins)?json.skins:Object.values(json.skins||{});
-    let foundAttachments=0;
-    for(const slot of generated){
-      if(slot.attachment!=="clip")
-        throw Error("A previous auto_mask slot is not a clipping attachment; refusing unsafe cleanup.");
-    }
-    for(const skin of skins){
+  if(generated.length===1){
+    const removeIndex=slots.findIndex(s=>s.name===maskName);
+    slots.splice(removeIndex,1);
+    for(const skin of (Array.isArray(json.skins)?json.skins:Object.values(json.skins||{}))){
       const attachments=skin.attachments||skin;
-      for(const name of generatedNames){
-        const entry=attachments[name];
-        if(!entry)continue;
-        if(entry.clip?.type!=="clipping")
-          throw Error("A previous auto_mask attachment is not a Spine clipping mask; refusing unsafe cleanup.");
-        foundAttachments++;
-      }
+      delete attachments[maskName];
     }
-    if(!foundAttachments)
-      throw Error("Previous auto_mask slots have no matching clipping attachments; refusing unsafe cleanup.");
-    const removedIndices=new Set(generated.map(slot=>oldSlots.findIndex(entry=>entry.name===slot.name)));
-    const keptBefore=index=>oldSlots.slice(0,index).filter((_,i)=>!removedIndices.has(i)).length;
     for(const animation of Object.values(json.animations||{})){
       for(const frame of animation.drawOrder||animation.draworder||[]){
         for(const offset of frame.offsets||[]){
           const from=oldSlots.findIndex(s=>s.name===offset.slot);
           if(from<0)continue;
-          if(removedIndices.has(from))
-            throw Error("A draw-order animation targets a generated mask slot; refusing unsafe cleanup.");
           const dest=from+offset.offset;
-          if(dest<0||dest>=oldSlots.length)
-            throw Error("A draw-order animation has an invalid destination; refusing unsafe mask cleanup.");
-          offset.offset=keptBefore(dest)-keptBefore(from);
+          const mappedFrom=from>removeIndex?from-1:from;
+          const mappedTo=dest>removeIndex?dest-1:dest;
+          offset.offset=mappedTo-mappedFrom;
         }
       }
-    }
-    for(const name of generatedNames){
-      for(const skin of skins)delete (skin.attachments||skin)[name];
-    }
-    for(let i=slots.length-1;i>=0;i--){
-      if(generatedNames.has(slots[i].name))slots.splice(i,1);
     }
   }
   const startIndex=json.slots.findIndex(s=>s.name===firstSlot);
@@ -821,6 +1134,122 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
   return {json,clippingSlot:maskName,firstSlot,lastSlot,clipBone};
 }
 
+
+// Export independent clipping attachments for independently selected Spine slots.
+// Every clip ends at exactly one target slot: clips never overlap a draw-order range,
+// so Spine's intersection semantics cannot accidentally intersect unrelated masks.
+export function exportLocalEditorSlotMasks(original, masks) {
+  if (!original || !Array.isArray(masks) || !masks.length)
+    throw Error("A Spine project and at least one slot mask are required.");
+  const json = normalizeSpineImagePath(original);
+  const slots = json.slots || [];
+  const bones = json.bones || [];
+  const boneNames = new Set(bones.map(bone => bone.name));
+  if (!slots.length) throw Error("Skeleton has no slots.");
+  if (slots.some(slot => slot.name?.startsWith("auto_mask_")))
+    throw Error("Remove previously generated masks and export again from the original Spine project.");
+  const skins = Array.isArray(json.skins)
+    ? json.skins
+    : Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+  if (!skins.length) throw Error("Project has no skins.");
+  const bySlot = new Map();
+  const seen = new Set();
+  let totalVertices = 0;
+  for (const mask of masks) {
+    const slotName = String(mask?.slot || "");
+    const skinName = String(mask?.skin || "default");
+    const slot = slots.find(item => item.name === slotName);
+    const skin = skins.find(item => item.name === skinName);
+    if (!slot) throw Error("A selected slot no longer exists: " + slotName);
+    if (!skin) throw Error("Selected skin does not exist: " + skinName);
+    if (!mask.attachment || !skin.attachments?.[slotName]?.[mask.attachment])
+      throw Error("Selected attachment is missing from skin " + skinName + ": " + slotName);
+    if (!Array.isArray(mask.points) || mask.points.length < 3 || mask.points.length > 240)
+      throw Error("Each slot mask must contain 3–240 clipping vertices.");
+    const key = slotName + "\u0000" + skinName;
+    if (seen.has(key)) throw Error("Duplicate mask for slot and skin: " + slotName + "/" + skinName);
+    seen.add(key);
+    const clipBone = String(mask.clipBone || "");
+    if (!boneNames.has(clipBone)) throw Error("Clipping bone is missing: " + clipBone);
+    let bone = bones.find(item => item.name === slot.bone), ancestor = false;
+    while (bone) {
+      if (bone.name === clipBone) { ancestor = true; break; }
+      bone = bone.parent ? bones.find(item => item.name === bone.parent) : null;
+    }
+    if (!ancestor) throw Error("The clipping bone must be an ancestor of target slot " + slotName + ".");
+    if (mask.points.some(point => !Array.isArray(point) || point.length !== 2 ||
+        !Number.isFinite(point[0]) || !Number.isFinite(point[1])))
+      throw Error("Clipping vertices must be finite coordinate pairs.");
+    const weighted = mask.weightedVertices ?? null;
+    let encoded;
+    if (weighted !== null) {
+      if (!Array.isArray(weighted) || weighted.length !== mask.points.length)
+        throw Error("Weighted vertices must match the polygon vertex count.");
+      encoded = weighted.flatMap(vertex => {
+        const influences = vertex?.influences;
+        if (!Array.isArray(influences) || influences.length < 1 || influences.length > 4)
+          throw Error("Each weighted vertex must have 1–4 bone influences.");
+        let sum = 0;
+        const values = influences.flatMap(influence => {
+          if (!Number.isInteger(influence.boneIndex) || influence.boneIndex < 0 ||
+              influence.boneIndex >= bones.length || !Number.isFinite(influence.x) ||
+              !Number.isFinite(influence.y) || !Number.isFinite(influence.weight) ||
+              influence.weight <= 0 || influence.weight > 1)
+            throw Error("Invalid weighted clipping vertex influence.");
+          sum += influence.weight;
+          return [influence.boneIndex, round(influence.x), round(influence.y), round(influence.weight)];
+        });
+        if (Math.abs(sum - 1) > 0.001) throw Error("Clipping vertex bone weights must sum to 1.");
+        return [influences.length, ...values];
+      });
+    } else encoded = mask.points.flatMap(([x, y]) => [round(x), round(y)]);
+    totalVertices += mask.points.length;
+    if (totalVertices > 240)
+      throw Error("Combined mobile clipping budget exceeded: selected slots may use at most 240 vertices total.");
+    if (!bySlot.has(slotName)) bySlot.set(slotName, { slot, clipBone, skins: new Map() });
+    const group = bySlot.get(slotName);
+    if (group.clipBone !== clipBone)
+      throw Error("All skin variants of one slot must use the same clipping bone.");
+    group.skins.set(skinName, {
+      type: "clipping", end: slotName, vertexCount: mask.points.length, vertices: encoded
+    });
+  }
+  const insertions = [...bySlot.entries()].map(([slotName, group]) => ({
+    slotName, ...group, originalIndex: slots.findIndex(slot => slot.name === slotName)
+  })).sort((a, b) => b.originalIndex - a.originalIndex);
+  const clippingSlots = {};
+  for (const insertion of insertions) {
+    const { slotName, slot, clipBone, skins: clips, originalIndex } = insertion;
+    let name = "auto_mask_" + slotName.replace(/[^a-zA-Z0-9_]/g, "_"), suffix = 2;
+    while (json.slots.some(item => item.name === name)) name = "auto_mask_" +
+      slotName.replace(/[^a-zA-Z0-9_]/g, "_") + "_" + suffix++;
+    const previousSlots = json.slots.slice();
+    json.slots.splice(originalIndex, 0, { name, bone: clipBone, attachment: "clip" });
+    for (const animation of Object.values(json.animations || {})) {
+      for (const frame of animation.drawOrder || animation.draworder || []) {
+        for (const offset of frame.offsets || []) {
+          const from = previousSlots.findIndex(item => item.name === offset.slot);
+          if (from < 0) continue;
+          const destination = from + offset.offset;
+          const mappedFrom = from >= originalIndex ? from + 1 : from;
+          const mappedDestination = destination >= originalIndex ? destination + 1 : destination;
+          offset.offset = mappedDestination - mappedFrom;
+        }
+      }
+    }
+    for (const skin of skins) {
+      const clip = clips.get(skin.name);
+      if (!clip) continue;
+      skin.attachments ||= {};
+      skin.attachments[name] = { clip: JSON.parse(JSON.stringify(clip)) };
+    }
+    clippingSlots[slotName] = name;
+  }
+  if (!Array.isArray(json.skins)) {
+    for (const skin of skins) json.skins[skin.name] = skin.attachments;
+  }
+  return { json, clippingSlots, selectedSlots: [...bySlot.keys()], totalVertices };
+}
 
 // Merge a new clipping+overlay pair into an EXISTING Spine skeleton.
 // The original target region, animation, mesh data and draw order are retained.
