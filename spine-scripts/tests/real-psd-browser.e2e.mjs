@@ -86,13 +86,19 @@ try {
     const readPsd = parser.readPsd.bind(parser);
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
+      const safeColor = value => value && typeof value === 'object' ? {
+        r: Number.isFinite(value.r) ? value.r : null,
+        g: Number.isFinite(value.g) ? value.g : null,
+        b: Number.isFinite(value.b) ? value.b : null,
+        a: Number.isFinite(value.a) ? value.a : null
+      } : null;
       window.__saPsdProvenance = {
         width: psd.width, height: psd.height,
         colorMode: psd.colorMode ?? null, bitsPerChannel: psd.bitsPerChannel ?? null,
         channels: psd.channels ?? null,
         artboards: psd.artboards ? {
           count: Number.isFinite(psd.artboards.count) ? psd.artboards.count : null,
-          docDefaultNewArtboardBackgroundColor: color(psd.artboards.docDefaultNewArtboardBackgroundColor),
+          docDefaultNewArtboardBackgroundColor: safeColor(psd.artboards.docDefaultNewArtboardBackgroundColor),
           docDefaultNewArtboardBackgroundType: psd.artboards.docDefaultNewArtboardBackgroundType ?? null
         } : null,
         compositorUsed: psd.compositorUsed ? {
@@ -107,7 +113,7 @@ try {
         } : null,
         imageResources: psd.imageResources ? {
           keys: Object.keys(psd.imageResources).sort(),
-          backgroundColor: color(psd.imageResources.backgroundColor),
+          backgroundColor: safeColor(psd.imageResources.backgroundColor),
           versionInfo: psd.imageResources.versionInfo ? {
             writerName: psd.imageResources.versionInfo.writerName ?? null,
             readerName: psd.imageResources.versionInfo.readerName ?? null,
