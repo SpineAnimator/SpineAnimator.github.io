@@ -16,6 +16,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'app.js'
       - 'Spine-Mask-Tool/**'
       - 'spine-scripts/**'
       - 'robots.txt'
