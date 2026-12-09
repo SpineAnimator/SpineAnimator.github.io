@@ -21,14 +21,23 @@ test("auto-selects only one well-formed region attachment", () => {
   }]), 0);
 });
 
-test("the Make Mask UI wires the safe default and explains empty selection", () => {
+test("mask creation and Spine opening require an explicit Make Mask or Agent API action", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /import\s*\{[^}]*getUnambiguousRegionIndex[^}]*\}\s*from\s*["']\.\/core\.js\?v=scene-selection-debounce-20261209/);
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
-  assert.match(app, /const automaticIndex\s*=\s*getUnambiguousRegionIndex\(state\.treeChoices\)/);
-  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
-  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
-  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
+  const tree = app.slice(app.indexOf("function renderSelectionTree"), app.indexOf("function multiplyMatrix"));
+  assert.doesNotMatch(tree, /getUnambiguousRegionIndex|automaticIndex/,
+    "importing a single attachment must not silently select it");
+  assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS/,
+    "selection must never schedule mask generation");
+  assert.doesNotMatch(app, /queueBridgeWrite\(\)/,
+    "preview generation and option changes must not open a project in Spine");
+  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
+    "the Agent API must expose the same explicit Make Mask action");
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
+    "the Make Mask button must delegate through the Agent API");
+  assert.match(html, /id="do-all"[^>]*>Make Mask</,
+    "the explicit action must remain visible");
 });
 
 test("quick Spine bridge health checks fail fast so browser file fallback is reachable", () => {
