@@ -180,6 +180,30 @@ async function saveZip(download,outDir){
 
 const browser=await chromium.launch({headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
 try{
+ // The Bridge download must be the native one-click installer for the detected OS.
+ for (const [platform, asset] of [
+  ["MacIntel","Spine-Mask-Bridge-macOS.zip"],
+  ["Win32","Spine-Mask-Bridge-Windows.exe"],
+  ["Linux x86_64","Spine-Mask-Bridge-Linux.tar.gz"]
+ ]) {
+  const installPage=await browser.newPage({viewport:{width:1200,height:800}});
+  await installPage.addInitScript(value=>{
+   Object.defineProperty(navigator,"userAgentData",{get:()=>undefined,configurable:true});
+   Object.defineProperty(navigator,"platform",{get:()=>value,configurable:true});
+  },platform);
+  await installPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+  await installPage.waitForFunction(()=>document.querySelector("#bridge-install")?.textContent.includes("one-click"));
+  const link=installPage.locator("#bridge-install");
+  assert.ok((await link.getAttribute("href"))?.endsWith(asset),
+   "the installer link must match "+platform);
+  assert.equal(await link.textContent(),"Download one-click installer");
+  await installPage.locator("#bridge-setup summary").click();
+  const help=await installPage.locator("#bridge-setup").innerText();
+  assert.match(help,/do not install an extension or agent separately/i);
+  assert.doesNotMatch(help,/INSTALL\\.command/);
+  if(platform==="MacIntel")assert.match(help,/SpineMaskInstaller\\.app/);
+  await installPage.close();
+ }
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
  const errors=[];page.on("pageerror",error=>errors.push(String(error)));
  await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
