@@ -559,7 +559,27 @@ try {
             blendingRangeCount: Array.isArray(layer.blendingRanges?.ranges) ? layer.blendingRanges.ranges.length : 0,
             hasAnimationFrames: Array.isArray(layer.animationFrames) && layer.animationFrames.length > 0,
             filterEffectsMaskCount: Array.isArray(layer.filterEffectsMasks) ? layer.filterEffectsMasks.length : 0,
-            smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer)
+            smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
+            layerTypeFlags: {
+              text: !!layer.text,
+              adjustment: !!layer.adjustment,
+              vectorFill: !!layer.vectorFill,
+              shape: !!layer.shape,
+              placedLayer: !!layer.placedLayer,
+              linkedLayer: !!layer.linkedLayer,
+              sectionDivider: layer.sectionDivider?.key || null,
+              artboard: !!layer.artboard,
+              background: !!layer.background
+            },
+            extraLayerMetadataKeys: Object.keys(layer).filter(key =>
+              !['top','left','right','bottom','width','height','opacity','fillOpacity','blendMode',
+                'hidden','name','id','imageData','canvas','children','effects','mask','userMask',
+                'realMask','layerMask','vectorMask','filterMask','blendingRanges','channelBlendingRestrictions',
+                'animationFrames','filterEffectsMasks','smartObject','placedLayer','linkedLayer',
+                'text','adjustment','vectorFill','shape','sectionDivider','artboard','background',
+                'transparencyProtected','protected','knockout','clipping','blendClippendElements',
+                'blendInteriorElements','transparencyShapesLayer','layerMaskAsGlobalMask',
+                'vectorMaskAsGlobalMask'].includes(key)).sort()
           });
           const smart = !!(layer.smartObject || layer.placedLayer || layer.linkedLayer);
           if (smart) {
