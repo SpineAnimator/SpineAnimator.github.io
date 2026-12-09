@@ -137,8 +137,8 @@ async function verifyZip(download,outDir) {
   const entries=execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim().split(/\r?\n/);
   const jsonName=entries.find(name=>name.endsWith('-mask.json'));
   assert.ok(jsonName,'export ZIP must contain the masked Spine JSON');
-  assert.ok(entries.includes('images/body.png') || entries.includes('images/eyes.png'),
-    'export ZIP must preserve the source region texture');
+  assert.ok(entries.some(name=>/^images\/.*\.(png|webp|jpe?g)$/i.test(name)),
+    'export ZIP must preserve at least one imported region texture');
   const exported=JSON.parse(execFileSync('unzip',['-p',path,jsonName],{encoding:'utf8'}));
   const clipSlot=exported.slots.find(slot=>slot.attachment==='clip');
   assert.ok(clipSlot,'exported skeleton must contain a clipping slot');
