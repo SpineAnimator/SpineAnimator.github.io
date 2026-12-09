@@ -415,6 +415,23 @@ try {
         if (delta > 0) manualAlphaMismatchPixels++;
         if (delta > 1) manualAlphaMismatchOver1Pixels++;
       }
+      const invertedCompositeAlphaAudit = (() => {
+        if (!mergedAlpha || mergedAlpha.length !== manualAlpha.length * 4) return null;
+        let mismatchPixels = 0, mismatchOver1Pixels = 0, deltaSum = 0, maxAlphaDelta = 0;
+        for (let pixel = 0; pixel < manualAlpha.length; pixel++) {
+          const inverted = 255 - mergedAlpha[pixel * 4 + 3];
+          const delta = Math.abs(inverted - manualAlpha[pixel]);
+          if (delta > 0) mismatchPixels++;
+          if (delta > 1) mismatchOver1Pixels++;
+          deltaSum += delta;
+          maxAlphaDelta = Math.max(maxAlphaDelta, delta);
+        }
+        return {
+          mismatchPixels, mismatchOver1Pixels,
+          meanAbsoluteAlphaDelta: deltaSum / manualAlpha.length,
+          maxAlphaDelta
+        };
+      })();
       const unrepresentedCompositeAlphaAudit = (() => {
         if (!mergedAlpha || mergedAlpha.length !== manualAlpha.length * 4) return null;
         let pixelsWithNoLayerAlpha = 0, opaqueCompositeOverLowLayerAlpha = 0;
@@ -1156,6 +1173,7 @@ try {
             translationScan: alphaTranslationScan,
             mismatchDetail: manualAlphaMismatchDetail,
             unrepresentedCompositeAlpha: unrepresentedCompositeAlphaAudit,
+            invertedCompositeAlpha: invertedCompositeAlphaAudit,
             withLayerEffects: effectAwareAlphaAudit
           },
           compositeChannels: {
@@ -1163,6 +1181,7 @@ try {
             alphaChannelNameCount: alphaChannelNames.length,
             alphaChannelNames,
             firstAlphaChannelName,
+            firstAlphaChannelDisplayKind: psd.imageResources?.alphaChannelDisplayInfo?.[0]?.kind ?? null,
             firstAlphaChannelIsTransparency,
             firstAlphaChannelClassification: firstAlphaChannelIsTransparency
               ? 'negative-layer-count-and-extra-composite-channel' : 'no-merged-transparency-signal',
