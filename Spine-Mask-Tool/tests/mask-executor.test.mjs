@@ -321,10 +321,20 @@ test('keeps every Spine attachment unselected until an explicit Make Mask select
     'one available attachment must not be silently selected during import');
   assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS|queueBridgeWrite\(\)/,
     'selection changes must never trigger delayed mask generation');
-  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
-    'the explicit Agent API action must use the Make Mask workflow');
-  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    'the visible Make Mask button must use the same explicit workflow');
+  assert.match(app, /let explicitMakeMaskAction = false/,
+    'Agent generation starts unauthorized');
+  assert.match(app, /makeMask:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'direct Agent API generation must reject without a visible button click');
+  assert.match(app, /runFullWorkflow:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the full Agent workflow must require explicit button authorization');
+  assert.match(app, /generate:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the legacy Agent generate method must not bypass Make Mask');
+  assert.match(app, /async function invokeMakeMaskFromButton\(\)[\s\S]*?explicitMakeMaskAction=true[\s\S]*?SpineMaskAgentControl\.makeMask\(\)/,
+    'the one-shot authorization must come only from the visible button handler');
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    'the Make Mask button must authorize generation');
+  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    'the Agent Generate button must use the same authorization');
 });
 
 
