@@ -113,6 +113,24 @@ async function importFixture(page,names,texture=png) {
     return false;
   });
 }
+async function importWildcardTextureFixture(page) {
+  const project=skeleton(['fr*']);
+  project.skins[0].attachments['fr*']['fr*'].path='images/fr*';
+  const files=[
+    {name:'wildcard.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))},
+    {name:'fr_head.png',mimeType:'image/png',buffer:png()}
+  ];
+  await page.locator('#project-files').setInputFiles(files);
+  await page.waitForFunction(()=>
+    document.querySelectorAll('#selection-tree input[type="checkbox"]').length===3);
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector('#scene-preview');
+    if(!canvas)return false;
+    const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=3;i<data.length;i+=4)if(data[i])return true;
+    return false;
+  });
+}
 async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
   await download.saveAs(path);
@@ -335,6 +353,17 @@ try {
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
   assert.equal(downloadCount,1,'the explicit single-region Make Mask action must produce exactly one ZIP');
+  // Regress the former "Missing texture for fr*" failure through the complete UI and ZIP.
+  await page.reload({waitUntil:'domcontentloaded'});
+  await importWildcardTextureFixture(page);
+  await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
+  const wildcard=await makeZip(page,outDir);
+  assert.ok(wildcard.entries.includes('images/fr_head.png'),
+    'the wildcard attachment must export its concrete source texture');
+  const wildcardSkin=wildcard.exported.skins.find(item=>item.name==='default');
+  assert.equal(wildcardSkin.attachments['fr*']['fr*'].path,'fr_head',
+    'the exported Spine region path must be concrete, not a wildcard');
+  assert.equal(downloadCount,2,'each explicit Make Mask click must produce one ZIP');
   // Start a fresh counter scope for the next import/selection-only scenario.
   downloadCount=0;
 
