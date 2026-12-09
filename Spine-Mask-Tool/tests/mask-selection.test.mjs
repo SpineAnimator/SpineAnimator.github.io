@@ -216,3 +216,63 @@ test("live Make Mask path imports and extracts atlas-backed textures with an upd
   assert.ok(app.includes('const path="images/"+name'));
   assert.ok(html.includes("app.js?v=atlas-region-textures-20261209"));
 });
+
+
+test("the full scene is one canvas with eyedropper-only interaction and no layer-selection mode", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /<canvas id="scene-preview"/);
+  assert.doesNotMatch(html, /id="scene-select-mode"|id="scene-color-mode"|class="selection-panel"|id="selection-tree"/);
+  assert.match(html, /Full Spine scene · click colors to include[\s\S]*Option\/Alt-click to exclude/);
+  assert.match(app, /sceneCanvas\.addEventListener\(["']click["'],\s*handleSceneColorPick\)/);
+  assert.doesNotMatch(app, /sceneCanvas\.addEventListener\(["']click["'],\s*event\s*=>\s*\{\s*if\(state\.sceneMode/);
+});
+
+test("eyedropper samples remain bound to the exact slot and attachment where each color was picked", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /target:\s*\{[^}]*choiceIndex:[^}]*slot:[^}]*attachment:[^}]*skin:/);
+  assert.match(app, /colorSelectionTargetKey\(/);
+  assert.match(app, /rule\.target\.slot/);
+  assert.match(app, /const mode=event\.altKey\?"exclude":"include"/);
+  assert.match(app, /function handleSceneColorPick\(/);
+  assert.doesNotMatch(app.slice(app.indexOf("function handleSceneColorPick"), app.indexOf("function pointThroughMatrix")),
+    /selectedChoiceIndexes\.add|syncTreeChecks|selectSceneObject/,
+    "eyedropper selection must not activate a hidden layer-selection workflow");
+});
+
+test("colors sampled on two Spine slots produce one shared connected mask", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const make = app.slice(app.indexOf("async function generateColorSelectedObjects"), app.indexOf("async function decode"));
+  assert.match(make, /composeSelectedArtwork\(entries\)/,
+    "all sampled slot images must be composed together in common skeleton coordinates");
+  assert.equal((make.match(/imageMask\(/g) || []).length, 1,
+    "one imageMask call must trace one connected polygon over the combined composition");
+  assert.match(make, /weightedMaskVertices\(composition,mask\.points\)/,
+    "one contour spanning different bones must use Spine 4.3 weighted vertices");
+  assert.match(make, /mask\.stats\.bridges/,
+    "the exported mask must report its connector bridges between sampled objects");
+  assert.match(make, /exportLocalEditorMultiMask\(/,
+    "consecutive selected slots must receive one shared Spine clipping attachment");
+  assert.match(make, /exportLocalEditorSlotMasks\(/,
+    "non-consecutive selected slots must reuse the same single contour without clipping unrelated slots");
+  assert.match(make, /state\.result\s*=\s*\{[\s\S]*?multi:\s*true/);
+});
+
+test("scene fallback never tiles project textures into a grid", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const fallback = app.slice(app.indexOf("function renderImportedImageFallback"), app.indexOf("function renderScenePreview"));
+  assert.doesNotMatch(fallback, /cols\s*=|rows\s*=|cellW|cellH|imageTiles\.push/,
+    "a missing texture or unsupported scene item must never switch the full project preview to a texture grid");
+  assert.match(app, /function activeSceneItems\(/);
+  assert.match(app, /catch\(error\)[\s\S]*?missingSceneTextures/);
+});
+
+test("Make Mask commits the one shared multi-slot Spine result and requests automatic Editor opening", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const make = app.slice(app.indexOf("async function doEverything"), app.indexOf("async function invokeMakeMaskFromButton"));
+  const writer = app.slice(app.indexOf("async function writeToEditor"), app.indexOf('$("bridge-refresh")'));
+  assert.match(make, /generateColorSelectedObjects\(\)/);
+  assert.match(make, /writeToEditor\(\+\+bridgeWriteEpoch\)/);
+  assert.match(writer, /commit_result[\s\S]*?openEditor:true/);
+  assert.match(app, /sceneCanvas\.addEventListener\(["']click["'],\s*handleSceneColorPick\)/);
+});
