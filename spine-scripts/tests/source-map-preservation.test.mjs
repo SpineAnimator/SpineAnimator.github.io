@@ -44,7 +44,7 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.match(app, /const renderLayerOrder=items=>/);
   assert.match(app, /for\(const layer of items\)if\(layer\.visible\)context\.drawImage/);
   assert.match(app, /const forwardCanvas=renderLayerOrder\(flat\),reverseCanvas=renderLayerOrder\(flat\.slice\(\)\.reverse\(\)\)/);
-  assert.match(app, /if\(auditStatus==='mismatch'\)addUnsupported\('PSD composite'/);
+  assert.match(app, /if\(auditStatus==='mismatch'\)[\s\S]*?addUnsupported\('PSD composite'/);
   assert.match(app, /rasterizedFromSmartObject/);
   assert.match(app, /Smart Object does not expose rasterized pixel content/);
   assert.doesNotMatch(app, /hasData\(layer\.smartObject\).*addUnsupported/);
@@ -52,8 +52,17 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.doesNotMatch(app, /hasData\(layer\.effects\)\)addUnsupported\(name,'layer effects and filter masks are not supported'\)/);
 });
 
-test('priority ag-psd parser keeps decoded pixel buffers as ImageData to avoid canvas premultiplied-alpha loss',()=>{
+test('priority ag-psd parser converts decoded channel samples by bit-depth semantics',()=>{
   assert.match(app,/readPsd\(buffer,\{skipThumbnail:true,useImageData:true\}\)/);
   assert.match(app,/image\.data&&Number\.isFinite\(image\.width\)&&Number\.isFinite\(image\.height\)/);
-  assert.match(app,/new ImageData\(new Uint8ClampedArray\(image\.data\),image\.width,image\.height\)/);
+  assert.match(app,/const expectedLength=width\*height\*4/);
+  assert.match(app,/data\?\.length!==expectedLength/);
+  assert.match(app,/data instanceof Uint16Array/);
+  assert.match(app,/data\[i\]>>>8/);
+  assert.match(app,/data instanceof Float32Array/);
+  assert.match(app,/Math\.pow\(linear,1\/2\.2\)\*255/);
+  assert.match(app,/rgba\[i\+3\]=Math\.round\(alpha\*255\)/);
+  assert.match(app,/new ImageData\(rgba,width,height\)/);
+  assert.match(app,/window\.__saPsdImageDataSourceFailure=diagnostic/);
+  assert.doesNotMatch(app,/subarray\(0,\s*expectedLength\)|slice\(0,\s*expectedLength\)/);
 });

@@ -491,17 +491,33 @@
       throw Error('Unsupported PSD dimensions');
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
     if (!composite) throw Error('PSD composite is unavailable');
-    const layers = [], renderLayers = [], names = new Set();
-    function walk(container, visible = true, opacity = 1) {
+    const layers = [], renderLayers = [], names = new Set(), structureDiagnostics = [];
+    function walk(container, visible = true, opacity = 1, parentPath = '') {
       for (const layer of (container.children || []).slice().reverse()) {
         const enabled = visible && layer.hidden !== true;
         if (!enabled) continue;
+        const layerName = String(layer.name || 'layer').slice(0, 90);
+        const layerPath = parentPath ? parentPath + ' / ' + layerName : layerName;
+        structureDiagnostics.push({
+          path: layerPath,
+          kind: layer.children && layer.children.length ? 'group' : 'raster',
+          opacity: layer.opacity ?? null,
+          inheritedOpacity: opacity,
+          blendMode: layer.blendMode ?? null,
+          clipping: layer.clipping ?? layer.clippingMask ?? null,
+          transparency: layer.transparency ?? null,
+          fillOpacity: layer.fillOpacity ?? null,
+          bounds: [layer.left ?? null, layer.top ?? null, layer.right ?? null, layer.bottom ?? null],
+          childCount: layer.children?.length ?? 0,
+          masks: ['mask','realMask','userMask','vectorMask','filterMask','filterEffectsMasks'].filter(key => !!layer[key]),
+          effects: Array.isArray(layer.effects) ? layer.effects.filter(effect => effect?.enabled).map(effect => effect.type || effect.name || 'enabled') : []
+        });
         if (layer.blendMode && !['normal', 'pass through'].includes(layer.blendMode))
           throw Error('Rasterize unsupported blend mode: ' + layer.blendMode);
         let alpha = layer.opacity === undefined ? 1 : Number(layer.opacity);
         if (alpha > 1) alpha /= 255;
         alpha = Math.max(0, Math.min(1, alpha * opacity));
-        if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
+        if (layer.children && layer.children.length) { walk(layer, enabled, alpha, layerPath); continue; }
         const original = canvasOf(layer.imageData || layer.canvas || layer);
         if (!original) continue;
         const canvas = document.createElement('canvas');
@@ -568,7 +584,8 @@
     if (!best.equivalent) {
       const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
       const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
-      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%).' + detail + ' Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
+      const structure = JSON.stringify(structureDiagnostics).slice(0, 9000);
+      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%).' + detail + ' Layer-tree diagnostic: ' + structure + '. Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
     }
     return { width: psd.width, height: psd.height, composite, layers };
   }
