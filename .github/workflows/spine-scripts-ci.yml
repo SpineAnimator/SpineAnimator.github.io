@@ -34,6 +34,8 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --check spine-scripts/app.js
+      - name: Test PSD pixel channel normalization
+        run: node --test spine-scripts/tests/pixel-data.test.mjs
       - name: Validate Spine Scripts canonical, social and sitemap metadata
         run: node --test spine-scripts/tests/seo-publication.test.mjs
       - name: Run browser PSD source and layer-effect regression tests
