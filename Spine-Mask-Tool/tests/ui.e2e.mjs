@@ -223,6 +223,8 @@ try {
     'preview canvas must not intercept Generate mask clicks at 1280x720: '+JSON.stringify(generateHitTest));
   await page.locator('#agent-toggle').click();
 
+  // Scroll the preview panel to the color sampling stage after rendering the full-height scene.
+  await page.locator('#preview').scrollIntoViewIfNeeded();
   // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
   const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
     const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
@@ -296,8 +298,10 @@ try {
   await scene.scrollIntoViewIfNeeded();
   const sceneLayout=await page.evaluate(()=>{
     const scene=document.querySelector('#scene-preview').getBoundingClientRect();
+    const stage=document.querySelector('.scene-stage').getBoundingClientRect();
     const color=document.querySelector('#preview').getBoundingClientRect();
-    return {scene:{top:scene.top,bottom:scene.bottom},color:{top:color.top,bottom:color.bottom},
+    return {scene:{top:scene.top,bottom:scene.bottom},stage:{width:stage.width,height:stage.height,aspect:stage.width/stage.height},
+      color:{top:color.top,bottom:color.bottom},
       overlap:scene.bottom>color.top&&scene.top<color.bottom,
       colorHitAtSceneCenter:(()=>{
         const x=scene.left+scene.width/2,y=scene.top+scene.height/2;
@@ -307,6 +311,8 @@ try {
   });
   assert.equal(sceneLayout.overlap,false,
     'the assembled scene canvas must not overlap the color-sampling preview: '+JSON.stringify(sceneLayout));
+  assert.ok(Math.abs(sceneLayout.stage.aspect-5/3)<0.05,
+    'the full assembled Spine scene must retain a 5:3 viewport: '+JSON.stringify(sceneLayout));
   // Pick a point from the first rendered texture run (the body fixture), not
   // from an assumed fraction of the blank canvas surrounding the scene.
   const sceneTarget=await scene.evaluate(el=>{
