@@ -70,6 +70,27 @@ try {
     const readPsd = parser.readPsd.bind(parser);
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
+      const bufferView = args[0] instanceof ArrayBuffer
+        ? new DataView(args[0])
+        : ArrayBuffer.isView(args[0]) ? new DataView(args[0].buffer, args[0].byteOffset, args[0].byteLength) : null;
+      let psdHeader = { version: null, signedLayerCount: null, globalAlphaFlag: null };
+      if (bufferView && bufferView.byteLength >= 34 && bufferView.getUint32(0) === 0x38425053) {
+        const version = bufferView.getUint16(4);
+        if (version === 1) {
+          let offset = 26;
+          const colorModeLength = bufferView.getUint32(offset); offset += 4 + colorModeLength;
+          const imageResourcesLength = bufferView.getUint32(offset); offset += 4 + imageResourcesLength;
+          const layerMaskLength = bufferView.getUint32(offset); offset += 4;
+          if (layerMaskLength >= 4 && offset + 6 <= bufferView.byteLength) {
+            const layerInfoLength = bufferView.getUint32(offset); offset += 4;
+            if (layerInfoLength >= 2 && offset + 2 <= bufferView.byteLength) {
+              const signedLayerCount = bufferView.getInt16(offset);
+              psdHeader = { version, signedLayerCount, globalAlphaFlag: signedLayerCount < 0 };
+            }
+          }
+        } else psdHeader.version = version;
+      }
+      const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
       window.__saPsdProvenance = {
         width: psd.width, height: psd.height,
         colorMode: psd.colorMode ?? null, bitsPerChannel: psd.bitsPerChannel ?? null,
@@ -873,27 +894,6 @@ try {
         }
       } catch {
         rawCompositeOfficialParity.decodeErrorCount++;
-      }
-      const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
-      const bufferView = args[0] instanceof ArrayBuffer
-        ? new DataView(args[0])
-        : ArrayBuffer.isView(args[0]) ? new DataView(args[0].buffer, args[0].byteOffset, args[0].byteLength) : null;
-      let psdHeader = { version: null, signedLayerCount: null, globalAlphaFlag: null };
-      if (bufferView && bufferView.byteLength >= 34 && bufferView.getUint32(0) === 0x38425053) {
-        const version = bufferView.getUint16(4);
-        if (version === 1) {
-          let offset = 26;
-          const colorModeLength = bufferView.getUint32(offset); offset += 4 + colorModeLength;
-          const imageResourcesLength = bufferView.getUint32(offset); offset += 4 + imageResourcesLength;
-          const layerMaskLength = bufferView.getUint32(offset); offset += 4;
-          if (layerMaskLength >= 4 && offset + 6 <= bufferView.byteLength) {
-            const layerInfoLength = bufferView.getUint32(offset); offset += 4;
-            if (layerInfoLength >= 2 && offset + 2 <= bufferView.byteLength) {
-              const signedLayerCount = bufferView.getInt16(offset);
-              psdHeader = { version, signedLayerCount, globalAlphaFlag: signedLayerCount < 0 };
-            }
-          }
-        } else psdHeader.version = version;
       }
       const imageDataPixels = psd.imageData?.data || null;
       const canvasModePixels = canvasModePsd.canvas?.getContext('2d', { willReadFrequently: true })
