@@ -236,7 +236,11 @@ export function imageMask(image, options = {}) {
       if (attempt === 0) holeSeeds.push(hole.pixels[Math.floor(hole.pixels.length / 2)]);
       const cut = safeSlit(hole, mask, outer, w, h);
       if (!cut) continue;
-      paintLine(mask, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
+      if (cut.path) {
+        for (const pixel of cut.path) mask[pixel] = 0;
+      } else {
+        paintLine(mask, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
+      }
       slits++; progress++;
     }
     if (!progress) throw Error("Cannot safely join inner letter contours. Adjust settings.");
@@ -649,10 +653,9 @@ function paintLine(mask, w, h, x1, y1, x2, y2, value, width) {
     }
   }
 }
-function safeSlit(hole, mask, outside, w, h) {
-  const candidates = [], seen = new Set();
-  // Straight shortest cuts can sever narrow bridges. Check each candidate
-  // on a temporary mask and accept only cuts preserving a connected foreground.
+export function safeSlit(hole, mask, outside, w, h) {
+  const candidates = [], seenCandidates = new Set();
+  // Keep the inexpensive straight-cut path for ordinary counters.
   for (const p of samples(hole.border, 650)) {
     const x = p % w, y = (p / w) | 0;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -662,8 +665,8 @@ function safeSlit(hole, mask, outside, w, h) {
         if (!mask[index]) {
           if (outside[index] && solid) {
             const key = [x, y, xx, yy].join(":");
-            if (!seen.has(key)) {
-              seen.add(key);
+            if (!seenCandidates.has(key)) {
+              seenCandidates.add(key);
               candidates.push({ x1: x, y1: y, x2: xx, y2: yy, solid });
             }
           }
@@ -678,6 +681,52 @@ function safeSlit(hole, mask, outside, w, h) {
     const trial = new Uint8Array(mask);
     paintLine(trial, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
     if (regions(trial, w, h, 1).length === 1) return cut;
+  }
+
+  // Some letter counters have no safe cardinal ray: a straight cut either
+  // misses the exterior or severs a narrow foreground neck. Route a one-pixel
+  // slit through foreground pixels instead, checking each candidate against
+  // the same connected-component invariant before accepting it.
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const parent = new Int32Array(total);
+  const queue = new Int32Array(total);
+  let head = 0, tail = 0, testedRoutes = 0;
+  for (const p of samples(hole.border, 650)) {
+    if (visited[p]) continue;
+    visited[p] = 1;
+    parent[p] = -1;
+    queue[tail++] = p;
+  }
+  while (head < tail && testedRoutes < 32) {
+    const p = queue[head++], x = p % w, y = (p / w) | 0;
+    const neighbors = [
+      x ? p - 1 : -1,
+      x < w - 1 ? p + 1 : -1,
+      y ? p - w : -1,
+      y < h - 1 ? p + w : -1
+    ];
+    if (parent[p] !== -1) {
+      for (const next of neighbors) {
+        if (next < 0 || !outside[next]) continue;
+        const path = [];
+        for (let at = p; at !== -1; at = parent[at]) path.push(at);
+        if (path.length < 2) continue;
+        const trial = new Uint8Array(mask);
+        for (const pixel of path) trial[pixel] = 0;
+        testedRoutes++;
+        if (regions(trial, w, h, 1).length === 1) {
+          return { path, solid: path.length - 1 };
+        }
+        if (testedRoutes >= 32) break;
+      }
+    }
+    for (const next of neighbors) {
+      if (next < 0 || !mask[next] || visited[next]) continue;
+      visited[next] = 1;
+      parent[next] = p;
+      queue[tail++] = next;
+    }
   }
   return null;
 }
