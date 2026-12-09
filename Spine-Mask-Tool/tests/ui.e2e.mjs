@@ -408,7 +408,7 @@ try {
   await page.locator('#agent-toggle').click();
   const multi=await makeZip(page,outDir,'#generate');
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
-  assert.equal(await page.locator('#generate').textContent(),'Generate mask · 2',
+  assert.match(await page.locator('#generate').textContent(),/^Generate mask · 2$/,
     'Agent Generate must return to idle while preserving the two selected layer targets');
   assert.equal(await page.locator('#generate').isEnabled(),true,
     'Agent Generate must be ready for another explicit mask operation');
