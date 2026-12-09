@@ -190,6 +190,21 @@ try {
   assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
 
   // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
+  const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
+    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
+    const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
+    const x=Math.floor(el.width*.30),y=Math.floor(el.height*.5);
+    const point={x:left+w*.30,y:top+h*.5};
+    return {
+      sourceName:document.querySelector('#source-name')?.textContent,
+      canvas:{width:el.width,height:el.height,rect:{left:r.left,top:r.top,width:r.width,height:r.height},
+        pixel:Array.from(el.getContext('2d').getImageData(x,y,1,1).data),
+        pointerEvents:getComputedStyle(el).pointerEvents},
+      viewport:{width:innerWidth,height:innerHeight},
+      hitTarget:document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null
+    };
+  });
+  console.log('MASK_PREVIEW_E2E_DIAGNOSTIC',JSON.stringify(previewDiagnostic));
   const rendered=await page.locator('#preview').evaluate(el=>{
     const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
     const w=el.width*s,h=el.height*s;
@@ -206,6 +221,11 @@ try {
   await pick(.30);
   await pick(.70);
   await pick(.30,true);
+  console.log('MASK_PREVIEW_E2E_AFTER_PICK',JSON.stringify(await page.evaluate(()=>({
+    sourceName:document.querySelector('#source-name')?.textContent,
+    status:document.querySelector('#status')?.textContent,
+    colors:window.SpineMaskAgentControl.getColorSelections()
+  }))));
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.deepEqual(colors.map(rule=>rule.mode),['include','include','exclude']);
   assert.deepEqual(colors[0].color,[220,20,20]);
