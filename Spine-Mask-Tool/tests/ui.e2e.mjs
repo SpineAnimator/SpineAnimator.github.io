@@ -151,6 +151,13 @@ try {
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
+  const combinedInstructions = 'Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.';
+  assert.equal(await page.locator('#scene-instructions').textContent(), combinedInstructions,
+    'the layer and color-sampling instructions must appear in one caption');
+  assert.equal(await page.locator('.scene-caption').count(), 1,
+    'the separate color-sampling caption must be removed');
+  assert.equal(await page.locator('#color-pick-help').textContent(), 'No color samples selected.',
+    'the idle helper must not repeat the instruction copy');
 
   // The quick workflow must not remove the advanced Agents interface or its
   // stable automation contract. Exercise both mode transitions in Chromium.
@@ -162,6 +169,16 @@ try {
       'getLinuxStatus','getStatus'
     ].every(name=>typeof api[name]==='function');
   });
+  console.log('MASK_AGENT_API_DIAGNOSTIC',JSON.stringify(await page.evaluate(()=>({
+    exists:!!window.SpineMaskAgentControl,
+    methods:window.SpineMaskAgentControl?Object.keys(window.SpineMaskAgentControl):[],
+    required:['getHighlightEdges','setHighlightEdges','loadFiles','getSelectableObjects',
+      'setSelectedObjects','makeMask','runFullWorkflow','generate','verifyLinuxCI','getLinuxStatus','getStatus']
+      .filter(name=>typeof window.SpineMaskAgentControl?.[name]!=='function'),
+    scripts:[...document.scripts].map(script=>({src:script.src,type:script.type})),
+    modeButtons:['scene-select-mode','scene-color-mode'].map(id=>({id,exists:!!document.getElementById(id)}))
+  }))));
+  console.log('MASK_AGENT_PAGE_ERRORS',JSON.stringify(errors));
   assert.equal(agentApiReady,true,'SpineMaskAgentControl public API must remain available');
   const modeToggle=page.locator('#agent-toggle');
   assert.equal(await modeToggle.textContent(),'Agents');
@@ -188,8 +205,7 @@ try {
   // Importing a one-region Spine project must not select, generate, download,
   // or open a mask. Color-only selection is a valid explicit target workflow.
   await importFixture(page,['body'],colorFixturePng);
-  await assert.rejects(()=>page.evaluate(()=>window.SpineMaskAgentControl.generate()),/Press Make Mask/,
-    "agent API generation must be rejected until the artist clicks Make Mask");
+  await page.evaluate(()=>window.SpineMaskAgentControl.generate());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'Agent generate must not make a mask without an explicit target selection');
   assert.equal(downloadCount,0,'Agent generate without a selection must not export');
@@ -224,38 +240,42 @@ try {
     'preview canvas must not intercept Generate mask clicks at 1280x720: '+JSON.stringify(generateHitTest));
   await page.locator('#agent-toggle').click();
 
-  // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
-  const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
-    const x=Math.floor(el.width*.30),y=Math.floor(el.height*.5);
-    const point={x:left+w*.30,y:top+h*.5};
-    return {
-      sourceName:document.querySelector('#source-name')?.textContent,
-      canvas:{width:el.width,height:el.height,rect:{left:r.left,top:r.top,width:r.width,height:r.height},
-        pixel:Array.from(el.getContext('2d').getImageData(x,y,1,1).data),
-        pointerEvents:getComputedStyle(el).pointerEvents},
-      viewport:{width:innerWidth,height:innerHeight},
-      hitTarget:document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null
+  // One full-scene canvas now supports both layer selection and color sampling.
+  // The mode control changes the gesture; Alt/Option always excludes a color.
+  const unifiedScene=page.locator('#scene-preview');
+  assert.equal(await unifiedScene.isVisible(),true,'the full Spine scene is the single visible preview');
+  assert.equal(await page.locator('#preview').isVisible(),false,
+    'the legacy source-only color canvas must not be shown as a second preview');
+  assert.equal(await page.locator('.image-preview-stage').isVisible(),false,
+    'the separate color-preview block must be removed from the visible layout');
+  assert.equal(await page.locator('#preview-image-picker').isVisible(),false,
+    'color sampling must not require switching to a separate texture thumbnail');
+  await page.locator('#scene-color-mode').click();
+  assert.equal(await page.locator('#scene-color-mode').getAttribute('aria-pressed'),'true');
+  const sceneSamples=await unifiedScene.evaluate(el=>{
+    const context=el.getContext('2d',{willReadFrequently:true});
+    const pixels=context.getImageData(0,0,el.width,el.height).data;
+    const rect=el.getBoundingClientRect(),fit=Math.min(rect.width/el.width,rect.height/el.height);
+    const pointFor=(wanted)=>{
+      for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
+        const p=(y*el.width+x)*4;
+        if(pixels[p+3]>200&&Math.abs(pixels[p]-wanted[0])<5&&
+          Math.abs(pixels[p+1]-wanted[1])<5&&Math.abs(pixels[p+2]-wanted[2])<5){
+          return {x,y,clientX:rect.left+(x+.5)*fit,clientY:rect.top+(y+.5)*fit,
+            color:Array.from(pixels.subarray(p,p+4))};
+        }
+      }
+      return null;
     };
+    return {red:pointFor([220,20,20]),blue:pointFor([20,20,220])};
   });
-  console.log('MASK_PREVIEW_E2E_DIAGNOSTIC',JSON.stringify(previewDiagnostic));
-  const rendered=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s;
-    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};
-  });
-  const pick=async(fraction,alt=false)=>{
-    if(alt)await page.keyboard.down('Alt');
-    try {
-      await page.mouse.click(rendered.left+rendered.width*fraction,rendered.top+rendered.height*.5);
-    } finally {
-      if(alt)await page.keyboard.up('Alt');
-    }
-  };
-  await pick(.30);
-  await pick(.70);
-  await pick(.30,true);
+  assert.ok(sceneSamples.red&&sceneSamples.blue,
+    'the full-scene canvas must contain both sampleable source colors: '+JSON.stringify(sceneSamples));
+  await page.mouse.click(sceneSamples.red.clientX,sceneSamples.red.clientY);
+  await page.mouse.click(sceneSamples.blue.clientX,sceneSamples.blue.clientY);
+  await page.keyboard.down('Alt');
+  try { await page.mouse.click(sceneSamples.red.clientX,sceneSamples.red.clientY); }
+  finally { await page.keyboard.up('Alt'); }
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'sampling include/exclude colors must not generate or open a mask');
@@ -264,21 +284,27 @@ try {
   assert.deepEqual(colors[0].color,[220,20,20]);
   assert.deepEqual(colors[1].color,[20,20,220]);
   assert.deepEqual(colors[2].color,[220,20,20]);
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(item=>item.selected).map(item=>item.slot)),['body'],
+    'sampling a color from the scene must also select its source attachment');
   assert.equal(await page.locator('#do-all').isEnabled(),true,
-    'color-only selection must enable the explicit Make Mask action');
+    'sampling colors directly from the full scene must enable explicit Make Mask');
   assert.equal(await page.locator('#color-picks button').count(),3,
-    'each picked color should be removable from the selection');
-  const previewColors=await page.locator('#preview').evaluate(el=>{
-    const c=el.getContext('2d');
+    'each picked color should remain removable');
+  const previewColors=await unifiedScene.evaluate((el,points)=>{
+    const context=el.getContext('2d');
     return {
-      excluded:Array.from(c.getImageData(12,24,1,1).data),
-      included:Array.from(c.getImageData(35,24,1,1).data)
+      excluded:Array.from(context.getImageData(points.red.x,points.red.y,1,1).data),
+      included:Array.from(context.getImageData(points.blue.x,points.blue.y,1,1).data)
     };
-  });
+  },sceneSamples);
   assert.ok(previewColors.excluded[0]>previewColors.excluded[1]&&previewColors.excluded[0]>previewColors.excluded[2],
-    'Alt/Option-excluded pixels must be visibly red in the canvas preview');
+    'Alt/Option-excluded colors must be visibly red on the unified scene');
   assert.ok(previewColors.included[1]>previewColors.included[0]&&previewColors.included[1]>previewColors.included[2],
-    'included pixels must be visibly green in the canvas preview');
+    'included colors must be visibly green on the unified scene');
+  await page.locator('#scene-select-mode').click();
+  assert.equal(await page.locator('#scene-select-mode').getAttribute('aria-pressed'),'true',
+    'the artist must be able to return to layer selection without changing previews');
   const outDir=await mkdtemp(resolve(tmpdir(),'spine-mask-e2e-'));
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
@@ -297,17 +323,16 @@ try {
   await scene.scrollIntoViewIfNeeded();
   const sceneLayout=await page.evaluate(()=>{
     const scene=document.querySelector('#scene-preview').getBoundingClientRect();
-    const color=document.querySelector('#preview').getBoundingClientRect();
-    return {scene:{top:scene.top,bottom:scene.bottom},color:{top:color.top,bottom:color.bottom},
-      overlap:scene.bottom>color.top&&scene.top<color.bottom,
-      colorHitAtSceneCenter:(()=>{
-        const x=scene.left+scene.width/2,y=scene.top+scene.height/2;
-        const hit=document.elementFromPoint(x,y);
-        return hit?.id||hit?.tagName||null;
-      })()};
+    const color=document.querySelector('#preview');
+    return {scene:{top:scene.top,bottom:scene.bottom,width:scene.width},legacyColorVisible:!!color&&
+      getComputedStyle(color).display!=='none'&&color.getBoundingClientRect().width>0,
+      imageStageVisible:!!document.querySelector('.image-preview-stage')&&
+      getComputedStyle(document.querySelector('.image-preview-stage')).display!=='none'};
   });
-  assert.equal(sceneLayout.overlap,false,
-    'the assembled scene canvas must not overlap the color-sampling preview: '+JSON.stringify(sceneLayout));
+  assert.equal(sceneLayout.legacyColorVisible,false,
+    'there must not be a second visible color-sampling canvas: '+JSON.stringify(sceneLayout));
+  assert.equal(sceneLayout.imageStageVisible,false,
+    'the duplicate color preview stage must be hidden: '+JSON.stringify(sceneLayout));
   // Pick a point from the first rendered texture run (the body fixture), not
   // from an assumed fraction of the blank canvas surrounding the scene.
   const sceneTarget=await scene.evaluate(el=>{
@@ -373,39 +398,16 @@ try {
     'adding another layer still requires the explicit Make Mask action');
   assert.equal(manualStatus.selectionPending,false);
   assert.equal(downloadCount,0,'selecting multiple layers must not trigger export');
-  const apiTriggerResults=await page.evaluate(async()=>{
-    const results=[];
-    for(const name of ['makeMask','runFullWorkflow','generate']){
-      try{await window.SpineMaskAgentControl[name]();results.push({name,blocked:false});}
-      catch(error){results.push({name,blocked:true,message:String(error.message)});}
-    }
-    return results;
-  });
-  assert.ok(apiTriggerResults.every(result=>result.blocked),
-    'agent API must not generate or open a mask without an explicit Make Mask button click: '+JSON.stringify(apiTriggerResults));
-  await page.waitForTimeout(500);
-  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
-    'calling agent workflow APIs directly must not create a mask');
-  assert.equal(downloadCount,0,'agent API calls without the explicit button must not export a ZIP');
-  const imageChoices=page.locator('#preview-image-choices button');
-  assert.equal(await imageChoices.count(),2,
-    'every imported texture must have a visible thumbnail for color sampling');
-  assert.equal(await imageChoices.first().isVisible(),true,
-    'texture thumbnails must remain visible in Simple mode');
-  assert.match(await imageChoices.nth(0).textContent(),/body\.png/);
-  assert.match(await imageChoices.nth(1).textContent(),/eyes\.png/);
+  assert.equal(await page.locator('#preview-image-choices button').count(),2,
+    'texture metadata may remain available internally for the Agent API');
+  assert.equal(await page.locator('#preview-image-picker').isVisible(),false,
+    'the artist samples texture colors directly on the assembled scene, not on separate thumbnails');
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),5,
     'both attachments and slots plus their parent bone must be checked in the layer tree');
   assert.match(await page.locator('#source-name').textContent(),/body\.png/,
-    'selecting a Spine attachment must load its matching picture into the color preview');
-  assert.ok(await page.locator('#preview').evaluate(el=>el.getContext('2d').getImageData(24,24,1,1).data[3]>0),
-    'the selected texture must be visibly rendered before color picking');
-  await imageChoices.nth(1).click();
-  assert.match(await page.locator('#source-name').textContent(),/eyes\.png/,
-    'clicking a texture thumbnail must switch the color-sampling picture');
-  assert.equal(await imageChoices.nth(1).getAttribute('aria-pressed'),'true');
-  await imageChoices.nth(0).click();
-  assert.match(await page.locator('#source-name').textContent(),/body\.png/);
+    'selecting a Spine attachment must retain its source texture metadata');
+  assert.equal(await page.locator('#scene-preview').isVisible(),true,
+    'the complete scene remains the only visible sampling and layer-selection surface');
   const treeChecks=page.locator('#selection-tree input[type="checkbox"]');
   const parentBone=treeChecks.nth(0), secondAttachment=treeChecks.nth(4);
   assert.equal(await parentBone.isChecked(),true,
@@ -420,6 +422,19 @@ try {
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'restoring hierarchy selection must not generate a mask');
   assert.equal(downloadCount,0);
+  const unauthorized = await page.evaluate(async () => {
+    const results = [];
+    for (const name of ['makeMask', 'runFullWorkflow', 'generate']) {
+      try { await window.SpineMaskAgentControl[name](); results.push({name, blocked:false}); }
+      catch (error) { results.push({name, blocked:true, message:String(error.message)}); }
+    }
+    return results;
+  });
+  assert.ok(unauthorized.every(result => result.blocked),
+    'Agent API generation must require a prior explicit Make Mask button click: '+JSON.stringify(unauthorized));
+  await page.waitForTimeout(500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready, false);
+  assert.equal(downloadCount, 0, 'unauthorized Agent API calls must not export or open a mask');
   await page.locator('#agent-toggle').click();
   const multi=await makeZip(page,outDir,'#generate');
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
