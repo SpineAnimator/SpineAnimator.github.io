@@ -74,7 +74,7 @@ test('rasterizer accepts ag-psd mask objects that expose pixels directly',()=>{
 
 test('raster mask coordinates are layer-relative when positionRelativeToLayer is true',()=>{
   const source={width:2,height:1,data:new Uint8ClampedArray([1,2,3,255,4,5,6,255])};
-  const mask={positionRelativeToLayer:true,left:100,top:200,defaultColor:0,
+  const mask={positionRelativeToLayer:true,left:0,top:0,defaultColor:0,
     imageData:{width:1,height:1,data:new Uint8ClampedArray([255,255,255,255])}};
   const result=applyRasterMask(source,mask,{x:100,y:200});
   assert.equal(result.data[3],255);
