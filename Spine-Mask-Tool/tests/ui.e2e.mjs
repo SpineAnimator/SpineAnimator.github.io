@@ -113,14 +113,32 @@ async function importFixture(page,names,texture=png) {
     return false;
   });
 }
+async function importWildcardTextureFixture(page) {
+  const project=skeleton(['fr*']);
+  project.skins[0].attachments['fr*']['fr*'].path='images/fr*';
+  const files=[
+    {name:'wildcard.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))},
+    {name:'fr_head.png',mimeType:'image/png',buffer:png()}
+  ];
+  await page.locator('#project-files').setInputFiles(files);
+  await page.waitForFunction(()=>
+    document.querySelectorAll('#selection-tree input[type="checkbox"]').length===3);
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector('#scene-preview');
+    if(!canvas)return false;
+    const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=3;i<data.length;i+=4)if(data[i])return true;
+    return false;
+  });
+}
 async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
   await download.saveAs(path);
   const entries=execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim().split(/\r?\n/);
   const jsonName=entries.find(name=>name.endsWith('-mask.json'));
   assert.ok(jsonName,'export ZIP must contain the masked Spine JSON');
-  assert.ok(entries.includes('images/body.png') || entries.includes('images/eyes.png'),
-    'export ZIP must preserve the source region texture');
+  assert.ok(entries.some(name=>/^images\/.*\.(png|webp|jpe?g)$/i.test(name)),
+    'export ZIP must preserve at least one imported region texture');
   const exported=JSON.parse(execFileSync('unzip',['-p',path,jsonName],{encoding:'utf8'}));
   const clipSlot=exported.slots.find(slot=>slot.attachment==='clip');
   assert.ok(clipSlot,'exported skeleton must contain a clipping slot');
@@ -306,7 +324,14 @@ try {
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
   assert.equal(downloadCount,1,'the explicit single-region Make Mask action must produce exactly one ZIP');
-  // Start a fresh counter scope for the next import/selection-only scenario.
+  // Exercise a Spine path wildcard ("fr*") resolving to one imported region PNG.
+  await page.reload({waitUntil:'domcontentloaded'});
+  await importWildcardTextureFixture(page);
+  await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
+  const wildcard=await makeZip(page,outDir);
+  assert.ok(wildcard.entries.includes('images/fr_head.png'),
+    'wildcard region matching must preserve the exact resolved texture in the ZIP');
+  assert.equal(wildcard.exported.skeleton.spine,'4.3.26');
   downloadCount=0;
 
   // Two possible attachments must never be guessed. Explicitly selecting one
