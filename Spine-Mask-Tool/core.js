@@ -91,6 +91,7 @@ export function imageMask(image, options = {}) {
     mask.set(applyColorSelection(mask, { width: w, height: h, data: d }, options.colorSelections));
   }
   let comps = regions(mask, w, h, 1);
+  const componentsBeforeMinimumArea = comps.length;
   let removed = 0;
   for (const comp of comps) if (comp.pixels.length < minArea) {
     for (const p of comp.pixels) mask[p] = 0;
@@ -104,7 +105,7 @@ export function imageMask(image, options = {}) {
   // Never replace an explicit eyedropper selection with the unfiltered
   // alpha silhouette. If that color selection fragments into too many
   // components, fail closed below rather than silently restoring excluded pixels.
-  if (comps.length > 150 && highlight.applied && !options.colorSelections?.length) {
+  if (componentsBeforeMinimumArea > 150 && highlight.applied && !options.colorSelections?.length) {
     mask.set(sourceMask);
     highlight = { ...highlight, applied: false, reason: "geometry_fallback", weights: null };
     comps = regions(mask, w, h, 1);
