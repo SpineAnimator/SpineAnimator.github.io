@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
+const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [], sceneColorPickMode: false };
 const SELECTION_MASK_DELAY_MS = 1200;
 let selectionMaskTimer = null, selectionMaskRevision = 0, automaticMakeClick = false;
 let quickPickerArmed = false;
@@ -286,6 +286,7 @@ function scenePointFromEvent(event){
   return{x:x/drawWidth*sceneCanvas.width,y:y/drawHeight*sceneCanvas.height};
 }
 function selectSceneObject(event){
+  if(state.sceneColorPickMode){handleSceneColorPick(event);return;}
   const scene=state.scene,point=scenePointFromEvent(event);if(!scene||!point)return;
   const world=[scene.minX+(point.x-scene.offsetX)/scene.scale,scene.maxY-(point.y-scene.offsetY)/scene.scale];
   let hit=null;
@@ -770,48 +771,65 @@ function previewPixelCoordinates(event) {
     y: Math.max(0, Math.min(state.source.height - 1, Math.floor(localY / drawHeight * state.source.height)))
   };
 }
-function handlePreviewColorPick(event) {
+function applyColorSample(sample,event){
   cancelSelectionMaskTimer();
-  if (!state.source) return;
-  const point = previewPixelCoordinates(event);
-  if (!point) return;
-  let sample;
-  try {
-    sample = imagePixelAt(state.source, point.x, point.y);
-  } catch (error) {
-    status("Eyedropper could not sample this pixel: " + error.message, true);
+  if(!sample||sample.alpha<24){
+    status("Transparent pixel. Sample visible artwork on Full Preview.",true);
     return;
   }
-  if (sample.alpha < 24) {
-    status("Transparent pixel. Sample a visible color on the artwork.", true);
-    return;
-  }
-  const mode = event.altKey ? "exclude" : "include";
-  const existing = state.colorSelections.findIndex(rule =>
-    rule.mode === mode && colorSamplesMatch(rule, sample.color));
-  if (existing >= 0) {
-    state.colorSelections.splice(existing, 1);
-    status("Removed " + mode + " color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
-  } else {
-    if (state.colorSelections.length >= 24) {
-      status("The color selection is limited to 24 samples. Remove a sample before adding another.", true);
+  const mode=event.altKey?"exclude":"include";
+  const existing=state.colorSelections.findIndex(rule=>
+    rule.mode===mode&&colorSamplesMatch(rule,sample.color));
+  if(existing>=0){
+    state.colorSelections.splice(existing,1);
+    status("Removed "+mode+" color #"+colorHex(sample.color)+". Press Make Mask to update the contour.");
+  }else{
+    if(state.colorSelections.length>=24){
+      status("The color selection is limited to 24 samples. Remove a sample before adding another.",true);
       return;
     }
-    state.colorSelections.push({
-      mode,
-      color: sample.color,
-      tolerance: COLOR_SAMPLE_TOLERANCE
-    });
-    status((mode === "exclude" ? "Excluded " : "Included ") +
-      "color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
+    state.colorSelections.push({mode,color:sample.color,tolerance:COLOR_SAMPLE_TOLERANCE});
+    status((mode==="exclude"?"Excluded ":"Included ")+
+      "color #"+colorHex(sample.color)+" from Full Preview. Press Make Mask to update the contour.");
   }
-  clearResult();
-  showPreview();
-  renderColorSelections();
-  updateMakeButton();
+  clearResult();showPreview();renderColorSelections();updateMakeButton();
+}
+function handleSceneColorPick(event){
+  const scene=state.scene,point=scenePointFromEvent(event);
+  if(!scene||!point)return;
+  const world=[scene.minX+(point.x-scene.offsetX)/scene.scale,
+    scene.maxY-(point.y-scene.offsetY)/scene.scale];
+  let sample=null;
+  try{
+    for(let index=scene.items.length-1;index>=0;index--){
+      const item=scene.items[index],local=pointThroughMatrix(item.inverse,world);
+      const x=Math.floor(local[0]),y=Math.floor(local[1]);
+      if(x<0||y<0||x>=item.im.width||y>=item.im.height)continue;
+      const candidate=imagePixelAt(item.im,x,y);
+      if(candidate.alpha>=24){sample=candidate;break;}
+    }
+  }catch(error){status("Full Preview eyedropper failed: "+error.message,true);return;}
+  if(!sample){status("No visible artwork at this point. Pick a non-transparent pixel.",true);return;}
+  applyColorSample(sample,event);
+}
+function handlePreviewColorPick(event){
+  if(!state.source)return;
+  const point=previewPixelCoordinates(event);
+  if(!point)return;
+  try{applyColorSample(imagePixelAt(state.source,point.x,point.y),event);}
+  catch(error){status("Eyedropper could not sample this pixel: "+error.message,true);}
 }
 sceneCanvas.addEventListener("click",selectSceneObject);
-canvas.addEventListener("click", handlePreviewColorPick);
+$("scene-color-pick").addEventListener("click",()=>{
+  state.sceneColorPickMode=!state.sceneColorPickMode;
+  const button=$("scene-color-pick");
+  button.setAttribute("aria-pressed",String(state.sceneColorPickMode));
+  button.textContent=state.sceneColorPickMode?"Color picker active · click to sample":"Pick colors on Full Preview";
+  sceneCanvas.style.cursor=state.sceneColorPickMode?"crosshair":"pointer";
+  status(state.sceneColorPickMode
+    ?"Full Preview color picker active · click includes; Option/Alt-click excludes. Object selection is paused."
+    :"Full Preview color picker off · click artwork to select its layer.");
+});
 canvas.addEventListener("contextmenu", event => {
   if (event.altKey) event.preventDefault();
 });
