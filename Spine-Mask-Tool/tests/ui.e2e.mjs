@@ -337,34 +337,25 @@ try {
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
 
-  // The one-button path starts with no imported project, prefers the local
-  // Bridge, then opens the project picker and automatically exports after
-  // selection when Native Messaging is unavailable in the browser runner.
+  // Importing a Spine project and waiting for delayed mask generation must
+  // never push/download the result back into the editor automatically.
+  // Export remains an explicit Make Mask user action.
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.locator('#quick-from-spine').waitFor({state:'visible'});
-  await page.locator('#quick-from-spine').click();
-  const chooseFiles=page.locator('#quick-choose-project');
-  await chooseFiles.waitFor({state:'visible',timeout:15000});
-  assert.equal(await chooseFiles.textContent(),'Choose project files',
-    'unavailable Native Messaging bridge must expose a user-gesture file-picker fallback');
-  const chooserPromise=page.waitForEvent('filechooser',{timeout:15000});
-  const fallbackDownloadPromise=page.waitForEvent('download',{timeout:45000});
-  await chooseFiles.click();
-  const chooser=await chooserPromise;
-  assert.equal(chooser.isMultiple(),true,'one-button fallback must accept a full Spine project bundle');
-  await chooser.setFiles([
-    {name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(['body'])))},
-    {name:'body.png',mimeType:'image/png',buffer:png()}
-  ]);
-  const fallbackDownload=await fallbackDownloadPromise;
-  const fallback=await verifyZip(fallbackDownload,outDir);
-  assert.equal(fallback.exported.skeleton.spine,'4.3.26');
-  assert.equal(fallback.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
+  let automaticDownloads=0;
+  page.on('download',()=>{automaticDownloads++;});
+  await importFixture(page,['body']);
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
+  await page.waitForTimeout(1500);
+  assert.equal(automaticDownloads,0,
+    'loading a project and automatic mask generation must not auto-export to the editor');
+  const explicitExport=await makeZip(page,outDir);
+  assert.equal(explicitExport.exported.skeleton.spine,'4.3.26');
+  assert.equal(explicitExport.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
   console.log('SPINE_MASK_TOOL_CHROMIUM_E2E_PASS',JSON.stringify({
     single:{selected:1,zipEntries:single.entries.length},
     multiple:{selected:1,zipEntries:multi.entries.length},
-    oneButtonFallback:{selected:1,zipEntries:fallback.entries.length},
+    explicitExport:{selected:1,zipEntries:explicitExport.entries.length},
     browserErrors:errors.length
   }));
 } finally {
