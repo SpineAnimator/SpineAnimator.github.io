@@ -36,6 +36,10 @@ test("mask creation and Spine opening require an explicit Make Mask or Agent API
     "the Agent API must expose the same explicit Make Mask action");
   assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
     "the Make Mask button must delegate through the Agent API");
+  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
+    "the Agent Generate mask button must use the same explicit workflow");
+  assert.match(app, /const button = document\.body\.classList\.contains\("agent-mode"\) \? \$\("generate"\) : \$\("do-all"\)/,
+    "the shared workflow must report progress on the active mode's button");
   assert.match(html, /id="do-all"[^>]*>Make Mask</,
     "the explicit action must remain visible");
 });
