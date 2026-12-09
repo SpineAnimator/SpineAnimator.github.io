@@ -580,6 +580,7 @@ function selectSource(fromPicker = false) {
   state.sourceFile = imageRecord?.file || null;
   if (state.source !== previousSource) {
     state.colorSelections = [];
+    state.editorOpenResult = null;
     renderColorSelections();
   }
   if (state.source) {
@@ -783,6 +784,7 @@ function handlePreviewColorPick(event) {
       color: sample.color,
       tolerance: COLOR_SAMPLE_TOLERANCE
     });
+    state.editorOpenResult = null;
     status((mode === "exclude" ? "Excluded " : "Included ") +
       "color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
   }
@@ -957,13 +959,18 @@ async function doEverything() {
     else await generate();
     if (!state.result) throw Error("Mask generation failed. Review the selection and preview.");
     let editorWriteResult = null;
-    if (state.bridge && state.json) editorWriteResult = await writeToEditor(++bridgeWriteEpoch);
+    if (state.bridge && state.json) {
+      editorWriteResult = await writeToEditor(++bridgeWriteEpoch);
+      if (editorWriteResult !== true) editorWriteResult = false;
+    }
     const zip = await buildPreservedSpineProjectZip();
     downloadBlob(new Blob([zip], { type: "application/zip" }),
       (state.base || "mask") + "-complete-spine-mask.zip");
     const editorFailure = editorWriteResult === false
       ? ($("bridge-status").textContent || "The local Spine Editor did not confirm the save.")
-      : null;
+      : state.json && !state.bridge
+        ? "Spine Bridge is not connected. Click Spine to import the live project; this ZIP is saved locally."
+        : null;
     status(editorFailure
       ? "Spine ZIP saved locally. Editor sync failed: " + editorFailure
       : state.bridge && state.editorOpenResult === true
