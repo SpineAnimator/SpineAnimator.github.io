@@ -172,7 +172,7 @@ test('falls back to the full alpha silhouette when light-face detail exceeds the
     if (x % 23 < 14) paint(x, y, [150, 70, 35, 255]);
 
   // Two transparent counters must remain open after the safe silhouette fallback.
-  for (const [x0, y0] of [[40, 30], [160, 50]]) {
+  for (const [x0, y0] of [[93, 46], [181, 66]]) {
     for (let y = y0; y < y0 + 15; y++) for (let x = x0; x < x0 + 8; x++)
       data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
   }
@@ -202,9 +202,9 @@ test('falls back to the full alpha silhouette when light-face detail exceeds the
   assert.ok(result.points.length <= 240);
   assert.equal(result.visibleAlpha[10 * width + 10], 255,
     'full silhouette fallback must retain the mid-tone artwork instead of clipping only bright faces');
-  assert.equal(result.visibleAlpha[35 * width + 43], 0,
+  assert.equal(result.visibleAlpha[50 * width + 97], 0,
     'the first transparent counter must stay transparent');
-  assert.equal(result.visibleAlpha[55 * width + 163], 0,
+  assert.equal(result.visibleAlpha[70 * width + 185], 0,
     'the second transparent counter must stay transparent');
 });
 
