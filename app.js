@@ -513,7 +513,11 @@
         const effectResult = effectRasterizer.rasterizeLayerEffects({
           width: canvas.width, height: canvas.height,
           data: context.getImageData(0, 0, canvas.width, canvas.height).data,
-          effects: layer.effects
+          effects: layer.effects,
+          vectorMask: layer.vectorMask,
+          vectorMaskOffset: layer.vectorMaskOffset,
+          vectorMaskDensity: layer.vectorMaskDensity,
+          resolutionScale: psdEffectResolutionScale
         });
         const effectWidth = effectResult.width || canvas.width;
         const effectHeight = effectResult.height || canvas.height;
@@ -542,7 +546,9 @@
         };
         layers.push({ id, image: effectedCanvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
-        const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
+        const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key =>
+          layer[key] && !(key === 'vectorMask' && (layer.vectorMask.disable === true || effectResult.applied.includes('vectorMask')))
+        );
         renderLayers.push({ canvas: effectedCanvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
       }
     }
