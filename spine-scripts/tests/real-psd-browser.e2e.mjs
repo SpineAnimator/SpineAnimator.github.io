@@ -1243,6 +1243,10 @@ try {
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
     console.log('PSD_IMAGEDATA_BUFFER_DIAGNOSTIC', JSON.stringify({failure:state.imageDataFailure,constructorAudit:state.imageDataConstructorAudit}));
+  if (/ImageData/.test(state.status)) {
+    assert.ok(state.imageDataFailure?.invalidBuffer || state.imageDataConstructorAudit.length > 0,
+      'ImageData parsing failures must identify the exact mismatched pixel buffer and PSD header');
+  }
   console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     const unsupportedReasonCounts = {};
