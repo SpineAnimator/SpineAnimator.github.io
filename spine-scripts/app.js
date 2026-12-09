@@ -79,29 +79,54 @@
   }
   function readPsdWithImageDataAudit(parser,buffer){
     const NativeImageData=window.ImageData;
-    let invalidBuffer=null;
+    let constructorFailure=null;
     const auditedImageData=new Proxy(NativeImageData,{construct(target,args){
       const data=args[0],width=args[1],height=args[2];
-      if(ArrayBuffer.isView(data)&&Number.isInteger(width)&&Number.isInteger(height)){
-        const expectedLength=width*height*4;
-        if(data.length!==expectedLength){
-          invalidBuffer={
-            dataType:data.constructor?.name||'TypedArray',dataLength:data.length,
-            width,height,expectedLength,byteLength:data.byteLength,
-            bytesPerElement:data.BYTES_PER_ELEMENT||null,
-            stack:(new Error('ImageData construction trace')).stack?.split('\\n').slice(1,7)||[]
+      const trace=()=>((new Error('ImageData construction trace')).stack||'').split('\n').slice(1,9);
+      if(ArrayBuffer.isView(data)&&Number.isInteger(width)&&width>0){
+        const rowLength=width*4;
+        const inferredHeight=args.length<3?data.length/rowLength:height;
+        const expectedLength=Number.isInteger(height)?width*height*4:null;
+        const invalid=args.length<3
+          ? data.length%rowLength!==0
+          : !Number.isInteger(height)||height<1||data.length!==expectedLength;
+        if(invalid){
+          constructorFailure={
+            dataType:data.constructor?.name||'TypedArray',
+            dataLength:data.length,width,
+            height:Number.isInteger(height)?height:null,
+            inferredHeight:Number.isInteger(inferredHeight)?inferredHeight:null,
+            expectedLength,rowLength,remainder:data.length%rowLength,
+            byteLength:data.byteLength,bytesPerElement:data.BYTES_PER_ELEMENT||null,
+            overload:args.length<3?'data+width':'data+width+height',
+            stack:trace()
           };
         }
       }
-      return Reflect.construct(target,args,target);
+      try{return Reflect.construct(target,args,target);}
+      catch(error){
+        if(!constructorFailure){
+          constructorFailure={
+            dataType:ArrayBuffer.isView(data)?data.constructor?.name||'TypedArray':typeof data,
+            dataLength:ArrayBuffer.isView(data)?data.length:null,
+            width:Number.isInteger(width)?width:null,
+            height:Number.isInteger(height)?height:null,
+            byteLength:ArrayBuffer.isView(data)?data.byteLength:null,
+            bytesPerElement:ArrayBuffer.isView(data)?data.BYTES_PER_ELEMENT||null:null,
+            overload:args.length<3?'data+width':'data+width+height',
+            constructorError:String(error?.message||error),stack:trace()
+          };
+        }else constructorFailure.constructorError=String(error?.message||error);
+        throw error;
+      }
     }});
     try{
       window.ImageData=auditedImageData;
       return parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
     }catch(error){
       const header=parsePsdHeader(buffer);
-      if(invalidBuffer){
-        window.__saPsdImageDataFailure={header,invalidBuffer,error:String(error?.message||error)};
+      if(constructorFailure){
+        window.__saPsdImageDataFailure={header,invalidBuffer:constructorFailure,error:String(error?.message||error)};
         throw Error('PSD ImageData buffer mismatch: '+JSON.stringify(window.__saPsdImageDataFailure));
       }
       throw error;
