@@ -58,17 +58,30 @@ test("quick Spine bridge health checks fail fast so browser file fallback is rea
 });
 
 
-test("canvas eyedropper adds colors normally and subtracts them with Option/Alt", () => {
+test("one full Spine scene viewport supports layer selection and Option/Alt color sampling", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /<canvas id="preview"/);
+  assert.match(html, /<canvas id="scene-preview"/,
+    "the assembled Spine scene must be the primary interactive viewport");
+  assert.match(html, /id="scene-select-mode"/);
+  assert.match(html, /id="scene-color-mode"/);
+  assert.match(html, /id="preview"[^>]*hidden/,
+    "the legacy texture-only analysis canvas must not be a second visible preview");
+  assert.match(html, /id="preview-image-picker" hidden/,
+    "color sampling must not require a second texture picker");
   assert.match(html, /id="color-picks"/);
-  assert.match(html, /title="Click a color to include it\. Hold Option\/Alt and click to exclude it\."/);
-  assert.match(html, /aria-label="Selected texture preview and color selection/);
-  assert.match(html, /id="scene-preview"/,
-    "the complete Spine scene must have a dedicated, interactive preview");
-  assert.match(app, /canvas\.addEventListener\("click",\s*handlePreviewColorPick\)/);
-  assert.match(app, /const mode = event\.altKey \? "exclude" : "include"/);
+  assert.match(app, /function drawSceneColorSelectionOverlay\(/,
+    "include/exclude feedback must be rendered directly on the full scene");
+  assert.match(app, /function sceneHitAt\(point\)/,
+    "both interaction modes must resolve the clicked scene object and texture pixel");
+  assert.match(app, /function addSceneColorSample\(hit,event\)/);
+  assert.match(app, /const mode=event\.altKey\?"exclude":"include"/,
+    "Alt/Option-click must exclude the sampled color");
+  assert.match(app, /sceneCanvas\.addEventListener\("click",event=>/);
+  assert.match(app, /state\.sceneMode==="colors"\|\|event\.altKey/,
+    "the unified canvas must route normal clicks by mode and always support Alt/Option exclusion");
+  assert.match(app, /\$\("scene-select-mode"\)\.addEventListener/);
+  assert.match(app, /\$\("scene-color-mode"\)\.addEventListener/);
   assert.match(app, /colorSelections:\s*state\.colorSelections/);
   assert.match(app, /function imagePixelAt\(source, x, y\)/);
   assert.match(app, /getColorSelections:/);
