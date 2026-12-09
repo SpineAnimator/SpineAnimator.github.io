@@ -130,21 +130,24 @@ async function verifyZip(download,outDir) {
   assert.ok(exported.animations?.idle,'original animation must survive export');
   return {path,entries,exported};
 }
-async function makeZip(page,outDir) {
+async function makeZip(page,outDir,buttonSelector='#do-all') {
+  const action=page.locator(buttonSelector);
   const downloadPromise = page.waitForEvent('download',{timeout:30000}).catch(async error => {
     const status = await page.locator('#status').textContent();
-    const button = await page.locator('#do-all').textContent();
+    const button = await action.textContent();
     const agent = await page.evaluate(() => window.SpineMaskAgentControl.getStatus());
     throw new Error('Make Mask produced no download: '+String(status)+'; button='+String(button)+'; agent='+JSON.stringify(agent)+'; '+error.message);
   });
-  const [download] = await Promise.all([downloadPromise,page.locator('#do-all').click()]);
+  const [download] = await Promise.all([downloadPromise,action.click()]);
   return verifyZip(download,outDir);
 }
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
-  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:1000}});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});
   const errors=[];
+  let downloadCount=0;
+  page.on('download',()=>downloadCount++);
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
@@ -155,7 +158,7 @@ try {
     const api=window.SpineMaskAgentControl;
     return !!api && [
       'getHighlightEdges','setHighlightEdges','loadFiles','getSelectableObjects',
-      'setSelectedObjects','runFullWorkflow','generate','verifyLinuxCI',
+      'setSelectedObjects','makeMask','runFullWorkflow','generate','verifyLinuxCI',
       'getLinuxStatus','getStatus'
     ].every(name=>typeof api[name]==='function');
   });
@@ -182,55 +185,88 @@ try {
 
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
 
-  // One unambiguous attachment is preselected, and the real Make Mask action
-  // must produce a valid ZIP preserving the Spine animation and texture.
+  // Importing a one-region Spine project must not select, generate, download,
+  // or open a mask. Color-only selection is a valid explicit target workflow.
   await importFixture(page,['body'],colorFixturePng);
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),3,
-    'single attachment, its slot, and its bone must be checked');
-  assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
+  await page.evaluate(()=>window.SpineMaskAgentControl.generate());
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'Agent generate must not make a mask without an explicit target selection');
+  assert.equal(downloadCount,0,'Agent generate without a selection must not export');
+  await page.evaluate(()=>window.SpineMaskAgentControl.verifyLinuxCI());
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'Linux verification must not create a missing mask implicitly');
+  assert.equal(downloadCount,0,'Linux verification without Make Mask must not export');
+  const singleTree=page.locator('#selection-tree input[type="checkbox"]');
+  assert.equal(await singleTree.count(),3);
+  assert.equal(await singleTree.evaluateAll(boxes=>boxes.filter(box=>box.checked).length),0,
+    'Spine import must leave all layers unselected until the artist chooses one');
+  assert.match(await page.locator('#source-name').textContent(),/body\.png/,
+    'a single texture may be previewed for explicit color-only masking');
+  assert.equal(await page.locator('#do-all').isDisabled(),true,
+    'Make Mask remains disabled until a layer or color selection exists');
+  await page.waitForTimeout(1500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'waiting after import must not automatically generate a mask');
+  assert.equal(downloadCount,0,'import must not produce an automatic project ZIP');
 
-  // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
-  const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
-    const x=Math.floor(el.width*.30),y=Math.floor(el.height*.5);
-    const point={x:left+w*.30,y:top+h*.5};
-    return {
-      sourceName:document.querySelector('#source-name')?.textContent,
-      canvas:{width:el.width,height:el.height,rect:{left:r.left,top:r.top,width:r.width,height:r.height},
-        pixel:Array.from(el.getContext('2d').getImageData(x,y,1,1).data),
-        pointerEvents:getComputedStyle(el).pointerEvents},
-      viewport:{width:innerWidth,height:innerHeight},
-      hitTarget:document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null
+  // The advanced preview must stay inside its panel and never overlay Generate.
+  await page.locator('#agent-toggle').click();
+  const generateHitTest=await page.locator('#generate').evaluate(button=>{
+    const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+    const hit=document.elementFromPoint(x,y);
+    return {visible:r.width>0&&r.height>0,
+      receivesPointer:hit===button||button.contains(hit),
+      hit:hit?.id||hit?.tagName||null,
+      previewOverflow:getComputedStyle(document.querySelector('.preview-panel')).overflowY};
+  });
+  assert.equal(generateHitTest.receivesPointer,true,
+    'preview canvas must not intercept Generate mask clicks at 1280x720: '+JSON.stringify(generateHitTest));
+  await page.locator('#agent-toggle').click();
+
+  // Full Preview eyedropper: sample the assembled scene, not the reference texture canvas.
+  await page.locator('#scene-color-pick').click();
+  assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSceneColorPickMode()),true);
+  const sceneSamplePoints=await page.locator('#scene-preview').evaluate(el=>{
+    const pixels=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+    const find=(red,blue)=>{
+      for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
+        const i=(y*el.width+x)*4;
+        if(pixels[i]===red&&pixels[i+1]===20&&pixels[i+2]===blue&&pixels[i+3]>240)return{x,y};
+      }
+      return null;
     };
+    const red=find(220,20),blue=find(20,220);
+    if(!red||!blue)throw Error('Full Preview fixture colors were not rendered: '+JSON.stringify({red,blue}));
+    const r=el.getBoundingClientRect(),fit=Math.min(r.width/el.width,r.height/el.height);
+    const w=el.width*fit,h=el.height*fit,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
+    const client=p=>({x:left+w*(p.x+.5)/el.width,y:top+h*(p.y+.5)/el.height});
+    return [client(red),client(blue),client(red)];
   });
-  console.log('MASK_PREVIEW_E2E_DIAGNOSTIC',JSON.stringify(previewDiagnostic));
-  const rendered=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s;
-    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};
-  });
-  const pick=async(fraction,alt=false)=>{
-    if(alt)await page.keyboard.down('Alt');
-    try {
-      await page.mouse.click(rendered.left+rendered.width*fraction,rendered.top+rendered.height*.5);
-    } finally {
-      if(alt)await page.keyboard.up('Alt');
-    }
-  };
-  await pick(.30);
-  await pick(.70);
-  await pick(.30,true);
-  console.log('MASK_PREVIEW_E2E_AFTER_PICK',JSON.stringify(await page.evaluate(()=>({
-    sourceName:document.querySelector('#source-name')?.textContent,
-    status:document.querySelector('#status')?.textContent,
-    colors:window.SpineMaskAgentControl.getColorSelections()
-  }))));
+  const sceneHitTargets=await page.evaluate(points=>points.map(p=>{
+    const hit=document.elementFromPoint(p.x,p.y);
+    return hit?.id||hit?.tagName||null;
+  }),sceneSamplePoints);
+  assert.deepEqual(sceneHitTargets,['scene-preview','scene-preview','scene-preview'],
+    'the reference texture preview must not intercept Full Preview color sampling: '+JSON.stringify(sceneHitTargets));
+  await page.mouse.click(sceneSamplePoints[0].x,sceneSamplePoints[0].y);
+  await page.mouse.click(sceneSamplePoints[1].x,sceneSamplePoints[1].y);
+  await page.keyboard.down('Alt');
+  try{await page.mouse.click(sceneSamplePoints[2].x,sceneSamplePoints[2].y);}
+  finally{await page.keyboard.up('Alt');}
+  await page.locator('#scene-color-pick').click();
+  assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'false');
+  assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSceneColorPickMode()),false);
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'sampling include/exclude colors must not generate or open a mask');
+  assert.equal(downloadCount,0,'color sampling must not trigger project export');
   assert.deepEqual(colors.map(rule=>rule.mode),['include','include','exclude']);
   assert.deepEqual(colors[0].color,[220,20,20]);
   assert.deepEqual(colors[1].color,[20,20,220]);
   assert.deepEqual(colors[2].color,[220,20,20]);
+  assert.equal(await page.locator('#do-all').isEnabled(),true,
+    'color-only selection must enable the explicit Make Mask action');
   assert.equal(await page.locator('#color-picks button').count(),3,
     'each picked color should be removable from the selection');
   const previewColors=await page.locator('#preview').evaluate(el=>{
@@ -247,6 +283,9 @@ try {
   const outDir=await mkdtemp(resolve(tmpdir(),'spine-mask-e2e-'));
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
+  assert.equal(downloadCount,1,'the explicit single-region Make Mask action must produce exactly one ZIP');
+  // Start a fresh counter scope for the next import/selection-only scenario.
+  downloadCount=0;
 
   // Two possible attachments must never be guessed. Explicitly selecting one
   // attachment must then allow the same Make Mask -> ZIP workflow.
@@ -256,38 +295,85 @@ try {
   const scene=page.locator('#scene-preview');
   assert.equal(await scene.isVisible(),true,
     'a loaded Spine project must show the full assembled scene');
-  const sceneBounds=await scene.evaluate(el=>{
-    const r=el.getBoundingClientRect(),fit=Math.min(r.width/el.width,r.height/el.height);
-    const width=el.width*fit,height=el.height*fit;
-    return {left:r.left+(r.width-width)/2,top:r.top+(r.height-height)/2,width,height};
+  await scene.scrollIntoViewIfNeeded();
+  const sceneLayout=await page.evaluate(()=>{
+    const scene=document.querySelector('#scene-preview').getBoundingClientRect();
+    const color=document.querySelector('#preview').getBoundingClientRect();
+    return {scene:{top:scene.top,bottom:scene.bottom},color:{top:color.top,bottom:color.bottom},
+      overlap:scene.bottom>color.top&&scene.top<color.bottom,
+      colorHitAtSceneCenter:(()=>{
+        const x=scene.left+scene.width/2,y=scene.top+scene.height/2;
+        const hit=document.elementFromPoint(x,y);
+        return hit?.id||hit?.tagName||null;
+      })()};
   });
-  const clickScene=async fraction=>page.mouse.click(
-    sceneBounds.left+sceneBounds.width*fraction,
-    sceneBounds.top+sceneBounds.height*.5
-  );
-  await clickScene(.48);
+  assert.equal(sceneLayout.overlap,false,
+    'the assembled scene canvas must not overlap the color-sampling preview: '+JSON.stringify(sceneLayout));
+  // Pick a point from the first rendered texture run (the body fixture), not
+  // from an assumed fraction of the blank canvas surrounding the scene.
+  const sceneTarget=await scene.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const fit=Math.min(rect.width/el.width,rect.height/el.height);
+    const drawWidth=el.width*fit,drawHeight=el.height*fit;
+    const left=rect.left+(rect.width-drawWidth)/2;
+    const top=rect.top+(rect.height-drawHeight)/2;
+    const y=Math.floor(el.height/2);
+    const row=el.getContext('2d',{willReadFrequently:true}).getImageData(0,y,el.width,1).data;
+    let first=-1,last=-1;
+    for(let x=0;x<el.width;x++){
+      const p=x*4;
+      const texturePixel=row[p]>200&&row[p+1]>120&&row[p+1]<220&&row[p+2]>50&&row[p+2]<120&&row[p+3]>0;
+      if(texturePixel){if(first<0)first=x;last=x;}
+      else if(first>=0)break;
+    }
+    if(first<0)return {first,last,rgba:null};
+    const x=Math.floor((first+last)/2);
+    const rgba=Array.from(row.subarray(x*4,x*4+4));
+    const clientX=left+(x+.5)*fit,clientY=top+(y+.5)*fit;
+    const hit=document.elementFromPoint(clientX,clientY);
+    return {first,last,x,y,rgba,clientX,clientY,
+      canvasRect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},
+      hit:hit?.id||hit?.tagName||null,
+      hitIsScene:hit===el||el.contains(hit),
+      inViewport:clientX>=0&&clientY>=0&&clientX<innerWidth&&clientY<innerHeight};
+  });
+  assert.ok(sceneTarget.first>=0&&sceneTarget.last>sceneTarget.first,
+    'the body texture must be visibly rendered in the assembled scene: '+JSON.stringify(sceneTarget));
+  assert.equal(sceneTarget.hitIsScene,true,
+    'visible body artwork must receive clicks on #scene-preview, not an overlapping canvas: '+JSON.stringify(sceneTarget));
+  assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).length),0,
+    'multi-region import must not guess which Spine attachment to mask');
+  await page.mouse.click(sceneTarget.clientX,sceneTarget.clientY);
+  const pickDiagnostic=await page.evaluate(()=>({
+    selection:window.SpineMaskAgentControl.getSelectableObjects()
+      .filter(x=>x.selected).map(x=>({slot:x.slot,attachment:x.attachment})),
+    pick:window.SpineMaskAgentControl.getScenePickDiagnostic()
+  }));
+  console.log('MASK_SCENE_PICK_DIAGNOSTIC',JSON.stringify(pickDiagnostic));
+
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
-    'clicking artwork in the assembled scene must select its Spine layer');
-  await page.waitForTimeout(500);
-  let autoStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
-  assert.equal(autoStatus.ready,false,
-    'mask generation must wait so the user can add a second object');
-  assert.equal(autoStatus.selectionPending,true,
-    'the selection debounce must stay pending during the selection window');
+    'clicking artwork in the assembled scene must select its Spine layer: '+JSON.stringify(sceneTarget));
+  let manualStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(manualStatus.ready,false);
+  assert.equal(manualStatus.selectionPending,false,
+    'scene selection must not schedule delayed mask generation');
+  await page.waitForTimeout(1500);
+  manualStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(manualStatus.ready,false,
+    'waiting after scene selection must not generate or open the mask');
+  assert.equal(downloadCount,0);
   await page.locator('#selection-tree input[type="checkbox"]').nth(4).check();
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
     'the side layer tree must add a second object to the scene selection');
-  await page.waitForTimeout(500);
-  autoStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
-  assert.equal(autoStatus.ready,false,
-    'adding a layer must restart the selection delay');
-  assert.equal(autoStatus.selectionPending,true);
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
-  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
-    .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
-    'one automatically generated mask must include both scene and tree selections');
+  await page.waitForTimeout(1500);
+  manualStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(manualStatus.ready,false,
+    'adding another layer still requires the explicit Make Mask action');
+  assert.equal(manualStatus.selectionPending,false);
+  assert.equal(downloadCount,0,'selecting multiple layers must not trigger export');
   const imageChoices=page.locator('#preview-image-choices button');
   assert.equal(await imageChoices.count(),2,
     'every imported texture must have a visible thumbnail for color sampling');
@@ -316,15 +402,24 @@ try {
   assert.equal(await parentBone.evaluate(el=>el.indeterminate),true,
     'a parent bone must show partial selection when only one child attachment remains selected');
   await secondAttachment.check();
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
   assert.equal(await parentBone.isChecked(),true,
     'restoring the second attachment must restore the fully selected parent bone');
-  const multi=await makeZip(page,outDir);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'restoring hierarchy selection must not generate a mask');
+  assert.equal(downloadCount,0);
+  await page.locator('#agent-toggle').click();
+  const multi=await makeZip(page,outDir,'#generate');
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
+  assert.match(await page.locator('#generate').textContent(),/^Generate mask · 2$/,
+    'Agent Generate must return to idle while preserving the two selected layer targets');
+  assert.equal(await page.locator('#generate').isEnabled(),true,
+    'Agent Generate must be ready for another explicit mask operation');
+  assert.equal(downloadCount,1,'the explicit two-layer Agent action must produce exactly one ZIP');
+  downloadCount=0;
+  await page.locator('#agent-toggle').click();
 
-  // The one-button path starts with no imported project, prefers the local
-  // Bridge, then opens the project picker and automatically exports after
-  // selection when Native Messaging is unavailable in the browser runner.
+  // The Spine picker imports the project only. It must not generate or export
+  // until the artist selects a layer and explicitly presses Make Mask.
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#quick-from-spine').waitFor({state:'visible'});
   await page.locator('#quick-from-spine').click();
@@ -333,7 +428,6 @@ try {
   assert.equal(await chooseFiles.textContent(),'Choose project files',
     'unavailable Native Messaging bridge must expose a user-gesture file-picker fallback');
   const chooserPromise=page.waitForEvent('filechooser',{timeout:15000});
-  const fallbackDownloadPromise=page.waitForEvent('download',{timeout:45000});
   await chooseFiles.click();
   const chooser=await chooserPromise;
   assert.equal(chooser.isMultiple(),true,'one-button fallback must accept a full Spine project bundle');
@@ -341,8 +435,17 @@ try {
     {name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(['body'])))},
     {name:'body.png',mimeType:'image/png',buffer:png()}
   ]);
-  const fallbackDownload=await fallbackDownloadPromise;
-  const fallback=await verifyZip(fallbackDownload,outDir);
+  await page.waitForFunction(()=>document.querySelectorAll('#selection-tree input[type="checkbox"]').length===3);
+  await page.waitForTimeout(1500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'choosing fallback project files must not automatically make a mask');
+  assert.equal(downloadCount,0,'project-picker completion must not auto-export a ZIP');
+  const fallbackTree=page.locator('#selection-tree input[type="checkbox"]');
+  assert.equal(await fallbackTree.evaluateAll(boxes=>boxes.filter(box=>box.checked).length),0);
+  await fallbackTree.nth(2).check();
+  await page.waitForTimeout(1500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false);
+  const fallback=await makeZip(page,outDir);
   assert.equal(fallback.exported.skeleton.spine,'4.3.26');
   assert.equal(fallback.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
