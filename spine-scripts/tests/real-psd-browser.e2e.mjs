@@ -70,7 +70,7 @@ try {
     const readPsd = parser.readPsd.bind(parser);
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
-      console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify({
+      window.__saPsdProvenance = {
         width: psd.width, height: psd.height,
         colorMode: psd.colorMode ?? null, bitsPerChannel: psd.bitsPerChannel ?? null,
         channels: psd.channels ?? null,
@@ -95,7 +95,7 @@ try {
           globalAltitude: psd.imageResources.globalAltitude ?? null,
           alphaChannelNames: psd.imageResources.alphaChannelNames ?? null
         } : null
-      }));
+      };
       const manualAlpha = new Uint8ClampedArray(psd.width * psd.height);
       const compositeAlphaLayers = layers => {
         for (const layer of layers || []) {
@@ -1046,6 +1046,7 @@ try {
     animateDisabled: !!document.getElementById('animate')?.disabled,
     previewVisible: !document.getElementById('previewCanvas')?.hidden,
     dropShadowDiagnostic: window.__saDropShadowSafeDiag || null,
+    provenance: window.__saPsdProvenance || null,
     compositeAudit: window.__saPsdAudit || null,
     unsupported: window.__saPsdUnsupported || []
   }));
@@ -1056,6 +1057,7 @@ try {
     console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
+    console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     const unsupportedReasonCounts = {};
   for (const item of state.unsupported) {
