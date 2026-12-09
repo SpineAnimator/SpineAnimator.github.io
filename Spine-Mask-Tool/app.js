@@ -269,7 +269,9 @@ function composeSelectedArtwork(entries,colorSelections=state.colorSelections){
   }
  }
  const inv=invertMatrix(bd.cache.get(clipBone)),items=[];
- for(const e of entries){
+ const orderedEntries=[...entries].sort((a,b)=>
+  slots.findIndex(slot=>slot.name===a.choice.slot)-slots.findIndex(slot=>slot.name===b.choice.slot));
+ for(const e of orderedEntries){
   const c=e.choice,slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);
   if(!asset)throw Error("Missing texture for "+c.attachment);
   const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
