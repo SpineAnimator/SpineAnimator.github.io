@@ -92,11 +92,12 @@ export function imageMask(image, options = {}) {
   const colorSelectedMask = options.colorSelections?.length ? new Uint8Array(mask) : null;
   let comps = regions(mask, w, h, 1);
   const componentsBeforeMinimumArea = comps.length;
-  let removed = 0;
+  let removed = 0, minimumAreaFilteredPixels = 0;
   const filterBelowMinimumArea = threshold => {
     let filtered = 0;
     for (const comp of comps) if (comp.pixels.length < threshold) {
       for (const p of comp.pixels) mask[p] = 0;
+      minimumAreaFilteredPixels += comp.pixels.length;
       filtered++;
     }
     removed += filtered;
@@ -136,11 +137,36 @@ export function imageMask(image, options = {}) {
     highlight = { ...highlight, applied: false, reason: "geometry_fallback", weights: null };
     comps = regions(mask, w, h, 1);
     removed = 0;
+    minimumAreaFilteredPixels = 0;
     for (const comp of comps) if (comp.pixels.length < minArea) {
       for (const p of comp.pixels) mask[p] = 0;
+      minimumAreaFilteredPixels += comp.pixels.length;
       removed++;
     }
     comps = regions(mask, w, h, 1);
+  }
+  // For ordinary alpha silhouettes (including a multi-layer composition),
+  // automatically remove only tiny detached noise when the 150-island limit
+  // is exceeded. Bound the discarded foreground to 2% so real detached art
+  // such as stars, facial details, and lettering is not silently erased.
+  let automaticMinimumAreaApplied = false;
+  let automaticMinimumAreaDiscardedPixels = 0;
+  if (comps.length > 150 && !colorSelectedMask) {
+    const foregroundPixels = comps.reduce((sum, comp) => sum + comp.pixels.length, 0);
+    const discardBudget = Math.max(4, Math.floor(foregroundPixels * 0.02));
+    const automaticMinimumAreaLimit = Math.min(128,
+      Math.max(minArea, Math.ceil(total * 0.0001)));
+    while (comps.length > 150 && minimumAreaApplied < automaticMinimumAreaLimit) {
+      const nextMinimumArea = Math.min(automaticMinimumAreaLimit,
+        Math.max(minimumAreaApplied + 1, Math.ceil(minimumAreaApplied * 1.75)));
+      const candidateDiscardPixels = comps.reduce((sum, comp) =>
+        sum + (comp.pixels.length < nextMinimumArea ? comp.pixels.length : 0), 0);
+      if (automaticMinimumAreaDiscardedPixels + candidateDiscardPixels > discardBudget) break;
+      minimumAreaApplied = nextMinimumArea;
+      automaticMinimumAreaDiscardedPixels += candidateDiscardPixels;
+      filterBelowMinimumArea(minimumAreaApplied);
+      automaticMinimumAreaApplied = true;
+    }
   }
   // Visible silhouette is captured BEFORE any connector or inner-hole slit.
   // This is the only coverage map used for rendering second images. It prevents
@@ -153,7 +179,12 @@ export function imageMask(image, options = {}) {
     visibleAlpha[i] = highlight.applied ? Math.round(baseAlpha * highlight.weights[i] / 255) : baseAlpha;
   }
   if (!comps.length) throw Error("No opaque artwork found. Adjust alpha/background threshold.");
-  if (comps.length > 150) throw Error("Too many disconnected shapes (over 150). Increase minimum area.");
+  if (comps.length > 150) {
+    if (!colorSelectedMask) {
+      throw Error("Too many disconnected shapes (" + comps.length + "). Safe speck filtering stopped to preserve at least 98% of the selected artwork. Clean up tiny alpha fragments or select a cleaner layer.");
+    }
+    throw Error("Too many disconnected shapes (over 150). Broaden the sampled color region or reduce isolated color speckles.");
+  }
   let bridges = 0;
   // Build a minimum-cost connected tree across the foreground islands.
   if (comps.length > 1) {
@@ -282,7 +313,8 @@ export function imageMask(image, options = {}) {
       innerHolesPreserved: optimized.holesPreserved, mobileQualityPassed: optimized.qualityPassed,
       shapes: comps.length, bridges, slits, filledPinholes, ignored: removed, transparent,
       componentsBeforeMinimumArea, minimumAreaRequested: minArea, minimumAreaApplied,
-      minimumAreaFiltered: removed,
+      minimumAreaFiltered: removed, minimumAreaFilteredPixels,
+      automaticMinimumAreaApplied, automaticMinimumAreaDiscardedPixels,
       smoothingRequested, smoothingApplied, smoothingDisplacementPixels: +smoothingDisplacementPixels.toFixed(4), smoothingReason,
       highlightRequested, highlightApplied: highlight.applied, highlightReason: highlight.reason, highlightCutoff: highlight.cutoff }
   };
