@@ -156,6 +156,21 @@ test('FRGB bevel highlight and shadow colors are accepted',()=>{
 });
 
 
+
+test('two inner shadows combined with bevel fail closed atomically until Photoshop stack order is verified',()=>{
+  const source=pixel();
+  const shadow={enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},angle:45,opacity:0.6,color:{r:0,g:0,b:0},blendMode:'normal'};
+  const result=rasterizeLayerEffects({...source,effects:{
+    innerShadow:[shadow,{...shadow}],
+    bevel:{enabled:true,size:{units:'Pixels',value:2},angle:135,altitude:45,style:'inner bevel',technique:'smooth',highlightColor:{r:255,g:255,b:255},shadowColor:{r:0,g:0,b:0}}
+  }});
+  assert.deepEqual([...result.data],[40,80,120,255]);
+  assert.deepEqual(result.applied,[]);
+  assert.ok(result.unsupported.some(item=>item.startsWith('innerShadow[0]: combined Photoshop effect ordering is not verified')));
+  assert.ok(result.unsupported.some(item=>item.startsWith('innerShadow[1]: combined Photoshop effect ordering is not verified')));
+  assert.ok(result.unsupported.some(item=>item.startsWith('bevel: mixed Photoshop effect ordering is not verified')));
+});
+
 test('bevel rejects unsupported highlight and shadow blend modes',()=>{
   for(const field of ['highlightBlendMode','shadowBlendMode']){
     const result=rasterizeLayerEffects({...pixel(),effects:{bevel:{enabled:true,size:{units:'Pixels',value:2},angle:135,altitude:45,style:'inner bevel',technique:'smooth',[field]:'multiply'}}});
