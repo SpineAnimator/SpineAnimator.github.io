@@ -385,7 +385,7 @@
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
       throw new TypeError('Layer pixel buffer dimensions are invalid');
     let data=new Uint8ClampedArray(input.data),outWidth=width,outHeight=height,offset={x:0,y:0};
-    const applied=[],unsupported=[],shadows=[],innerShadows=[],strokes=[];
+    const applied=[],unsupported=[],shadows=[],innerShadows=[],strokes=[],activeEffectKeys=new Set();
     if(!effects||effects.disabled===true)return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
@@ -393,6 +393,7 @@
       for(let i=0;i<items.length;i++){
         const effect=items[i];
         if(!active(effect))continue;
+        activeEffectKeys.add(key);
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
         if(key==='dropShadow'){shadows.push(effect);continue;}
         if(key==='innerShadow'){innerShadows.push(effect);continue;}
@@ -400,6 +401,10 @@
         try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
+    }
+    if(innerShadows.length&&activeEffectKeys.size>1){
+      unsupported.push('innerShadow: combined Photoshop effect ordering is not verified');
+      innerShadows.length=0;
     }
     if(strokes.length){
       for(const entry of strokes){
