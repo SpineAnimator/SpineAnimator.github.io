@@ -303,8 +303,13 @@ try {
     if(first<0)return {first,last,rgba:null};
     const x=Math.floor((first+last)/2);
     const rgba=Array.from(row.subarray(x*4,x*4+4));
-    return {first,last,x,y,rgba,
-      clientX:left+(x+.5)*fit,clientY:top+(y+.5)*fit};
+    const clientX=left+(x+.5)*fit,clientY=top+(y+.5)*fit;
+    const hit=document.elementFromPoint(clientX,clientY);
+    return {first,last,x,y,rgba,clientX,clientY,
+      canvasRect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},
+      hit:hit?.id||hit?.tagName||null,
+      hitIsScene:hit===el||el.contains(hit),
+      inViewport:clientX>=0&&clientY>=0&&clientX<innerWidth&&clientY<innerHeight};
   });
   assert.ok(sceneTarget.first>=0&&sceneTarget.last>sceneTarget.first,
     'the body texture must be visibly rendered in the assembled scene: '+JSON.stringify(sceneTarget));
@@ -315,7 +320,7 @@ try {
 
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
-    'clicking artwork in the assembled scene must select its Spine layer');
+    'clicking artwork in the assembled scene must select its Spine layer: '+JSON.stringify(sceneTarget));
   let manualStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
   assert.equal(manualStatus.ready,false);
   assert.equal(manualStatus.selectionPending,false,
