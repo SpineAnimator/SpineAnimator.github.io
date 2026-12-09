@@ -510,9 +510,20 @@
         context.globalAlpha = alpha; context.drawImage(original, 0, 0);
         const effectRasterizer = window.SpineLayerEffects;
         if (!effectRasterizer?.rasterizeLayerEffects) throw Error('PSD layer-effect rasterizer failed to load');
+        const sourceData = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        if (typeof effectRasterizer.applyLayerMasks !== 'function')
+          throw Error('PSD bitmap-mask rasterizer failed to load');
+        const maskResult = effectRasterizer.applyLayerMasks(sourceData, canvas.width, canvas.height, {
+          layerLeft: Number(layer.left || 0), layerTop: Number(layer.top || 0),
+          masks: [['mask', layer.mask], ['realMask', layer.realMask], ['userMask', layer.userMask]]
+            .filter(([, mask]) => !!mask)
+            .map(([name, mask]) => ({ name, mask }))
+        });
+        if (maskResult.unsupported.length)
+          throw Error('PSD layer masks could not be rasterized: ' + maskResult.unsupported.join('; '));
         const effectResult = effectRasterizer.rasterizeLayerEffects({
           width: canvas.width, height: canvas.height,
-          data: context.getImageData(0, 0, canvas.width, canvas.height).data,
+          data: maskResult.data,
           effects: layer.effects
         });
         const effectWidth = Number(effectResult.width), effectHeight = Number(effectResult.height);
@@ -540,8 +551,8 @@
         };
         layers.push({ id, image: renderedCanvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
-        const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
-        renderLayers.push({ canvas: renderedCanvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
+        const masks = ['vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
+        renderLayers.push({ canvas: renderedCanvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied, appliedMasks: maskResult.applied, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
       }
     }
     walk(psd);
