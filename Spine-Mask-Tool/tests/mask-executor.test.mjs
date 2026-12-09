@@ -154,6 +154,32 @@ test('builds one valid clipping polygon from disconnected artwork with counters'
   assert.ok(exported.json.animations.idle, 'animation was not preserved');
 });
 
+test('explicit color sampling takes precedence over automatic highlight segmentation', () => {
+  const width = 128, height = 96;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x0, y0, w, h, rgba) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++)
+      data.set(rgba, (y * width + x) * 4);
+  };
+  paint(5, 5, 118, 86, [34, 20, 12, 255]);
+  paint(18, 18, 92, 60, [245, 225, 145, 255]);
+  for (let y = 34; y < 62; y++) for (let x = 47; x < 81; x++)
+    data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
+  const result = imageMask({ width, height, data }, {
+    highlightFaces: true,
+    colorSelections: [{ mode: 'include', color: [34, 20, 12], tolerance: 0 }]
+  });
+  const at = (x, y) => result.visibleAlpha[y * width + x];
+  assert.equal(result.stats.highlightRequested, true);
+  assert.equal(result.stats.highlightApplied, false);
+  assert.equal(result.stats.highlightReason, 'explicit_color_selection');
+  assert.equal(at(10, 10), 255, 'the explicitly sampled dark frame must be included');
+  assert.equal(at(30, 30), 0, 'the unsampled bright face must be excluded');
+  assert.equal(at(60, 45), 0, 'the transparent counter must remain excluded');
+  assert.equal(result.stats.mobileQualityPassed, true);
+  assert.equal(result.stats.innerHolesPreserved, true);
+});
+
 test('keeps bright faces, counters and shadow exclusions in automatic highlight mode', () => {
   const width = 118, height = 68;
   const rgba = new Uint8ClampedArray(width * height * 4);
@@ -349,10 +375,16 @@ test('keeps every Spine attachment unselected until an explicit Make Mask select
     'one available attachment must not be silently selected during import');
   assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS|queueBridgeWrite\(\)/,
     'selection changes must never trigger delayed mask generation');
-  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
-    'the explicit Agent API action must use the Make Mask workflow');
-  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    'the visible Make Mask button must use the same explicit workflow');
+  assert.match(app, /makeMask:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the Agent API must reject generation unless a visible button authorizes the action');
+  assert.match(app, /runFullWorkflow:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the full Agent workflow must be button-authorized');
+  assert.match(app, /generate:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the Agent generate method must reject direct unauthorized calls');
+  assert.match(app, /async function invokeMakeMaskFromButton\(\)[\s\S]*?explicitMakeMaskAction=true[\s\S]*?SpineMaskAgentControl\.makeMask\(\)/,
+    'only a real button click must provide one-shot authorization');
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    'the Make Mask button must use the button-authorized workflow');
 });
 
 
