@@ -281,6 +281,9 @@ try {
   const outDir=await mkdtemp(resolve(tmpdir(),'spine-mask-e2e-'));
   const single=await makeZip(page,outDir);
   assert.equal(single.exported.skeleton.spine,'4.3.26');
+  assert.equal(downloadCount,1,'the explicit single-region Make Mask action must produce exactly one ZIP');
+  // Start a fresh counter scope for the next import/selection-only scenario.
+  downloadCount=0;
 
   // Two possible attachments must never be guessed. Explicitly selecting one
   // attachment must then allow the same Make Mask -> ZIP workflow.
