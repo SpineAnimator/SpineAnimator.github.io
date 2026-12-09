@@ -9,6 +9,7 @@ const state = { images: [], json: null, binary: null, source: null, sourceFile: 
 
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
+let explicitMakeMaskAction = false;
 let simpleBridgeRequested = false;
 let bridgeInstalled = false;
 let bridgeNeedsUpdate = false;
@@ -929,7 +930,7 @@ $("project-files").addEventListener("change", async e => {
 $("project-folder").addEventListener("change",e=>{void importProjectFiles(e.target.files,true);});
 targetInput.addEventListener("change", () => {selectSource();status("Target region selected. Press Make Mask to generate.");});
 $("image-source").addEventListener("change", () => {selectSource(true);status("Preview texture selected. Sample colors if needed, then press Make Mask.");});
-$("generate").addEventListener("click", () => void doEverything());
+$("generate").addEventListener("click", () => void invokeMakeMaskFromButton());
 
 // Reuse the validated generator and preserved-project ZIP exporter. Never
 // replace the original upload or silently choose an ambiguous Spine region.
@@ -1018,6 +1019,11 @@ async function doEverything() {
     else if (state.editorOpenResult === false) button.textContent = "Spine error";
   }
 }
+async function invokeMakeMaskFromButton(){
+  explicitMakeMaskAction=true;
+  try{return await window.SpineMaskAgentControl.makeMask();}
+  finally{explicitMakeMaskAction=false;}
+}
 async function verifyLinuxZip(zip=null,{download=true}={}){
   if(linuxVerifyBusy)return {status:"busy"};
   linuxVerifyBusy=true;
@@ -1056,7 +1062,7 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
   }finally{linuxVerifyBusy=false;control.disabled=false;}
 }
 $("linux-verify").addEventListener("click",()=>void verifyLinuxZip());
-$("do-all").addEventListener("click", () => void doEverything());
+$("do-all").addEventListener("click", () => void invokeMakeMaskFromButton());
 $("quick-from-spine").addEventListener("click", () => {
   simpleBridgeRequested = true;
   $("quick-bridge-status").hidden = false;
@@ -1116,12 +1122,40 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       return matched.map(entry=>({choiceIndex:entry.choiceIndex,slot:entry.choice.slot,
         attachment:entry.choice.attachment,skin:entry.choice.skin,path:entry.choice.path}));
     },
-    // Generation and editor writes are intentionally UI-gesture-only.
-    // Agents may prepare selections and inspect state, but cannot open a mask
-    // in Spine until the user explicitly presses Make Mask / Generate mask.
-    makeMask:async()=>{throw Error("Press Make Mask to generate and open the selected mask in Spine.");},
-    runFullWorkflow:async()=>{throw Error("Press Make Mask to run the agent workflow and open the mask in Spine.");},
-    generate:async()=>{throw Error("Press Make Mask to generate the selected mask.");},
+    // Agents can prepare selections, but generation is authorized only by
+    // the visible Make Mask / Generate mask button's one-shot user action.
+    makeMask:async()=>{
+      if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate and open the selected mask in Spine.");
+      return doEverything();
+    },
+    runFullWorkflow:async()=>{
+      if(!explicitMakeMaskAction)throw Error("Press Make Mask to run the agent workflow and open the mask in Spine.");
+      if(!state.json)throw Error("A Spine JSON skeleton with region images is required for automated masking.");
+      const hasLayerSelection=state.selectedChoiceIndexes.size>0;
+      const hasColorOnlySelection=!!state.source&&state.colorSelections.length>0&&!!selectedRegion();
+      if(!hasLayerSelection&&!hasColorOnlySelection)
+        throw Error("Select Spine layer(s) or sample colors before making a mask.");
+      if(hasLayerSelection)await generateSelectedObjects();
+      else await generate();
+      if(!state.result?.json)throw Error("Mask generation did not produce a Spine JSON result.");
+      if(state.bridge){
+        const opened=await writeToEditor(++bridgeWriteEpoch);
+        if(!opened)return {status:"failed",error:$("bridge-status").textContent||"Spine Editor did not confirm opening."};
+      }
+      const prepared=await buildPreservedSpineProjectZip();
+      const native=await verifyLinuxZip(prepared,{download:false});
+      if(native.status!=="ready"||!(native.bytes instanceof Uint8Array))
+        return {status:"failed",error:native.error||"Native Spine Editor verification did not complete.",
+          mask:{result:state.result.mask.stats,linux:state.linuxCI||{status:"failed"}}};
+      return {status:"ready",artifact:{bytes:native.bytes,filename:native.filename},
+        mask:{result:state.result.mask.stats,linux:{status:"ready",id:native.jobId,bytes:native.bytes.length,
+          inputSha256:native.inputSha256,outputSha256:native.outputSha256,receipt:native.receipt,
+          verifiedBy:native.verifiedBy}}};
+    },
+    generate:async()=>{
+      if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate the selected mask.");
+      return doEverything();
+    },
     verifyLinuxCI:()=>verifyLinuxZip(),
     getLinuxStatus:()=>state.linuxCI||{status:"idle"},
     getStatus:()=>({ready:!!state.result,selectionPending:false,
