@@ -293,12 +293,13 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
-  function effectPixels(value,fallback=0){
-    if(Number.isFinite(value))return Math.max(0,value);
-    if(!value||!Number.isFinite(value.value))return fallback;
-    if(value.units==='Pixels'||value.units==='None')return Math.max(0,value.value);
-    if(value.units==='Points'||value.units==='Distance')return Math.max(0,value.value*96/72);
-    return fallback;
+  function effectPixels(value,scale=1){
+    if(Number.isFinite(value))return Math.max(0,value*scale);
+    if(!value||!Number.isFinite(value.value))return 0;
+    const units=String(value.units||'Pixels').toLowerCase();
+    if(['pixel','pixels','px','none'].includes(units))return Math.max(0,value.value);
+    if(['point','points'].includes(units))return Math.max(0,value.value*96/72);
+    throw new Error('unsupported effect measurement unit='+units);
   }
   function blurFloat(source,width,height,radius){
     if(radius<=0)return new Float32Array(source);
@@ -342,8 +343,8 @@
   }
   function applyInnerShadows(data,width,height,shadows,effectScale,globalAngle){
     for(const effect of shadows){
-      const size=effectPixels(effect.size,0)*effectScale,distance=effectPixels(effect.distance,0)*effectScale;
-      const choke=effectPixels(effect.choke,0)*effectScale;
+      const size=effectPixels(effect.size,effectScale),distance=effectPixels(effect.distance,effectScale);
+      const choke=effectPixels(effect.choke,effectScale);
       const angle=(effect.useGlobalLight&&Number.isFinite(globalAngle)?globalAngle:finite(effect.angle,120))*Math.PI/180;
       const dx=Math.cos(angle)*distance,dy=-Math.sin(angle)*distance;
       const alpha=new Float32Array(width*height);
@@ -364,7 +365,7 @@
     }
   }
   function applyBevel(data,width,height,effect,effectScale,globalAngle){
-    const size=effectPixels(effect.size,0)*effectScale;
+    const size=effectPixels(effect.size,effectScale);
     if(size<=0)throw new Error('bevel size must be positive');
     if(effect.useTexture===true||effect.useShape===true)throw new Error('bevel texture/shape contours are unsupported');
     if(effect.technique&&effect.technique!=='smooth')throw new Error('bevel technique '+effect.technique+' is unsupported');
@@ -392,7 +393,7 @@
     const hOpacity=clamp(finite(effect.highlightOpacity,0.75))*clamp(finite(effect.strength,100)/100);
     const sOpacity=clamp(finite(effect.shadowOpacity,0.75))*clamp(finite(effect.strength,100)/100);
     const hMode=effect.highlightBlendMode||'screen',sMode=effect.shadowBlendMode||'multiply';
-    const soften=effectPixels(effect.soften,0)*effectScale,dist=soften?blurFloat(distance,width,height,soften):distance;
+    const soften=effectPixels(effect.soften,effectScale),dist=soften?blurFloat(distance,width,height,soften):distance;
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const i=y*width+x;if(alpha[i]<=0||dist[i]>size+soften)continue;
       const left=dist[y*width+Math.max(0,x-1)],right=dist[y*width+Math.min(width-1,x+1)];
