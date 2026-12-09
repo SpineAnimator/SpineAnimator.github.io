@@ -257,6 +257,11 @@ try {
   await page.locator('#scene-color-pick').click();
   assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'false');
   assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSceneColorPickMode()),false);
+  console.log('FULL_PREVIEW_COLOR_PICK_DIAGNOSTIC',JSON.stringify(await page.evaluate(()=>({
+    status:document.querySelector('#status')?.textContent,
+    colors:window.SpineMaskAgentControl.getColorSelections(),
+    pick:window.SpineMaskAgentControl.getScenePickDiagnostic()
+  }))));
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'sampling include/exclude colors must not generate or open a mask');
