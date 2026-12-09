@@ -202,7 +202,28 @@ export function imageMask(image, options = {}) {
   // never a manual slider and never a guaranteed device-independent FPS.
   const simultaneous = Math.max(1, Math.min(120, Math.round(Number(options.concurrentSkeletons ?? 30) || 30)));
   const vertexBudget = Math.min(320, Math.max(80, Math.floor(7200 / simultaneous)));
-  const optimized = reduceContourVertices(polygon, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied);
+  let optimized = reduceContourVertices(polygon, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied);
+  const smoothingRequested = options.smoothContour !== false;
+  let smoothingApplied = false, smoothingDisplacementPixels = 0, smoothingReason = smoothingRequested ? "quality_gate" : "disabled";
+  if (optimized.qualityPassed && smoothingRequested && polygon.length >= 6) {
+    const smoothed = smoothRing(polygon, 0.16);
+    smoothingDisplacementPixels = smoothed.reduce((sum, point, index) =>
+      sum + Math.hypot(point[0] - polygon[index][0], point[1] - polygon[index][1]), 0) / smoothed.length;
+    const baseline = contourPixels(polygon, w, h);
+    const simple = smoothed.length >= 3 && !intersects(smoothed) &&
+      !holeSeeds.some(p => pointInPolygon((p % w) + 0.5, Math.floor(p / w) + 0.5, smoothed));
+    if (simple) {
+      const candidate = reduceContourVertices(smoothed, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied);
+      const parity = candidate.qualityPassed
+        ? evaluateMobileMask(candidate.points, baseline, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied)
+        : null;
+      if (parity) {
+        optimized = { ...candidate, ...parity, before: optimized.before, accepted: true };
+        smoothingApplied = true;
+        smoothingReason = "accepted";
+      } else smoothingReason = "coverage_or_geometry_guard";
+    } else smoothingReason = "simple_polygon_or_counter_guard";
+  }
   if (!optimized.qualityPassed && highlight.applied && !options.colorSelections?.length) {
     // The optional light-face contour can be too detailed for the aggregate
     // mobile budget even though the original alpha silhouette is still safe.
@@ -232,6 +253,7 @@ export function imageMask(image, options = {}) {
       missingLightPixels: optimized.missing, missingLightPercent: optimized.missingPercent,
       innerHolesPreserved: optimized.holesPreserved, mobileQualityPassed: optimized.qualityPassed,
       shapes: comps.length, bridges, slits, filledPinholes, ignored: removed, transparent,
+      smoothingRequested, smoothingApplied, smoothingDisplacementPixels: +smoothingDisplacementPixels.toFixed(4), smoothingReason,
       highlightRequested, highlightApplied: highlight.applied, highlightReason: highlight.reason, highlightCutoff: highlight.cutoff }
   };
 }
@@ -591,6 +613,22 @@ function compressCollinear(a) {
     if ((q[0] - p[0]) * (r[1] - q[1]) !== (q[1] - p[1]) * (r[0] - q[0])) out.push(q);
   }
   return out;
+}
+
+// A conservative cyclic Laplacian pass removes pixel-scale stair-stepping.
+// The caller accepts it only after polygon, counter and raster-coverage checks.
+function smoothRing(points, strength = 0.16) {
+  if (!Array.isArray(points) || points.length < 6) return points;
+  const amount = Math.max(0, Math.min(0.2, Number(strength) || 0));
+  if (!amount) return points.map(point => point.slice());
+  return points.map((point, index) => {
+    const previous = points[(index + points.length - 1) % points.length];
+    const next = points[(index + 1) % points.length];
+    return [
+      point[0] * (1 - 2 * amount) + (previous[0] + next[0]) * amount,
+      point[1] * (1 - 2 * amount) + (previous[1] + next[1]) * amount
+    ];
+  });
 }
 function simplifyRing(points, eps) {
   if (points.length < 6) return points;
