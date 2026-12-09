@@ -492,8 +492,10 @@
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
     if (!composite) throw Error('PSD composite is unavailable');
     const layers = [], renderLayers = [], names = new Set();
+    let sourceLayerIndex = 0;
     function walk(container, visible = true, opacity = 1) {
       for (const layer of (container.children || []).slice().reverse()) {
+        const sourceIndex = sourceLayerIndex++;
         const enabled = visible && layer.hidden !== true;
         if (!enabled) continue;
         if (layer.blendMode && !['normal', 'pass through'].includes(layer.blendMode))
@@ -558,7 +560,7 @@
           if (layer[key]) masks.push(key + ': mask type is not yet supported by the layer renderer');
         }
         renderLayers.push({ canvas: effectedCanvas, bounds, diagnostic: {
-          id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied,
+          id, sourceIndex, name: String(layer.name || id), effects, appliedEffects: effectResult.applied,
           masks, appliedMasks: maskResult.applied || [],
           renderingBaked: effects.length === 0 && masks.length === 0
         } });
