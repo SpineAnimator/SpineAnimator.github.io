@@ -696,6 +696,7 @@ async function addFiles(fileList, fromBridge = false) {
   if (!fromBridge) state.bridge = null;
   clearResult();
   const files = Array.from(fileList || []);
+  const imageDecodeErrors = [];
   try {
     for (const file of files) {
       if (/\.json$/i.test(file.name)) {
@@ -709,7 +710,13 @@ async function addFiles(fileList, fromBridge = false) {
           state.base = basename(file.name);
         }
       } else if (file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(file.name)) {
-        const image = await decode(file);
+        let image;
+        try {
+          image = await decode(file);
+        } catch (error) {
+          imageDecodeErrors.push(file.name + ": " + String(error?.message || error));
+          continue;
+        }
         state.images = state.images.filter(x => x.file.name !== file.name);
         state.images.push({ image, file });
         if (!state.json && !state.binary) state.base = basename(file.name);
@@ -733,11 +740,15 @@ async function addFiles(fileList, fromBridge = false) {
     }
     setTargets();
     selectSource();
+    const skippedImages = imageDecodeErrors.length
+      ? " · skipped " + imageDecodeErrors.length + " unreadable image(s): " + imageDecodeErrors.slice(0, 3).join("; ")
+      : "";
     if (state.binary && !state.json && convertError)
       status("Native Spine conversion: "+convertError+" · Install Bridge or choose a JSON export with images.",true);
     else if (state.binary && !state.json) status("Binary .spine / .skel needs conversion. Import from Spine Editor using the Bridge, or supply its exported JSON with region PNGs.", true);
-    else if (state.json) status("Spine JSON loaded. Select one or more layers or sample colors, then press Make Mask.");
-    else if (state.images.length) status("Image loaded. A new Spine 4.3 skeleton with one clipping attachment will be created.");
+    else if (state.json && state.images.length) status("Spine JSON loaded · " + state.images.length + " texture(s) ready" + skippedImages + ". Select layers or sample colors, then press Make Mask.", imageDecodeErrors.length > 0 && state.images.length === 0);
+    else if (state.json) status("Spine JSON loaded, but no texture could be decoded" + skippedImages + ".", true);
+    else if (state.images.length) status("Image loaded. A new Spine 4.3 skeleton with one clipping attachment will be created." + skippedImages, imageDecodeErrors.length > 0 && state.images.length === 0);
     else status("No Spine JSON or region image found. Select a project ZIP, folder or exported Spine JSON with images.", true);
     // Generation is explicit: the artist chooses objects in the hierarchy first.
   } catch (e) { status(e.message, true); }
