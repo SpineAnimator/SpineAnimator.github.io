@@ -52,12 +52,17 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.doesNotMatch(app, /hasData\(layer\.effects\)\)addUnsupported\(name,'layer effects and filter masks are not supported'\)/);
 });
 
-test('priority ag-psd parser audits decoded RGBA buffers before ImageData conversion',()=>{
+test('priority ag-psd parser converts decoded channel samples by bit-depth semantics',()=>{
   assert.match(app,/readPsd\(buffer,\{skipThumbnail:true,useImageData:true\}\)/);
   assert.match(app,/image\.data&&Number\.isFinite\(image\.width\)&&Number\.isFinite\(image\.height\)/);
   assert.match(app,/const expectedLength=width\*height\*4/);
-  assert.match(app,/if\(data\.length!==expectedLength\)/);
-  assert.match(app,/new ImageData\(new Uint8ClampedArray\(data\),width,height\)/);
+  assert.match(app,/data\?\.length!==expectedLength/);
+  assert.match(app,/data instanceof Uint16Array/);
+  assert.match(app,/data\[i\]>>>8/);
+  assert.match(app,/data instanceof Float32Array/);
+  assert.match(app,/Math\.pow\(linear,1\/2\.2\)\*255/);
+  assert.match(app,/rgba\[i\+3\]=Math\.round\(alpha\*255\)/);
+  assert.match(app,/new ImageData\(rgba,width,height\)/);
   assert.match(app,/window\.__saPsdImageDataSourceFailure=diagnostic/);
   assert.doesNotMatch(app,/subarray\(0,\s*expectedLength\)|slice\(0,\s*expectedLength\)/);
 });
