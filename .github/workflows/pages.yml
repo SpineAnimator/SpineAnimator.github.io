@@ -994,6 +994,12 @@ jobs:
             await page.waitForFunction(()=>document.getElementById('status')?.textContent.includes('Spine JSON loaded.'));
             assert.equal(await page.locator('#download-json').isDisabled(),true,
               'Folder import must not generate a mask before explicit action');
+            const folderWordChoice=page.locator('#selection-tree label.tree-row')
+              .filter({hasText:'word'}).locator('input');
+            assert.equal(await folderWordChoice.count(),1,'Folder import must expose the exact word attachment');
+            await folderWordChoice.check();
+            await page.waitForFunction(()=>!document.querySelector('#generate')?.disabled,
+              {timeout:15000});
             await page.locator('#generate').click();
             await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'));
             assert.equal(await page.locator('#download-json').isEnabled(),true);
