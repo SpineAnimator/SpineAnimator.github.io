@@ -91,7 +91,7 @@ test("each sampled color rule records its exact Spine slot, attachment, skin and
   assert.match(add,/choice\.attachment/);
   assert.match(add,/choice\.skin/);
   assert.match(add,/choice\.path/);
-  assert.match(add,/target\}/);
+  assert.match(add,/state\.colorSelections\.push\(\{mode,color:sample\.color,tolerance:COLOR_SAMPLE_TOLERANCE,target\}\)/);
   assert.match(source,/function colorSelectionTargetKey\(/);
   assert.match(source,/colorSelectionTargetKey\(rule\.target\)/);
   assert.match(source,/const mode=event\.altKey\?"exclude":"include"/);
