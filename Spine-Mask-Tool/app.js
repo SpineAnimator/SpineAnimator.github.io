@@ -154,6 +154,18 @@ function sourceForChoice(c){
  }
  return state.images[index];
 }
+function spineTexturePathForExport(file){
+ const relative=String(file.webkitRelativePath||"").replace(/\\\\/g,"/");
+ const parts=relative.split("/");
+ const imagesFolder=parts.findIndex(part=>part.toLowerCase()==="images");
+ const suffix=imagesFolder>=0?parts.slice(imagesFolder+1):[file.name];
+ if(!suffix.length||suffix.some(part=>!part||part==="."||part===".."||part.includes("/")||part.includes("\\\\")||/[\\x00-\\x1f]/.test(part)))
+  throw Error("Unsafe imported texture path.");
+ const last=suffix.pop();
+ const stem=last.replace(/\\.(?:png|jpe?g|webp)$/i,"");
+ if(!stem)throw Error("Imported texture has no valid region name.");
+ return [...suffix,stem].join("/");
+}
 function normalizeWildcardTexturePaths(project,entries){
  const skins=Array.isArray(project.skins)?project.skins:
   Object.entries(project.skins||{}).map(([name,attachments])=>({name,attachments}));
@@ -164,8 +176,8 @@ function normalizeWildcardTexturePaths(project,entries){
   const skin=skins.find(item=>item.name===(choice.skin||"default"));
   const region=skin?.attachments?.[choice.slot]?.[choice.attachment];
   if(!region||typeof region!=="object")throw Error("Could not normalize wildcard path for "+choice.slot+" / "+choice.attachment);
-  // Replace the glob only in the exported copy; keep the imported skeleton untouched.
-  region.path=basename(asset.file.name);
+  // Match the concrete image's exact ZIP path while keeping the source project untouched.
+  region.path=spineTexturePathForExport(asset.file);
  }
 }
 function composeSelectedArtwork(entries){
