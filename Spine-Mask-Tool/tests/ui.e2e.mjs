@@ -479,6 +479,18 @@ try {
   await page.locator('#agent-toggle').click();
   const multi=await makeZip(page,outDir,'#generate');
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
+  const multiClips=multi.exported.slots.filter(slot=>slot.attachment==='clip');
+  assert.equal(multiClips.length,2,
+    'selecting body and eyes must export two independent clipping slots, not one range mask');
+  const multiSkin=multi.exported.skins.find(item=>item.name==='default');
+  for(const target of ['body','eyes']){
+    const targetIndex=multi.exported.slots.findIndex(slot=>slot.name===target);
+    const clip=multi.exported.slots[targetIndex-1];
+    assert.equal(clip?.attachment,'clip',target+' must have its own clipping slot immediately before it');
+    assert.equal(multiSkin.attachments[clip.name].clip.end,target,
+      target+' clip must end at its own slot and must not intersect the next selected layer');
+  }
+
   assert.match(await page.locator('#generate').textContent(),/^Generate mask · 2$/,
     'Agent Generate must return to idle while preserving the two selected layer targets');
   assert.equal(await page.locator('#generate').isEnabled(),true,
