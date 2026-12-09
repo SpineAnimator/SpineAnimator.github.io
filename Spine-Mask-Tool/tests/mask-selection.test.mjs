@@ -58,18 +58,29 @@ test("quick Spine bridge health checks fail fast so browser file fallback is rea
 });
 
 
-test("canvas eyedropper adds colors normally and subtracts them with Option/Alt", () => {
+test("Full Preview eyedropper samples the assembled Spine scene", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /<canvas id="preview"/);
-  assert.match(html, /id="color-picks"/);
-  assert.match(html, /title="Click a color to include it\. Hold Option\/Alt and click to exclude it\."/);
-  assert.match(html, /aria-label="Selected texture preview and color selection/);
   assert.match(html, /id="scene-preview"/,
-    "the complete Spine scene must have a dedicated, interactive preview");
-  assert.match(app, /canvas\.addEventListener\("click",\s*handlePreviewColorPick\)/);
-  assert.match(app, /const mode = event\.altKey \? "exclude" : "include"/);
-  assert.match(app, /colorSelections:\s*state\.colorSelections/);
-  assert.match(app, /function imagePixelAt\(source, x, y\)/);
-  assert.match(app, /getColorSelections:/);
+    "the complete Spine scene must remain available as the Full Preview");
+  assert.match(html, /id="scene-color-pick"[^>]*>Pick colors on Full Preview/);
+  assert.match(html, /Selected texture preview \(reference only\)/);
+  assert.match(html, /\.image-preview-stage \{[^}]*pointer-events:none/);
+  assert.match(html, /#preview \{[^}]*pointer-events:none/,
+    "the reference texture canvas must not intercept Make Mask or scene clicks");
+  assert.match(app, /sceneCanvas\.addEventListener\("click",selectSceneObject\)/);
+  assert.match(app, /if\(state\.sceneColorPickMode\)\{handleSceneColorPick\(event\);return;\}/);
+  assert.match(app, /function handleSceneColorPick\(event\)/);
+  assert.match(app, /function applyColorSample\(sample,event\)/);
+  assert.match(app, /setSceneColorPickMode:/,
+    "the Full Preview color picker must be controllable through the Agent API");
+  assert.match(app, /const mode=event\.altKey\?"exclude":"include"/);
+  assert.doesNotMatch(app, /canvas\.addEventListener\("click",\s*handlePreviewColorPick\)/,
+    "the selected-texture reference canvas must not perform color sampling");
+  const agent = app.slice(app.indexOf('Object.defineProperty(window,"SpineMaskAgentControl"'));
+  assert.match(agent, /runFullWorkflow:async\(\)=>/);
+  assert.match(agent, /writeToEditor\(\+\+bridgeWriteEpoch\)/,
+    "the explicit Agent workflow must send the result to the connected Spine Editor");
+  assert.match(agent, /verifyLinuxZip\(prepared,\{download:false\}\)/,
+    "the explicit Agent workflow must verify the resulting Spine project through the API");
 });
