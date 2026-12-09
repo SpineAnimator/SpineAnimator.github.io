@@ -1649,6 +1649,8 @@ try {
     assert.equal(diagnostic.leaves.length, 38, 'diagnostic must identify all visible source layers');
     assert.ok(diagnostic.comparison?.forward && diagnostic.comparison?.reverse,
       'diagnostic must compare both plausible source-layer orders');
+    assert.ok(diagnostic.rawImageDataComparison?.forward && diagnostic.rawImageDataComparison?.reverse,
+      'diagnostic must compare the raw merged ImageData buffer without a Canvas round-trip');
     assert.ok(diagnostic.ablation?.noEffects && diagnostic.ablation?.noSmartObjects &&
       diagnostic.ablation?.noOutOfBounds && diagnostic.ablation?.noEffectsNoSmartObjects,
       'diagnostic must compare isolated layer-effect, Smart Object and out-of-bounds ablations');
@@ -1668,6 +1670,7 @@ try {
       bestOrder: diagnostic.comparison.bestOrder,
       forward: diagnostic.comparison.forward,
       reverse: diagnostic.comparison.reverse,
+      rawImageDataComparison: diagnostic.rawImageDataComparison,
       ablation: diagnostic.ablation,
       layers: diagnostic.leaves.map(layer => ({
         id: layer.id, name: layer.name, path: layer.path,
