@@ -42,6 +42,16 @@ test('inner-shadow rejects out-of-range choke and RGB values without modifying p
   }
 });
 
+test('inner shadow with another active effect fails closed until Photoshop order is verified',()=>{
+  const result=rasterizeLayerEffects({...pixel(),effects:{
+    innerShadow:[{enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},
+      angle:45,opacity:1,color:{r:0,g:0,b:0}}],
+    solidFill:{enabled:true,color:{r:200,g:100,b:50},opacity:1}
+  }});
+  assert.ok(result.unsupported.some(item=>item==='innerShadow: combined Photoshop effect ordering is not verified'));
+  assert.ok(!result.applied.includes('innerShadow'));
+});
+
 test('unsupported inner-shadow blend modes fail closed',()=>{
   const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[{
     enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},
