@@ -1834,19 +1834,31 @@ async function connectEditor(auto=false,choose=false){
     // Always import skeleton first; images follow. No project bytes are sent
     // to a server, and Native Messaging never allows arbitrary disk paths.
     const ordered=[...selected].sort((a,b)=>(a.key==="skeleton.json"?-1:0)-(b.key==="skeleton.json"?-1:0));
-    const files=[];
-    for(const item of ordered)files.push(await readBridgeFile(opened.session,item));
+    const files=[],unreadableBridgeImages=[];
+    for(const item of ordered){
+      try{files.push(await readBridgeFile(opened.session,item));}
+      catch(error){
+        if(/\.(png|jpe?g|webp)$/i.test(item.name||"")){
+          unreadableBridgeImages.push((item.name||item.key)+": "+String(error?.message||error));
+          continue;
+        }
+        throw error;
+      }
+    }
     $("reset").click();
     state.bridge={session:opened.session,source:opened.source,importedAt:Date.now()};
     bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
     await addFiles(files,true);
+    const skippedBridgeNotice=unreadableBridgeImages.length
+      ? " · skipped " + unreadableBridgeImages.length + " unreadable texture transfer(s): " + unreadableBridgeImages.slice(0,3).join("; ")
+      : "";
     if(hasVisibleScenePreview()){
       const fallback=state.scene?.previewFallback===true;
-      bridgeStatus(fallback
+      bridgeStatus((fallback
         ? "Project loaded · imported texture preview is visible. Check the attachment path if you need the fully assembled scene."
-        : "Project scene loaded · choose layers or sample colors, then press Make Mask to apply the result in Spine.");
+        : "Project scene loaded · choose layers or sample colors, then press Make Mask to apply the result in Spine.") + skippedBridgeNotice);
     }else{
-      bridgeStatus("Project loaded, but no previewable textures were imported. Check the active skin and exported image files.",true);
+      bridgeStatus("Project loaded, but no previewable textures were imported. Check the active skin and exported image files." + skippedBridgeNotice,true);
     }
   }catch(error){
     const message=String(error?.message||error);
