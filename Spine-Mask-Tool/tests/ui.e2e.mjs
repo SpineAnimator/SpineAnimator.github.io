@@ -236,28 +236,38 @@ try {
   const scene=page.locator('#scene-preview');
   assert.equal(await scene.isVisible(),true,
     'a loaded Spine project must show the full assembled scene');
-  const sceneSize=await scene.evaluate(el=>({width:el.width,height:el.height}));
-  const clickScene=async fraction=>scene.click({position:{
-    x:sceneSize.width*fraction,y:sceneSize.height*.5
-  }});
-  await clickScene(.25);
+  const sceneBounds=await scene.evaluate(el=>{
+    const r=el.getBoundingClientRect(),fit=Math.min(r.width/el.width,r.height/el.height);
+    const width=el.width*fit,height=el.height*fit;
+    return {left:r.left+(r.width-width)/2,top:r.top+(r.height-height)/2,width,height};
+  });
+  const clickScene=async fraction=>page.mouse.click(
+    sceneBounds.left+sceneBounds.width*fraction,
+    sceneBounds.top+sceneBounds.height*.5
+  );
+  await clickScene(.48);
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
-    'clicking the left artwork in the scene must select its Spine layer');
+    'clicking artwork in the assembled scene must select its Spine layer');
   await page.waitForTimeout(500);
-  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+  let autoStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(autoStatus.ready,false,
     'mask generation must wait so the user can add a second object');
-  await clickScene(.75);
+  assert.equal(autoStatus.selectionPending,true,
+    'the selection debounce must stay pending during the selection window');
+  await page.locator('#selection-tree input[type="checkbox"]').nth(4).check();
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
-    'clicking another scene object must add it to the selection');
+    'the side layer tree must add a second object to the scene selection');
   await page.waitForTimeout(500);
-  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
-    'the second click must restart the selection delay');
+  autoStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(autoStatus.ready,false,
+    'adding a layer must restart the selection delay');
+  assert.equal(autoStatus.selectionPending,true);
   await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
-    'one automatic mask must include both scene selections');
+    'one automatically generated mask must include both scene and tree selections');
   const imageChoices=page.locator('#preview-image-choices button');
   assert.equal(await imageChoices.count(),2,
     'every imported texture must have a visible thumbnail for color sampling');
@@ -265,13 +275,8 @@ try {
     'texture thumbnails must remain visible in Simple mode');
   assert.match(await imageChoices.nth(0).textContent(),/body\.png/);
   assert.match(await imageChoices.nth(1).textContent(),/eyes\.png/);
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),2,
-    'scene selection must synchronize its attachment and slot checkboxes in the layer tree');
-  await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready);
-  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
-    .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
-    'checking a layer in the side tree must automatically generate a mask for the selected scene items');
+  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),5,
+    'both attachments and slots plus their parent bone must be checked in the layer tree');
   assert.match(await page.locator('#source-name').textContent(),/body\.png/,
     'selecting a Spine attachment must load its matching picture into the color preview');
   assert.ok(await page.locator('#preview').evaluate(el=>el.getContext('2d').getImageData(24,24,1,1).data[3]>0),
