@@ -969,6 +969,12 @@ export function findSpineAtlasRegion(choice, regions) {
     const exact=regions.filter(region=>atlasPathKey(region.name)===key);
     if(exact.length===1)return exact[0];
     if(exact.length>1)return null;
+    const suffix=regions.filter(region=>{
+      const regionKey=atlasPathKey(region.name);
+      return key.endsWith("/"+regionKey)||regionKey.endsWith("/"+key);
+    });
+    if(suffix.length===1)return suffix[0];
+    if(suffix.length>1)return null;
   }
   const leaves=[...new Set(values.map(value=>atlasPathKey(value).split("/").pop()).filter(Boolean))];
   for(const leaf of leaves){
