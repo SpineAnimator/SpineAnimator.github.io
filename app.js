@@ -581,9 +581,9 @@
     const bestIsForward = forward.meanAbsoluteError <= reverse.meanAbsoluteError;
     const best = bestIsForward ? forward : reverse;
     if (window.__SA_DEBUG_PSD__ === true) {
-      const compareOrders = items => {
-        const forwardResult = composition.compareRGBA(sourcePixels, renderLayerOrder(items));
-        const reverseResult = composition.compareRGBA(sourcePixels, renderLayerOrder(items.slice().reverse()));
+      const compareOrders = (items, referencePixels = sourcePixels) => {
+        const forwardResult = composition.compareRGBA(referencePixels, renderLayerOrder(items));
+        const reverseResult = composition.compareRGBA(referencePixels, renderLayerOrder(items.slice().reverse()));
         return {forward:forwardResult,reverse:reverseResult,
           bestOrder:forwardResult.meanAbsoluteError <= reverseResult.meanAbsoluteError ? 'current' : 'reverse'};
       };
@@ -598,6 +598,8 @@
         rootChildCount:(psd.children || []).length, groupCount:groupDiagnostics.length,
         groups:groupDiagnostics, leaves:renderLayers.map(item=>item.diagnostic),
         comparison:{forward,reverse,bestOrder:bestIsForward?'current':'reverse'},
+        rawImageDataComparison:psd.imageData?.data?.length === sourcePixels.length
+          ? compareOrders(renderLayers, psd.imageData.data) : null,
         ablation:{
           noEffects:compareOrders(sourceOnlyLayers),
           noSmartObjects:compareOrders(withoutSmartObjects),
