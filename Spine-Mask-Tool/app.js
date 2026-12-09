@@ -883,7 +883,6 @@ async function generate() {
     const points = mask.points.map(([x,y]) => [x / aw * originalW, y / ah * originalH]);
     const output = exportJson(state.json, selected, points, originalW, originalH);
     state.result = { mask, json: output.json, slot: output.slot, imageOnly: !state.json };
-    if(state.bridge && state.json && selectedRegion()) queueBridgeWrite();
     showPreview(mask);
     $("download-json").disabled = false;
     $("native-preview").disabled = false;
@@ -981,48 +980,25 @@ async function doEverything() {
   button.disabled = true;
   button.textContent = "Creating…";
   try {
-    let editorWriteResult = null;
     if(automatic){
-      if(state.json){
-        await generateSelectedObjects();
-        if(!state.result)throw Error("Automatic mask generation failed.");
-        if(state.bridge){
-          editorWriteResult=await writeToEditor(++bridgeWriteEpoch);
-          if(editorWriteResult===false)
-            status("Mask generated locally; automatic Bridge synchronization was not confirmed.",true);
-        }
-      }else{
-        await generate();
-        if(!state.result)throw Error("Automatic mask generation failed.");
-      }
-      if(editorWriteResult!==false)
-        status("Automatic mask ready · "+state.result.mask.stats.vertices+" optimized vertices.");
+      if(state.json) await generateSelectedObjects();
+      else await generate();
+      if(!state.result)throw Error("Automatic mask generation failed.");
+      status("Mask ready · "+state.result.mask.stats.vertices+" optimized vertices. Press Make Mask to export.");
       return;
     }
     if (state.json) {
       await generateSelectedObjects();
       if (!state.result) throw Error("Mask generation failed.");
-      if (state.bridge) editorWriteResult = await writeToEditor(++bridgeWriteEpoch);
     } else if (!state.result) await generate();
     if (!state.result) throw Error($("status").textContent || "Mask validation failed.");
     const zip = await buildPreservedSpineProjectZip();
     downloadBlob(new Blob([zip], { type: "application/zip" }),
       (state.base || "mask") + "-complete-spine-mask.zip");
-    const editorFailure = editorWriteResult === false
-      ? ($("bridge-status").textContent || "The local Spine Editor did not confirm the save.")
-      : null;
-    status(editorFailure
-      ? "Spine ZIP saved locally. Editor sync failed: " + editorFailure
-      : "Complete Spine ZIP saved locally. Queuing licensed Linux verification…", !!editorFailure);
-    // Public Ubuntu verification receives the project only after this user-triggered Make all.
-    void verifyLinuxZip(zip).then(result => {
-      if (editorFailure) {
-        const linux = result?.status === "ready"
-          ? " Licensed Ubuntu Editor verification also produced a ZIP."
-          : " Linux verification: " + (result?.error || "not confirmed.");
-        status("Spine ZIP saved locally. Local Editor sync failed: " + editorFailure + linux, true);
-      }
-    });
+    status("Complete Spine ZIP saved locally. Queuing licensed Linux verification…");
+    // Editor synchronization is intentionally manual; Make Mask only downloads
+    // the completed ZIP and never sends files back to the connected editor.
+    void verifyLinuxZip(zip);
   } catch (error) {
     state.actionErrorLabel = /continuous selected slot range|non-consecutive group/i.test(error.message) ? "Select consecutive items" : "Mask failed";
     status("Automatic mask export failed: " + error.message, true);
