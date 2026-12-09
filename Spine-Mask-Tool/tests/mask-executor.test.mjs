@@ -298,8 +298,10 @@ test('auto-increases the minimum component area to discard only tiny disconnecte
   const result = imageMask({ width, height, data });
 
   assert.equal(result.stats.shapes, 2);
-  assert.equal(result.stats.minimumAreaUsed, 5);
+  assert.equal(result.stats.minimumAreaRequested, 3);
+  assert.equal(result.stats.minimumAreaApplied, 8);
   assert.equal(result.stats.ignored, 151);
+  assert.equal(result.stats.minimumAreaFiltered, 151);
   assert.equal(result.visibleAlpha[12 * width + 62], 0,
     'tiny disconnected specks must be removed from the visible mask');
   assert.equal(result.visibleAlpha[10 * width + 10], 255,
@@ -320,7 +322,7 @@ test('does not auto-discard disconnected details above the safe minimum-area cap
 
   assert.throws(
     () => imageMask({ width, height, data }),
-    /151 disconnected shapes.*safe minimum area/i,
+    /safe automatic limit is 8 px/i,
     'the mask must fail safely when reducing the component count would erase visible details'
   );
 });
