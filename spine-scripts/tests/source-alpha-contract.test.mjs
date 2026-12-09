@@ -14,7 +14,7 @@ test('ag-psd parse boundary requests ImageData rather than canvas-backed pixel d
 
 test('canvasOf transfers ImageData through putImageData without manual alpha conversion', () => {
   assert.match(app, /if\s*\(image\s+instanceof\s+ImageData\)[\s\S]{0,220}?putImageData\(image,\s*0,\s*0\)/);
-  assert.match(app, /checkedImageData\\(new Uint8ClampedArray\\(image\\.data\\),image\\.width,image\\.height,stage\\)/);
+  assert.match(app, /checkedImageData\(new Uint8ClampedArray\(image\.data\),image\.width,image\.height,stage\)/);
   assert.doesNotMatch(app, /(?:premultiply|unpremultiply|premultiplied)Alpha\s*\(/i);
 });
 
