@@ -20,8 +20,9 @@
     if(!source)return {data:new Uint8ClampedArray(input.data),width:input.width,height:input.height,applied:false,reason:'mask pixel data unavailable'};
     const {width,height}=input;
     const data=new Uint8ClampedArray(input.data);
-    const left=Number.isFinite(mask.left)?mask.left:Number.isFinite(mask.bounds?.left)?mask.bounds.left:0;
-    const top=Number.isFinite(mask.top)?mask.top:Number.isFinite(mask.bounds?.top)?mask.bounds.top:0;
+    const relative=mask.positionRelativeToLayer===true;
+    const left=relative?0:(Number.isFinite(mask.left)?mask.left:Number.isFinite(mask.bounds?.left)?mask.bounds.left:0);
+    const top=relative?0:(Number.isFinite(mask.top)?mask.top:Number.isFinite(mask.bounds?.top)?mask.bounds.top:0);
     const defaultAlpha=(Number.isFinite(mask.defaultColor)?mask.defaultColor:0)/255;
     const density=Number.isFinite(mask.userMaskDensity)?mask.userMaskDensity/255:
       Number.isFinite(mask.density)?mask.density/255:1;
@@ -77,7 +78,7 @@
     let result={data:new Uint8ClampedArray(input.data),width:input.width,height:input.height,applied:[] ,unsupported:[]};
     const bounds=input.bounds||{x:0,y:0};
     for(const [key,mask] of [['mask',input.layer?.mask],['realMask',input.layer?.realMask],['userMask',input.layer?.userMask]]){
-      if(!mask||mask.disabled===true||!mask.imageData&&!mask.canvas)continue;
+      if(!mask||mask.disabled===true)continue;
       const next=applyRasterMask(result,mask,bounds);
       if(next.applied)result={...next,applied:[...result.applied,key],unsupported:result.unsupported};
       else result.unsupported.push(key+': '+next.reason);
