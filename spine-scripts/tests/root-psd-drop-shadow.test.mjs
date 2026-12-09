@@ -46,3 +46,12 @@ test('PSD layer bounds include the rasterizer expansion offset', () => {
     'expanded shadow canvas must be positioned using its negative padding offset'
   );
 });
+
+
+test('Pages workflow runs and deploys when the root layer-effects runtime changes', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  const pushPaths = workflow.split('  pull_request:')[0];
+  const pullRequestPaths = workflow.split('  pull_request:')[1]?.split('  workflow_dispatch:')[0] || '';
+  assert.match(pushPaths, /      - layer-effects\\.js\\n/, 'layer-effects.js changes must trigger production Pages validation and deployment');
+  assert.match(pullRequestPaths, /      - 'layer-effects\\.js'\\n/, 'layer-effects.js changes must trigger PR validation');
+});
