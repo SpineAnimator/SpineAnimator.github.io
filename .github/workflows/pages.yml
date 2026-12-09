@@ -72,6 +72,56 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
         run: node spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs
+      - name: Independently audit pinned PSD composite with psd-tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --quiet 'psd-tools[composite]==1.27.0'
+          python - <<'PY'
+          from hashlib import sha256
+          from io import BytesIO
+          from json import dumps
+          from urllib.request import urlopen
+          import numpy as np
+          from psd_tools import PSDImage
+
+          url = 'https://files.catbox.moe/clgb71.psd'
+          expected_bytes = 4485543
+          expected_sha256 = '7adee866547a3b3cc9838b655cf70865980c5dba00313373cbf903fed776c7b2'
+          data = urlopen(url, timeout=30).read()
+          assert len(data) == expected_bytes, 'pinned PSD fixture byte length changed'
+          assert sha256(data).hexdigest() == expected_sha256, 'pinned PSD fixture SHA-256 changed'
+          psd = PSDImage.open(BytesIO(data))
+          stored = psd.topil()
+          rebuilt = psd.composite(force=True, ignore_preview=True)
+          assert stored is not None and rebuilt is not None, 'independent PSD renderer returned no image'
+          reference = np.asarray(stored.convert('RGBA'), dtype=np.float32)
+          candidate = np.asarray(rebuilt.convert('RGBA'), dtype=np.float32)
+          assert reference.shape == candidate.shape, 'independent PSD composite dimensions differ'
+          alpha_a = reference[:, :, 3] / 255.0
+          alpha_b = candidate[:, :, 3] / 255.0
+          visual_delta = np.abs(reference[:, :, :3] * alpha_a[:, :, None] -
+                                candidate[:, :, :3] * alpha_b[:, :, None])
+          alpha_delta = np.abs(reference[:, :, 3] - candidate[:, :, 3])
+          max_delta = np.maximum(visual_delta.max(axis=2), alpha_delta)
+          pixels = int(reference.shape[0] * reference.shape[1])
+          report = {
+              'renderer': 'psd-tools 1.27.0',
+              'width': int(reference.shape[1]),
+              'height': int(reference.shape[0]),
+              'layerCount': len(psd),
+              'storedMode': stored.mode,
+              'rebuiltMode': rebuilt.mode,
+              'meanAbsoluteError': float((visual_delta.sum() + alpha_delta.sum()) /
+                                         (pixels * 4 * 255)),
+              'changedPixelRatio': float((max_delta > 12).sum() / pixels),
+              'maxChannelDelta': float(max_delta.max()),
+              'topLayerNames': [layer.name for layer in list(psd)[:5]],
+              'bottomLayerNames': [layer.name for layer in list(psd)[-5:]]
+          }
+          print('INDEPENDENT_PSD_TOOLS_COMPOSITION_AUDIT ' + dumps(report, ensure_ascii=False))
+          assert report['width'] == 918 and report['height'] == 657 and report['layerCount'] == 38
+          PY
       - name: Confirm executor has no private runtime dependencies
         shell: bash
         run: |
