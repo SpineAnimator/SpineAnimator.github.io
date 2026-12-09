@@ -321,8 +321,11 @@ function sceneHitAt(point){
   }
   const world=[scene.minX+(point.x-scene.offsetX)/scene.scale,scene.maxY-(point.y-scene.offsetY)/scene.scale];
   const checks=[];
-  for(let index=scene.items.length-1;index>=0;index--){
-    const item=scene.items[index],local=pointThroughMatrix(item.inverse,world);
+  // renderScenePreview draws attachments in ascending slotIndex; the final
+  // attachment is visually topmost, so hit-testing must use that same order.
+  const drawOrder=[...scene.items].sort((a,b)=>a.slotIndex-b.slotIndex);
+  for(let index=drawOrder.length-1;index>=0;index--){
+    const item=drawOrder[index],local=pointThroughMatrix(item.inverse,world);
     const x=Math.floor(local[0]),y=Math.floor(local[1]);
     if(x<0||y<0||x>=item.im.width||y>=item.im.height){
       checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
