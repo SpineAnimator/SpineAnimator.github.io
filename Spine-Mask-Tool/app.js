@@ -440,6 +440,10 @@ function scenePointFromEvent(event){
   const drawWidth=sceneCanvas.width*fit,drawHeight=sceneCanvas.height*fit;
   const left=rect.left+(rect.width-drawWidth)/2,top=rect.top+(rect.height-drawHeight)/2;
   const x=event.clientX-left,y=event.clientY-top;
+  state.lastSceneEventMetrics={client:[event.clientX,event.clientY],
+   rect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},
+   fit,drawWidth,drawHeight,left,top,inside:x>=0&&y>=0&&x<drawWidth&&y<drawHeight,
+   local:[x,y],canvas:[sceneCanvas.width,sceneCanvas.height]};
   if(x<0||y<0||x>=drawWidth||y>=drawHeight)return null;
   return{x:x/drawWidth*sceneCanvas.width,y:y/drawHeight*sceneCanvas.height};
 }
@@ -507,7 +511,7 @@ function addSceneColorSample(hit,event){
 function handleSceneColorPick(event){
  const point=scenePointFromEvent(event),hit=sceneHitAt(point);
  state.lastScenePickDiagnostic={
-  received:true,canvasPoint:point||null,
+  received:true,canvasPoint:point||null,eventMetrics:state.lastSceneEventMetrics||null,
   canvasSize:[sceneCanvas.width,sceneCanvas.height],
   scene:state.scene?{minX:state.scene.minX,maxY:state.scene.maxY,minY:state.scene.minY,
    maxX:state.scene.maxX,scale:state.scene.scale,offsetX:state.scene.offsetX,
