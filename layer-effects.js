@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow']);
+  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow','stroke']);
   function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
@@ -293,12 +293,57 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
+  function applySolidStroke(data,width,height,effect,scale){
+    const size=unitPixels(effect.size,'stroke.size',scale,0);
+    const opacity=finite(effect.opacity,1),position=effect.position||'outside',color=effect.color;
+    if(!(size>0)||size>512)throw new Error('stroke size must be greater than 0 and at most 512 pixels');
+    if(!['inside','center','outside'].includes(position))throw new Error('stroke position '+position+' is not supported');
+    if((effect.fillType||'color')!=='color')throw new Error('only solid-color stroke fill is supported');
+    if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('stroke blend mode '+effect.blendMode+' is not supported');
+    if(!Number.isFinite(opacity)||opacity<0||opacity>1)throw new Error('stroke opacity must be within 0..1');
+    if(!color||![color.r,color.g,color.b].every(Number.isFinite)||color.a!==undefined)
+      throw new Error('stroke currently requires an opaque RGB color');
+    const pad=Math.ceil(position==='inside'?1:position==='center'?size/2+1:size+1);
+    const outWidth=width+pad*2,outHeight=height+pad*2;
+    if(outWidth*outHeight>25000000)throw new Error('stroke-expanded layer exceeds 25 megapixels');
+    const length=outWidth*outHeight,inside=new Uint8Array(length),outside=new Uint8Array(length);
+    const expanded=new Uint8ClampedArray(length*4);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const source=(y*width+x)*4,target=((y+pad)*outWidth+x+pad)*4,a=data[source+3];
+      expanded.set(data.subarray(source,source+4),target);
+      if(a>0)inside[(y+pad)*outWidth+x+pad]=1;
+    }
+    for(let i=0;i<length;i++)outside[i]=inside[i]?0:1;
+    const toSource=distanceTransform2D(inside,outWidth,outHeight);
+    const toTransparent=distanceTransform2D(outside,outWidth,outHeight);
+    const half=size/2,cr=color.r,cg=color.g,cb=color.b;
+    for(let i=0;i<length;i++){
+      const sourceAlpha=expanded[i*4+3]/255;
+      const dSource=Math.sqrt(toSource[i]),dTransparent=Math.sqrt(toTransparent[i]);
+      let coverage=0;
+      if(position==='outside'&&sourceAlpha===0)coverage=clamp(size+0.5-dSource);
+      else if(position==='inside'&&sourceAlpha>0)coverage=clamp(size+0.5-dTransparent)*sourceAlpha;
+      else if(position==='center'){
+        if(sourceAlpha===0)coverage=clamp(half+0.5-dSource);
+        else coverage=clamp(half+0.5-dTransparent)*sourceAlpha;
+      }
+      const sa=coverage*opacity;
+      if(sa<=0)continue;
+      const p=i*4,da=expanded[p+3]/255,oa=sa+da*(1-sa);
+      if(oa<=0)continue;
+      expanded[p]=Math.round((cr*sa+expanded[p]*da*(1-sa))/oa);
+      expanded[p+1]=Math.round((cg*sa+expanded[p+1]*da*(1-sa))/oa);
+      expanded[p+2]=Math.round((cb*sa+expanded[p+2]*da*(1-sa))/oa);
+      expanded[p+3]=Math.round(oa*255);
+    }
+    return {data:expanded,width:outWidth,height:outHeight,offset:{x:-pad,y:-pad}};
+  }
   function rasterizeLayerEffects(input){
     const {width,height,effects}=input||{};
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
       throw new TypeError('Layer pixel buffer dimensions are invalid');
     let data=new Uint8ClampedArray(input.data),outWidth=width,outHeight=height,offset={x:0,y:0};
-    const applied=[],unsupported=[],shadows=[];
+    const applied=[],unsupported=[],shadows=[],strokes=[];
     if(!effects||effects.disabled===true)return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
@@ -308,8 +353,21 @@
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
         if(key==='dropShadow'){shadows.push(effect);continue;}
+        if(key==='stroke'){strokes.push(effect);continue;}
         try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
+      }
+    }
+    if(strokes.length){
+      for(let i=0;i<strokes.length;i++){
+        try{
+          const effectScale=finite(effects.scale,finite(input.resolutionScale,1));
+          if(!(effectScale>0))throw new Error('stroke resolution scale must be positive');
+          const result=applySolidStroke(data,outWidth,outHeight,strokes[i],effectScale);
+          data=result.data;outWidth=result.width;outHeight=result.height;
+          offset={x:offset.x+result.offset.x,y:offset.y+result.offset.y};
+          if(!applied.includes('stroke'))applied.push('stroke');
+        }catch(error){unsupported.push('stroke['+i+']: '+String(error.message||error));}
       }
     }
     if(shadows.length){
