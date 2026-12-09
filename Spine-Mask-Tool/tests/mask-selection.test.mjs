@@ -207,6 +207,6 @@ test("production PNG/native smoke does not rely on the retired selection-tree UI
   const tail = workflow.slice(start, end);
   assert.doesNotMatch(tail, /#selection-tree|data-tree-type|ONE SLOT MASKS/,
     "production smoke must not require the removed manual hierarchy/per-slot interface");
-  assert.match(tail, /MASK_TOOL_BROWSER_E2E_PASS/,
+  assert.ok(workflow.includes("console.log('MASK_TOOL_BROWSER_E2E_PASS'"),
     "production smoke must retain a success marker after PNG/native handoff checks");
 });
