@@ -204,38 +204,22 @@ try {
   await page.locator('#agent-toggle').click();
 
 
-  // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
-  const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
+  // Full Preview eyedropper: sample the actual assembled scene, not the
+  // separate selected-texture reference canvas. Alt/Option subtracts a color.
+  await page.locator('#scene-color-pick').click();
+  assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'true');
+  const sceneSamplePoints=await page.locator('#scene-preview').evaluate(el=>{
     const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
     const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
-    const x=Math.floor(el.width*.30),y=Math.floor(el.height*.5);
-    const point={x:left+w*.30,y:top+h*.5};
-    return {
-      sourceName:document.querySelector('#source-name')?.textContent,
-      canvas:{width:el.width,height:el.height,rect:{left:r.left,top:r.top,width:r.width,height:r.height},
-        pixel:Array.from(el.getContext('2d').getImageData(x,y,1,1).data),
-        pointerEvents:getComputedStyle(el).pointerEvents},
-      viewport:{width:innerWidth,height:innerHeight},
-      hitTarget:document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null
-    };
+    return [[486,300],[510,300],[486,300]].map(([x,y])=>({x:left+w*x/el.width,y:top+h*y/el.height}));
   });
-  console.log('MASK_PREVIEW_E2E_DIAGNOSTIC',JSON.stringify(previewDiagnostic));
-  const rendered=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s;
-    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};
-  });
-  const pick=async(fraction,alt=false)=>{
-    if(alt)await page.keyboard.down('Alt');
-    try {
-      await page.mouse.click(rendered.left+rendered.width*fraction,rendered.top+rendered.height*.5);
-    } finally {
-      if(alt)await page.keyboard.up('Alt');
-    }
-  };
-  await pick(.30);
-  await pick(.70);
-  await pick(.30,true);
+  await page.mouse.click(sceneSamplePoints[0].x,sceneSamplePoints[0].y);
+  await page.mouse.click(sceneSamplePoints[1].x,sceneSamplePoints[1].y);
+  await page.keyboard.down('Alt');
+  try{await page.mouse.click(sceneSamplePoints[2].x,sceneSamplePoints[2].y);}
+  finally{await page.keyboard.up('Alt');}
+  await page.locator('#scene-color-pick').click();
+  assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'false');
   console.log('MASK_PREVIEW_E2E_AFTER_PICK',JSON.stringify(await page.evaluate(()=>({
     sourceName:document.querySelector('#source-name')?.textContent,
     status:document.querySelector('#status')?.textContent,
