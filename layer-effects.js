@@ -195,6 +195,13 @@
     const {width,height,effects}=input||{};if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)throw new TypeError('Layer pixel buffer dimensions are invalid');
     let data=new Uint8ClampedArray(input.data),outWidth=width,outHeight=height,offset={x:0,y:0};const applied=[],unsupported=[],shadows=[],innerShadows=[],strokes=[],bevels=[],activeEffectKeys=new Set();
     if(!effects||effects.disabled===true)return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
+    const activeEntries=[];
+    for(const key of Object.keys(effects)){if(key==='disabled'||key==='scale')continue;const raw=effects[key],items=Array.isArray(raw)?raw:[raw];for(let i=0;i<items.length;i++)if(active(items[i]))activeEntries.push({key,index:i,isArray:Array.isArray(raw)});}
+    const activeKeys=new Set(activeEntries.map(entry=>entry.key));
+    if(activeKeys.size>1){
+      for(const entry of activeEntries)unsupported.push(entry.key+(entry.isArray?'['+entry.index+']':'')+': mixed Photoshop effect ordering is not verified; no effects were baked');
+      return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
+    }
     for(const key of Object.keys(effects)){if(key==='disabled'||key==='scale')continue;const raw=effects[key],items=Array.isArray(raw)?raw:[raw];for(let i=0;i<items.length;i++){const effect=items[i];if(!active(effect))continue;activeEffectKeys.add(key);if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}if(key==='dropShadow'){shadows.push(effect);continue;}if(key==='innerShadow'){innerShadows.push(effect);continue;}if(key==='stroke'){strokes.push({effect,index:i});continue;}if(key==='bevel'){bevels.push({effect,index:i});continue;}try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}}}
     if(bevels.length){if(activeEffectKeys.size>1||bevels.length>1)unsupported.push('bevel: combined Photoshop effect ordering or multiple bevel stacking is not verified');else for(const entry of bevels){try{const effectScale=finite(effects.scale,finite(input.resolutionScale,1));if(!(effectScale>0))throw new Error('bevel resolution scale must be positive');const result=applySmoothInnerBevel(data,outWidth,outHeight,entry.effect,effectScale,input.globalAngle);data=result.data;applied.push('bevel');}catch(error){unsupported.push('bevel: '+String(error.message||error));}}}
     if(innerShadows.length&&activeEffectKeys.size>1){unsupported.push('innerShadow: combined Photoshop effect ordering is not verified');innerShadows.length=0;}
