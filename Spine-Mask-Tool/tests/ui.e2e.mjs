@@ -265,23 +265,29 @@ try {
   });
   assert.ok(sceneSamples.red&&sceneSamples.blue,
     'the full-scene canvas must contain both sampleable source colors: '+JSON.stringify(sceneSamples));
-  const clickScenePixel = async(point,altKey=false) => {
+  const clickScenePixel = async(point,label,altKey=false) => {
     // Re-read the rendered canvas rectangle for every click: adding a color
-    // chip can move the preview vertically after the first sample rerender.
+    // chip can move the preview vertically after each sample rerender.
     const client = await unifiedScene.evaluate((el,pixel) => {
       const rect=el.getBoundingClientRect();
       const fit=Math.min(rect.width/el.width,rect.height/el.height);
       const drawWidth=el.width*fit,drawHeight=el.height*fit;
-      return {
-        x:rect.left+(rect.width-drawWidth)/2+(pixel.x+.5)*fit,
-        y:rect.top+(rect.height-drawHeight)/2+(pixel.y+.5)*fit
-      };
+      const x=rect.left+(rect.width-drawWidth)/2+(pixel.x+.5)*fit;
+      const y=rect.top+(rect.height-drawHeight)/2+(pixel.y+.5)*fit;
+      const target=document.elementFromPoint(x,y);
+      return {x,y,rect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},
+        fit,targetId:target?.id||null,targetTag:target?.tagName||null,
+        isCanvas:target===el||el.contains(target)};
     },point);
+    assert.equal(client.isCanvas,true,label+' click must hit Full Spine canvas: '+JSON.stringify(client));
     await page.mouse.click(client.x,client.y,altKey?{modifiers:['Alt']}:undefined);
+    await page.waitForTimeout(40);
+    const modes=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections().map(rule=>rule.mode+':'+rule.color.join(',')));
+    console.log('FULL_SCENE_SAMPLE_STEP',label,JSON.stringify({client,modes}));
   };
-  await clickScenePixel(sceneSamples.red);
-  await clickScenePixel(sceneSamples.blue);
-  await clickScenePixel(sceneSamples.red,true);
+  await clickScenePixel(sceneSamples.red,'red include');
+  await clickScenePixel(sceneSamples.blue,'blue include');
+  await clickScenePixel(sceneSamples.red,'red exclude',true);
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'sampling include/exclude colors must not generate or open a mask');
