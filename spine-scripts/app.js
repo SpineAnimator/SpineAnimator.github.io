@@ -27,6 +27,49 @@
     if(on){let i=0;const paint=()=>{$('processingTitle').textContent=messages[i%messages.length][0];$('processingSub').textContent=messages[i%messages.length][1];i++;};paint();state.timer=setInterval(paint,1250);}
   }
   function bytesLabel(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
+  function pixelDataToRgba8(data,width,height,sourceLabel='unknown PSD image source'){
+    const expectedLength=width*height*4;
+    if(!Number.isSafeInteger(expectedLength)||expectedLength<4||data?.length!==expectedLength){
+      const diagnostic={source:sourceLabel,width,height,dataType:data?.constructor?.name||typeof data,
+        dataLength:data?.length??null,expectedLength,bytesPerElement:data?.BYTES_PER_ELEMENT||null};
+      window.__saPsdImageDataSourceFailure=diagnostic;
+      throw Error('PSD pixel buffer does not match RGBA geometry: '+JSON.stringify(diagnostic));
+    }
+    if(data instanceof Uint8ClampedArray)return data;
+    const rgba=new Uint8ClampedArray(expectedLength);
+    if(data instanceof Uint8Array){
+      rgba.set(data);
+      return rgba;
+    }
+    if(data instanceof Uint16Array){
+      // ag-psd stores 16-bit RGBA samples in 0..65535; match its canvas conversion.
+      for(let i=0;i<expectedLength;i++)rgba[i]=data[i]>>>8;
+      return rgba;
+    }
+    if(data instanceof Float32Array){
+      // ag-psd stores 32-bit RGB in linear 0..1 and alpha in linear 0..1.
+      for(let i=0;i<expectedLength;i+=4){
+        for(let channel=0;channel<3;channel++){
+          const linear=Math.max(0,Math.min(1,Number.isFinite(data[i+channel])?data[i+channel]:0));
+          rgba[i+channel]=Math.round(Math.pow(linear,1/2.2)*255);
+        }
+        const alpha=Math.max(0,Math.min(1,Number.isFinite(data[i+3])?data[i+3]:0));
+        rgba[i+3]=Math.round(alpha*255);
+      }
+      return rgba;
+    }
+    const diagnostic={source:sourceLabel,width,height,dataType:data?.constructor?.name||typeof data,
+      dataLength:data.length,expectedLength,bytesPerElement:data.BYTES_PER_ELEMENT||null};
+    window.__saPsdImageDataSourceFailure=diagnostic;
+    throw Error('Unsupported PSD pixel buffer semantics: '+JSON.stringify(diagnostic));
+  }
+  function pixelDataSemantics(data){
+    if(data instanceof Float32Array)return 'float32-linear-rgb-alpha-0..1';
+    if(data instanceof Uint16Array)return 'uint16-rgba-0..65535';
+    if(data instanceof Uint8ClampedArray)return 'uint8clamped-rgba-0..255';
+    if(data instanceof Uint8Array)return 'uint8-rgba-0..255';
+    return data?.constructor?.name||'unknown';
+  }
   function canvasOf(value,sourceLabel='unknown PSD image source'){
     if(!value)return null;
     if(value instanceof HTMLCanvasElement)return value;
@@ -34,22 +77,9 @@
     if(image instanceof ImageData){const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(image,0,0);return c;}
     if(image.data&&Number.isFinite(image.width)&&Number.isFinite(image.height)){
       const width=image.width,height=image.height,data=image.data;
-      const expectedLength=width*height*4;
-      if(data.length!==expectedLength){
-        const diagnostic={
-          source:sourceLabel,width,height,
-          dataType:data.constructor?.name||typeof data,
-          dataLength:data.length,expectedLength,
-          byteLength:ArrayBuffer.isView(data)?data.byteLength:null,
-          bytesPerElement:data.BYTES_PER_ELEMENT||null,
-          channelsPerPixel:Number.isInteger(width*height)&&width*height>0?data.length/(width*height):null,
-          rowRemainder:Number.isInteger(width)&&width>0?data.length%(width*4):null
-        };
-        window.__saPsdImageDataSourceFailure=diagnostic;
-        throw Error('PSD ImageData source buffer mismatch: '+JSON.stringify(diagnostic));
-      }
+      const rgba=pixelDataToRgba8(data,width,height,sourceLabel);
       const c=document.createElement('canvas');c.width=width;c.height=height;
-      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data),width,height),0,0);return c;
+      c.getContext('2d').putImageData(new ImageData(rgba,width,height),0,0);return c;
     }
     if(image.canvas instanceof HTMLCanvasElement)return image.canvas;
     return null;
@@ -158,6 +188,9 @@
     if(sig.length!==4||String.fromCharCode(...sig)!=='8BPS')throw Error('Invalid PSD / PSB header.');
     const parser=window.agPsd||window['ag-psd'];if(!parser?.readPsd)throw Error('PSD parser failed to load.');
     const psd=readPsdWithImageDataAudit(parser,buffer);
+    if(window.__SA_DEBUG_PSD__===true){
+      window.__saPsdPixelDataTestHooks={toRgba8:pixelDataToRgba8,semantics:pixelDataSemantics};
+    }
     // Capture source metadata before canvas conversion or layer rendering can fail.
     // Pixel buffers are deliberately excluded: this is a structural diagnostic only.
     const diagnosticLayers=[];
@@ -201,6 +234,8 @@
       status:'captured-before-layer-conversion',
       header:{width:psd.width??null,height:psd.height??null,colorMode:psd.colorMode??null,
         bitsPerChannel:psd.bitsPerChannel??null,channels:psd.channels??null},
+      compositePixelData:{type:psd.imageData?.data?.constructor?.name||null,
+        semantics:pixelDataSemantics(psd.imageData?.data),length:psd.imageData?.data?.length??null},
       layerCount:diagnosticLayers.length,truncated:diagnosticLayers.length>=1000,
       layers:diagnosticLayers
     };
