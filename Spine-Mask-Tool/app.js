@@ -1576,6 +1576,19 @@ async function buildPreservedSpineProjectZip(){
     if(total>128*1024*1024)throw Error("Project ZIP exceeds 128 MB.");
     output.push([path,buffer]);seen.add(key);
   }
+  for(const item of state.atlases){
+    if(!/\.atlas$/i.test(item.file.name))continue;
+    const name=String(item.file.name||"");
+    if(!name||name.includes("/")||name.includes("\\")||name==="."||name===".."||/[\x00-\x1f]/.test(name))
+      throw Error("Unsafe Spine atlas path.");
+    const path="images/"+name,key=path.toLowerCase();
+    if(seen.has(key))throw Error("Duplicate Spine atlas path in project: "+path);
+    const buffer=new Uint8Array(await item.file.arrayBuffer());
+    total+=buffer.length;
+    if(total>128*1024*1024)throw Error("Project ZIP exceeds 128 MB.");
+    output.push([path,buffer]);seen.add(key);
+  }
+
   if(state.result.imageOnly){
     const canvas=document.createElement("canvas");
     canvas.width=state.source.width;canvas.height=state.source.height;
