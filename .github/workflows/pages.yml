@@ -68,7 +68,7 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
         run: node Spine-Mask-Tool/tests/ui.e2e.mjs
-      # Covers the deterministic adapter plus real ag-psd parsing and its composition parity gate.
+      # Covers adapter regression plus real ag-psd parsing through the explicit composition parity gate.
       - name: Exercise root PSD Drop Shadow handling with parser adapter fixture in Chromium
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
