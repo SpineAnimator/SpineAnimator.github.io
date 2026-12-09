@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = resolve(process.cwd());
+const fixtureUrl = 'https://files.catbox.moe/clgb71.psd';
+const sourceApi = 'https://spine-generator.spine-animator-f8692224.workers.dev/api/psd-source';
+const fixtureResponse = await fetch(sourceApi + '?url=' + encodeURIComponent(fixtureUrl), { headers: { origin: 'https://spineanimator.github.io' }, redirect: 'error', signal: AbortSignal.timeout(30000) });
+assert.equal(fixtureResponse.status, 200, 'pinned PSD fixture must be reachable');
+const fixture = Buffer.from(await fixtureResponse.arrayBuffer());
+assert.equal(fixture.length, 4485543, 'pinned PSD fixture byte length changed');
+assert.equal(createHash('sha256').update(fixture).digest('hex'), '7adee866547a3b3cc9838b655cf70865980c5dba00313373cbf903fed776c7b2', 'pinned PSD fixture SHA-256 changed');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const server = createServer((req, res) => {
   try {
@@ -65,7 +73,35 @@ try {
   assert.equal(await page.locator('#layer-count').textContent(), '1');
   assert.equal(await page.locator('#source-size').textContent(), '32 × 24');
   assert.ok(!errors.some(message => /ImageData|PSD parsing/i.test(message)), 'browser must not throw an ImageData dimension error');
+
   console.log('ROOT_PSD_DROP_SHADOW_BROWSER_ADAPTER_PASS');
+
+  // Exercise the same root app with the pinned, real 38-layer PSD and real ag-psd 14.5.2.
+  const realPage = await browser.newPage();
+  await realPage.route('https://**/*', route => route.abort());
+  await realPage.route('https://cdn.jsdelivr.net/npm/ag-psd@14.5.2/dist/bundle.js', route => route.continue());
+  const realErrors = [];
+  realPage.on('pageerror', error => realErrors.push(error.message));
+  const realResponse = await realPage.goto('http://127.0.0.1:4174/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  assert.equal(realResponse.status(), 200);
+  await realPage.waitForFunction(() => !!window.SpineLayerEffects?.rasterizeLayerEffects && !!window.agPsd?.readPsd, null, { timeout: 30000 });
+  await realPage.locator('#prompt').fill('Animate the layered artwork gently');
+  await realPage.locator('#source-file').setInputFiles({
+    name: 'pinned-real-drop-shadow.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: fixture
+  });
+  await realPage.locator('#generate').click();
+  await realPage.waitForFunction(() => {
+    const status = document.querySelector('#status')?.textContent || '';
+    return status.includes('Generation failed [AI planning]') || status.includes('PSD parsing');
+  }, null, { timeout: 90000 });
+  const realStatus = await realPage.locator('#status').textContent();
+  assert.ok(realStatus.includes('Generation failed [AI planning]'),
+    'real PSD must pass root parsing and reach AI planning; got: ' + realStatus);
+  assert.equal(await realPage.locator('#layer-count').textContent(), '38');
+  assert.equal(await realPage.locator('#source-size').textContent(), '918 × 657');
+  assert.ok(!realErrors.some(message => /ImageData/i.test(message)), 'real root PSD parsing must not throw an ImageData dimension error');
+  console.log('ROOT_PSD_REAL_AG_PSD_DROP_SHADOW_BROWSER_PASS ' + JSON.stringify({ layerCount: 38, sourceSize: '918 × 657', browserErrors: realErrors.length }));
+
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
