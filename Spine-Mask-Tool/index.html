@@ -60,7 +60,7 @@ h1 { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-
 #bridge-setup:not([open]) { opacity:.94; }
 .panels { grid-area:panels; display:grid; grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:16px; min-height:0; }
 .preview-panel,.control-panel { min-width:0; min-height:0; background:var(--panel); border:1px solid var(--border); }
-.preview-panel { display:flex; flex-direction:column; gap:12px; padding:16px; border:2px dashed #444; background:rgba(0,0,0,.5); }
+.preview-panel { display:flex; flex-direction:column; gap:12px; padding:16px; border:2px dashed #444; background:rgba(0,0,0,.5); overflow-y:auto; overscroll-behavior:contain; }
 .dragging .preview-panel { border-color:var(--accent); background:rgba(138,28,28,.20); }
 .preview-head { display:flex; align-items:center; justify-content:flex-start; gap:10px; color:var(--muted); font-size:13px; }
 .preview-head strong { color:var(--text); font-weight:500; }
