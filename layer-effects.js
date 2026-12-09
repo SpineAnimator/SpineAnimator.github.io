@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow','stroke']);
+  const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow','innerShadow','stroke']);
   function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
