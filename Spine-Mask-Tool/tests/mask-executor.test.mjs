@@ -243,6 +243,11 @@ test('traces a compact text-like layer with many counters and fragmented highlig
   assert.ok(result.points.length <= 240, '30-skeleton vertex budget exceeded');
   assert.equal(result.stats.mobileQualityPassed, true);
   assert.equal(result.stats.innerHolesPreserved, true);
+  assert.equal(result.stats.optimizationTimeLimitMs,
+    Math.min(8000, Math.max(2500, Math.ceil(result.stats.verticesBeforeOptimization * 1.5))),
+    'high-detail masks must receive a bounded contour-size-aware optimization window');
+  assert.ok(result.stats.optimizationElapsedMs <= result.stats.optimizationTimeLimitMs);
+  assert.equal(typeof result.stats.optimizationTimedOut, 'boolean');
   assert.equal(result.visibleAlpha[9 * width + 19], 0, 'transparent counter was filled');
   assert.equal(result.visibleAlpha[3 * width + 3], 255, 'outer text silhouette was lost');
 });
