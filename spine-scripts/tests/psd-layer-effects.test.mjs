@@ -52,6 +52,24 @@ test('inner shadow with another active effect fails closed until Photoshop order
   assert.ok(!result.applied.includes('innerShadow'));
 });
 
+test('inner shadow requiring global light fails closed when document angle is absent',()=>{
+  const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[{
+    enabled:true,useGlobalLight:true,size:{units:'Pixels',value:2},
+    distance:{units:'Pixels',value:1},angle:45,opacity:1,color:{r:0,g:0,b:0}
+  }]}});
+  assert.ok(result.unsupported.some(item=>item.includes('global-light angle is missing')));
+  assert.deepEqual([...result.data],[40,80,120,255]);
+});
+
+test('multiple inner shadows fail closed until stacking semantics are verified',()=>{
+  const shadow={enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},
+    angle:45,opacity:1,color:{r:0,g:0,b:0}};
+  const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[shadow,{...shadow}]}});
+  assert.ok(result.unsupported.some(item=>item.includes('stacking multiple inner shadows is not verified')));
+  assert.ok(!result.applied.includes('innerShadow'));
+  assert.deepEqual([...result.data],[40,80,120,255]);
+});
+
 test('unsupported inner-shadow blend modes fail closed',()=>{
   const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[{
     enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},
