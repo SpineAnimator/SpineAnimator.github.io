@@ -1,9 +1,10 @@
 import test from 'node:test';
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, normalizeSpineImagePath, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, normalizeSpineImagePath, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex, safeSlit } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -741,3 +742,45 @@ test('allows per-slot contour optimization to use its allocated share of the mob
   assert.equal(result.stats.mobileVertexBudget, 80);
   assert.equal(result.stats.mobileQualityPassed, true);
 });
+
+test('finds a curved inner-contour slit when no straight cardinal cut reaches the exterior', () => {
+  const width = 7, height = 7, total = width * height;
+  const mask = new Uint8Array(total).fill(1);
+  const outside = new Uint8Array(total);
+  outside[4 * width + 5] = 1;
+  mask[4 * width + 5] = 0;
+  mask[2 * width + 2] = 0;
+  const hole = { border: [2 * width + 2] };
+
+  const cut = safeSlit(hole, mask, outside, width, height);
+  assert.ok(cut, 'a safe curved route should be found');
+  assert.ok(Array.isArray(cut.path), 'curved cuts must return their pixel path');
+  assert.ok(cut.path.length > 2, 'the fixture must exercise a non-straight route');
+  const trial = new Uint8Array(mask);
+  for (const pixel of cut.path) trial[pixel] = 0;
+  assert.equal(regionsForTest(trial, width, height), 1,
+    'the curved slit must leave the foreground connected');
+});
+
+function regionsForTest(mask, width, height) {
+  const seen = new Uint8Array(mask.length);
+  let count = 0;
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || seen[start]) continue;
+    count++;
+    const queue = [start];
+    seen[start] = 1;
+    for (let i = 0; i < queue.length; i++) {
+      const p = queue[i], x = p % width, y = Math.floor(p / width);
+      for (const next of [x ? p - 1 : -1, x + 1 < width ? p + 1 : -1,
+        y ? p - width : -1, y + 1 < height ? p + width : -1]) {
+        if (next >= 0 && mask[next] && !seen[next]) {
+          seen[next] = 1;
+          queue.push(next);
+        }
+      }
+    }
+  }
+  return count;
+}
+
