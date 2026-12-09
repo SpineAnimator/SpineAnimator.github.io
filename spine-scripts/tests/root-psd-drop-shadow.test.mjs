@@ -37,12 +37,12 @@ test('PSD layer effects construct ImageData with the rasterized output dimension
 test('PSD layer bounds include the rasterizer expansion offset', () => {
   assert.match(
     source,
-    /x:\s*Number\(layer\.left\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.x\s*\|\|\s*0\)/,
+    /x:\s*sourceBounds\.x\s*\+\s*Number\(effectOffset\.x\s*\|\|\s*0\)/,
     'expanded shadow canvas must be positioned using its negative padding offset'
   );
   assert.match(
     source,
-    /y:\s*Number\(layer\.top\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.y\s*\|\|\s*0\)/,
+    /y:\s*sourceBounds\.y\s*\+\s*Number\(effectOffset\.y\s*\|\|\s*0\)/,
     'expanded shadow canvas must be positioned using its negative padding offset'
   );
 });
