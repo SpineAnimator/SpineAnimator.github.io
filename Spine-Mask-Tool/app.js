@@ -1,4 +1,4 @@
-import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices } from "./core.js?v=manual-make-mask-20261209";
+import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, findSpineTextureIndex } from "./core.js?v=spine-texture-glob-20261209-1";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
@@ -144,7 +144,16 @@ function setupBoneMatrices(){
  return{bones,cache};
 }
 function commonBone(names,data){const chains=names.map(n=>{const a=[];let b=data.bones.get(n);while(b){a.push(b.name);b=b.parent?data.bones.get(b.parent):null;}return a;});return(chains[0]||[]).find(n=>chains.every(c=>c.includes(n)));}
-function sourceForChoice(c){const names=[basename(c.path),basename(c.attachment)];const found=state.images.filter(x=>names.includes(basename(x.file.name)));if(found.length>1)throw Error("Multiple textures share the same filename: "+c.path);return found[0]||null;}
+function sourceForChoice(c){
+ const names=state.images.map(x=>x.file.name);
+ const index=findSpineTextureIndex(c,names);
+ if(index<0){
+  const imported=names.length?names.slice(0,20).join(", "):"none";
+  throw Error("Missing texture for "+c.attachment+" (Spine path: "+(c.path||"not specified")+
+    "). Imported textures: "+imported+(names.length>20?", …":""));
+ }
+ return state.images[index];
+}
 function composeSelectedArtwork(entries){
  const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
  const first=slots.findIndex(s=>s.name===selectedSlots[0]),last=slots.findIndex(s=>s.name===selectedSlots.at(-1));
