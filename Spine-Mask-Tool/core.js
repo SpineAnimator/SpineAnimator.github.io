@@ -719,40 +719,63 @@ export function maskVertices(points, sourceW, sourceH, region = {}) {
 }
 const round = n => Math.round(n * 10000) / 10000;
 
-// Re-running a mask on an already processed Spine project must update its
-// existing clipping attachment rather than adding another slot. The native
-// host accepts exactly one non-overlay clipping mask per project.
-function updateExistingMask(data, targetName, vertices, vertexCount) {
+// Remove only masks owned by this tool. A stale or duplicated generated mask
+// must not force the artist to restart from the source project: remove its slot
+// and skin attachment, then remap draw-order offsets onto the surviving slots.
+function removeGeneratedMasks(data) {
   const slots = data.slots || [];
-  const generated = slots.filter(slot => slot.name?.startsWith("auto_mask_"));
-  if (!generated.length) return null;
-  if (generated.length !== 1)
-    throw Error("Multiple generated masks already exist; choose an original project.");
-  const slot = generated[0];
-  const expectedBase = "auto_mask_" + targetName.replace(/[^a-zA-Z0-9_]/g, "_");
-  if (slot.name !== expectedBase && !slot.name.startsWith(expectedBase + "_"))
-    throw Error("Existing mask belongs to another Spine target.");
-  const targetIndex = slots.findIndex(entry => entry.name === targetName);
-  if (targetIndex < 1 || slots[targetIndex - 1]?.name !== slot.name || slot.attachment !== "clip")
-    throw Error("Existing mask belongs to another target or has an unsafe draw order.");
+  const generated = slots.map((slot,index)=>({slot,index}))
+    .filter(({slot})=>slot.name?.startsWith("auto_mask_"));
+  if (!generated.length) return [];
   const skins = Array.isArray(data.skins) ? data.skins :
     Object.entries(data.skins || {}).map(([name,attachments])=>({name,attachments}));
-  let count = 0;
-  for (const skin of skins) {
-    const clip = skin.attachments?.[slot.name]?.clip;
-    if (!clip) continue;
-    if (clip.type !== "clipping")
-      throw Error("Generated attachment is not a Spine clipping mask.");
-    // Old exports sometimes ended on a later hotspot slot. Limit this
-    // tool-owned clip to the original target, preserving the independent
-    // hotspot attachment and all subsequent draw-order / animation keys.
-    clip.end = targetName;
-    clip.vertices = vertices.slice();
-    clip.vertexCount = vertexCount;
-    count++;
+  const attachmentsFor = skin => skin.attachments || skin;
+  for (const {slot} of generated) {
+    if (slot.attachment !== "clip")
+      throw Error("A generated-mask slot is not a clipping slot; import the original Spine project.");
+    let found = false;
+    for (const skin of skins) {
+      const clip = attachmentsFor(skin)?.[slot.name]?.clip;
+      if (!clip) continue;
+      if (clip.type !== "clipping")
+        throw Error("A generated-mask attachment is not a Spine clipping mask; import the original project.");
+      found = true;
+    }
+    if (!found)
+      throw Error("A generated clipping attachment is missing from skins; import the original Spine project.");
   }
-  if (!count) throw Error("Existing clipping attachment is missing from skins.");
-  return slot.name;
+  const removed = new Set(generated.map(({index})=>index));
+  const removedBefore = index => {
+    let count = 0;
+    for (const removedIndex of removed) if (removedIndex < index) count++;
+    return count;
+  };
+  for (const skin of skins) {
+    const attachments = attachmentsFor(skin);
+    for (const {slot} of generated) delete attachments[slot.name];
+  }
+  const oldSlots = slots.slice();
+  slots.splice(0,slots.length,...oldSlots.filter((_,index)=>!removed.has(index)));
+  for (const animation of Object.values(data.animations || {})) {
+    for (const frame of animation.drawOrder || animation.draworder || []) {
+      if (!Array.isArray(frame.offsets)) continue;
+      const remapped = [];
+      for (const offset of frame.offsets) {
+        const from = oldSlots.findIndex(slot=>slot.name===offset.slot);
+        if (from < 0 || removed.has(from)) continue;
+        const destination = from + Number(offset.offset || 0);
+        const mappedFrom = from - removedBefore(from);
+        const mappedDestination = destination - removedBefore(destination);
+        remapped.push({...offset,offset:mappedDestination-mappedFrom});
+      }
+      frame.offsets = remapped;
+    }
+  }
+  return generated.map(({slot})=>slot.name);
+}
+function updateExistingMask(data) {
+  removeGeneratedMasks(data);
+  return null;
 }
 export function exportJson(original, target, points, sourceW, sourceH) {
   const data = original ? normalizeSpineImagePath(original) : {
@@ -772,7 +795,7 @@ export function exportJson(original, target, points, sourceW, sourceH) {
   let name = base, suffix = 1;
   while (data.slots.some(s => s.name === name)) name = base + "_" + (suffix++);
   const values = maskVertices(points, sourceW, sourceH, selected.data);
-  const existing = updateExistingMask(data, selected.slot, values, points.length);
+  const existing = updateExistingMask(data);
   if (existing) return { json:data, slot:existing };
   data.slots.splice(ix, 0, { name, bone: slot.bone, attachment: "clip" });
   const clip = { type: "clipping", end: selected.slot, vertexCount: points.length,
@@ -836,31 +859,9 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
   const first=slots.findIndex(s=>s.name===firstSlot);
   const last=slots.findIndex(s=>s.name===lastSlot);
   if(first<0||last<first)throw Error("Invalid clipping range.");
-  // Spine clips every slot in this draw-order interval. Geometry is built only from selected attachments.
-  const generated=slots.filter(s=>s.name?.startsWith("auto_mask_"));
-  if(generated.length>1)throw Error("Project contains multiple generated masks; clean up the previous result first.");
-  let maskName=generated[0]?.name||"auto_mask_multi";
-  const oldSlots=slots.slice();
-  if(generated.length===1){
-    const removeIndex=slots.findIndex(s=>s.name===maskName);
-    slots.splice(removeIndex,1);
-    for(const skin of (Array.isArray(json.skins)?json.skins:Object.values(json.skins||{}))){
-      const attachments=skin.attachments||skin;
-      delete attachments[maskName];
-    }
-    for(const animation of Object.values(json.animations||{})){
-      for(const frame of animation.drawOrder||animation.draworder||[]){
-        for(const offset of frame.offsets||[]){
-          const from=oldSlots.findIndex(s=>s.name===offset.slot);
-          if(from<0)continue;
-          const dest=from+offset.offset;
-          const mappedFrom=from>removeIndex?from-1:from;
-          const mappedTo=dest>removeIndex?dest-1:dest;
-          offset.offset=mappedTo-mappedFrom;
-        }
-      }
-    }
-  }
+  // Replace all previously generated masks before inserting the one current result.
+  removeGeneratedMasks(json);
+  let maskName="auto_mask_multi";
   const startIndex=json.slots.findIndex(s=>s.name===firstSlot);
   const endIndex=json.slots.findIndex(s=>s.name===lastSlot);
   const encodedVertices=weightedVertices
@@ -873,10 +874,8 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
     : points.flatMap(([x,y])=>[round(x),round(y)]);
   const clip={type:"clipping",end:lastSlot,vertexCount:points.length,vertices:encodedVertices};
   const base="auto_mask_multi";
-  if(!generated.length){
-    let n=1;
-    while(json.slots.some(s=>s.name===maskName))maskName=base+"_"+(++n);
-  }
+  let n=1;
+  while(json.slots.some(s=>s.name===maskName))maskName=base+"_"+(++n);
   json.slots.splice(startIndex,0,{name:maskName,bone:clipBone,attachment:"clip"});
   for(const animation of Object.values(json.animations||{})){
     for(const frame of animation.drawOrder||animation.draworder||[]){
@@ -920,7 +919,7 @@ export function exportLocalEditorMask(original,target,points,sourceW,sourceH) {
   if(index===undefined||index<0)throw Error("Target Spine slot not found.");
   const originalSlot=json.slots[index];
   const vertices=maskVertices(points,sourceW,sourceH,target.data);
-  const existing=updateExistingMask(json,target.slot,vertices,points.length);
+  const existing=updateExistingMask(json);
   if(existing) return {json,clippingSlot:existing,targetSlot:target.slot};
   const base="auto_mask_"+target.slot.replace(/[^a-zA-Z0-9_]/g,"_");
   let clippingSlot=base,n=2;
