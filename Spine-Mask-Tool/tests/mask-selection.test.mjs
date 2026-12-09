@@ -174,3 +174,13 @@ test("Pages HTTPS verification expects the published connected-eyedropper app ca
   assert.match(workflow, /app\.js\?v=one-connected-eyedropper-mask-20261209/);
   assert.doesNotMatch(workflow, /app\.js\?v=repeated-make-mask-e2e-20261209/);
 });
+
+
+test("compact artist layout hides advanced controls without implicit grid rows", () => {
+  const page = html();
+  assert.match(page, /body:not\\(\\.agent-mode\\) \\.chips[\\s\\S]*?body:not\\(\\.agent-mode\\) \\.fields[\\s\\S]*?display:\\s*none!important/);
+  assert.match(page, /body:not\\(\\.agent-mode\\) \\.control-panel[\\s\\S]*?display:\\s*none!important/);
+  assert.match(page, /body:not\\(\\.agent-mode\\) \\.file-zone[\\s\\S]*?display:\\s*none!important/);
+  assert.match(page, /body:not\\(\\.agent-mode\\) \\.actions[\\s\\S]*?display:\\s*none!important/);
+  assert.match(page, /body:not\\(\\.agent-mode\\) \\.app-shell[\\s\\S]*?grid-template-areas:\\s*"header"\\s*"panels"\\s*"quick"\\s*"status"/);
+});
