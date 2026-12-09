@@ -71,6 +71,10 @@ test("Full Preview eyedropper samples the assembled Spine scene", () => {
   assert.match(app, /sceneCanvas\.addEventListener\("click",selectSceneObject\)/);
   assert.match(app, /if\(state\.sceneColorPickMode\)\{handleSceneColorPick\(event\);return;\}/);
   assert.match(app, /function handleSceneColorPick\(event\)/);
+  assert.match(app, /function nearestVisibleImagePixel\(source,localX,localY,radius=2\)/,
+    "Full Preview sampling must resolve sub-pixel edge clicks to the nearest visible texel");
+  assert.match(app, /if\(alpha<24\)continue/,
+    "transparent texels remain excluded from color sampling");
   assert.match(app, /function applyColorSample\(sample,event\)/);
   assert.match(app, /setSceneColorPickMode:/,
     "the Full Preview color picker must be controllable through the Agent API");
