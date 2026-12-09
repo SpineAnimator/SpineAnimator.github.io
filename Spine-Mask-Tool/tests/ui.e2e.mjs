@@ -252,19 +252,26 @@ try {
     const context=el.getContext('2d',{willReadFrequently:true});
     const pixels=context.getImageData(0,0,el.width,el.height).data;
     const pointFor=wanted=>{
+      const matches=[];
       for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
         const p=(y*el.width+x)*4;
         if(pixels[p+3]>200&&Math.abs(pixels[p]-wanted[0])<5&&
-          Math.abs(pixels[p+1]-wanted[1])<5&&Math.abs(pixels[p+2]-wanted[2])<5){
-          return {x,y,color:Array.from(pixels.subarray(p,p+4))};
-        }
+          Math.abs(pixels[p+1]-wanted[1])<5&&Math.abs(pixels[p+2]-wanted[2])<5)
+          matches.push({x,y,color:Array.from(pixels.subarray(p,p+4))});
       }
-      return null;
+      // Select the middle of each color region, not its first boundary pixel.
+      return matches.length?matches[Math.floor(matches.length/2)]:null;
     };
     return {red:pointFor([220,20,20]),blue:pointFor([20,20,220])};
   });
   assert.ok(sceneSamples.red&&sceneSamples.blue,
     'the full-scene canvas must contain both sampleable source colors: '+JSON.stringify(sceneSamples));
+  await unifiedScene.evaluate(el => {
+    window.__fullSceneClickEvents=[];
+    el.addEventListener('click',event=>{
+      window.__fullSceneClickEvents.push({altKey:event.altKey,clientX:event.clientX,clientY:event.clientY});
+    },true);
+  });
   const clickScenePixel = async(point,label,altKey=false) => {
     // Re-read the rendered canvas rectangle for every click: adding a color
     // chip can move the preview vertically after each sample rerender.
@@ -282,8 +289,11 @@ try {
     assert.equal(client.isCanvas,true,label+' click must hit Full Spine canvas: '+JSON.stringify(client));
     await page.mouse.click(client.x,client.y,altKey?{modifiers:['Alt']}:undefined);
     await page.waitForTimeout(40);
-    const modes=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections().map(rule=>rule.mode+':'+rule.color.join(',')));
-    console.log('FULL_SCENE_SAMPLE_STEP',label,JSON.stringify({client,modes}));
+    const details=await page.evaluate(()=>({
+      modes:window.SpineMaskAgentControl.getColorSelections().map(rule=>rule.mode+':'+rule.color.join(',')),
+      click:window.__fullSceneClickEvents.at(-1)||null
+    }));
+    console.log('FULL_SCENE_SAMPLE_STEP',label,JSON.stringify({client,...details}));
   };
   await clickScenePixel(sceneSamples.red,'red include');
   await clickScenePixel(sceneSamples.blue,'blue include');
