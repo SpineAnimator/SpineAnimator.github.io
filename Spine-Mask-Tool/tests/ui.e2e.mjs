@@ -332,6 +332,9 @@ try {
   assert.ok(wildcard.entries.includes('images/fr_head.png'),
     'wildcard region matching must preserve the exact resolved texture in the ZIP');
   assert.equal(wildcard.exported.skeleton.spine,'4.3.26');
+  const wildcardSkin=wildcard.exported.skins.find(item=>item.name==='default');
+  assert.equal(wildcardSkin.attachments['fr*']['fr*'].path,'fr_head',
+    'the output project must use the concrete texture filename so Spine Editor can reopen it');
   downloadCount=0;
 
   // Two possible attachments must never be guessed. Explicitly selecting one
