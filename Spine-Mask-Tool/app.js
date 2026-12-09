@@ -88,16 +88,19 @@ function setTargets() {
 function boneMap(){return new Map((state.json?.bones||[]).map(b=>[b.name,b]));}
 function descendantsOf(name){const map=boneMap(),out=new Set([name]);let changed=true;while(changed){changed=false;for(const b of map.values())if(b.parent&&out.has(b.parent)&&!out.has(b.name)){out.add(b.name);changed=true;}}return out;}
 function updateMakeButton(){
- const button=$("do-all"),n=state.selectedChoiceIndexes?.size||0;
+ const button=$("do-all"),agentButton=$("generate"),n=state.selectedChoiceIndexes?.size||0;
  const colorOnlyTarget=!!state.source&&state.colorSelections.length>0&&(!state.json||!!selectedRegion());
  const canMake=n>0||colorOnlyTarget||(!state.json&&!state.binary&&!!state.source);
- button.textContent=n?"Make Mask · "+n:
-   state.colorSelections.length?"Make Mask · "+state.colorSelections.length+" colors":"Make Mask";
- button.disabled=quickBusy||(!canMake&&!state.binary);
- button.title=canMake?"Selection is ready. Press Make Mask to generate and apply the clipping mask.":
+ const ready=canMake||!!state.binary,disabled=quickBusy||!ready;
+ const countLabel=n?" · "+n:state.colorSelections.length?" · "+state.colorSelections.length+" colors":"";
+ button.textContent="Make Mask"+countLabel;
+ agentButton.textContent="Generate mask"+countLabel;
+ button.disabled=agentButton.disabled=disabled;
+ const title=canMake?"Selection is ready. Press Make Mask to generate and apply the clipping mask.":
    state.json?"Select Spine layer(s), or choose a texture and sample colors, then press Make Mask.":
    state.binary?"Import the binary project through Spine Editor.":
    "Open a Spine project or image first.";
+ button.title=agentButton.title=title;
 }
 function syncTreeChecks(){const root=$("selection-tree");if(!root)return;for(const box of root.querySelectorAll('input[type="checkbox"]')){const type=box.dataset.treeType,id=box.dataset.treeId;let keys=[];if(type==="bone"){const d=descendantsOf(id);keys=state.treeChoices.filter(e=>{const s=state.json.slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);}).map(e=>e.choiceIndex);}else if(type==="slot")keys=state.treeChoices.filter(e=>e.choice.slot===id).map(e=>e.choiceIndex);else keys=[Number(id)];const count=keys.filter(k=>state.selectedChoiceIndexes.has(k)).length;box.checked=keys.length>0&&count===keys.length;box.indeterminate=count>0&&count<keys.length;}}
 function renderSelectionTree(){
@@ -908,12 +911,13 @@ $("project-files").addEventListener("change", async e => {
 $("project-folder").addEventListener("change",e=>{void importProjectFiles(e.target.files,true);});
 targetInput.addEventListener("change", () => {selectSource();status("Target region selected. Press Make Mask to generate.");});
 $("image-source").addEventListener("change", () => {selectSource(true);status("Preview texture selected. Sample colors if needed, then press Make Mask.");});
-$("generate").addEventListener("click", generate);
+$("generate").addEventListener("click", () => void window.SpineMaskAgentControl.makeMask());
 
 // Reuse the validated generator and preserved-project ZIP exporter. Never
 // replace the original upload or silently choose an ambiguous Spine region.
 async function doEverything() {
   if (quickBusy) return;
+  const button = document.body.classList.contains("agent-mode") ? $("generate") : $("do-all");
   if (!state.source && !state.json && !state.binary) {
     simpleBridgeRequested = true;
     await connectEditor(false);
@@ -951,8 +955,7 @@ async function doEverything() {
     return;
   }
   quickBusy = true;
-  const button = $("do-all");
-  button.disabled = true;
+  updateMakeButton();
   button.textContent = "Creating…";
   try {
     if (hasLayerSelection) await generateSelectedObjects();
@@ -990,9 +993,11 @@ async function doEverything() {
     status("Make Mask failed: " + error.message, true);
   } finally {
     quickBusy = false;
-    button.disabled = false;
-    button.textContent = state.actionErrorLabel || (state.editorOpenResult === true ? "Opened in Spine" : state.editorOpenResult === "saved" ? "Saved" : state.editorOpenResult === false ? "Spine error" : "Make Mask");
     updateMakeButton();
+    if (state.actionErrorLabel) button.textContent = state.actionErrorLabel;
+    else if (state.editorOpenResult === true) button.textContent = "Opened in Spine";
+    else if (state.editorOpenResult === "saved") button.textContent = "Saved";
+    else if (state.editorOpenResult === false) button.textContent = "Spine error";
   }
 }
 async function verifyLinuxZip(zip=null,{download=true}={}){
