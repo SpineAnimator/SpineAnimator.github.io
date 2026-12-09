@@ -994,13 +994,18 @@ jobs:
             await page.waitForFunction(()=>document.getElementById('status')?.textContent.includes('Spine JSON loaded.'));
             assert.equal(await page.locator('#download-json').isDisabled(),true,
               'Folder import must not generate a mask before explicit action');
-            await page.locator('#generate').click();
+            const importedChoices=page.locator('#selection-tree label.tree-row').filter({hasText:'word'}).locator('input');
+            assert.equal(await importedChoices.count(),1,'Folder import must expose the source region for manual selection');
+            assert.equal(await importedChoices.isChecked(),false,'Folder import must not auto-select a mask target');
+            assert.equal(await page.locator('#generate').isDisabled(),true,
+              'Agent Make Mask must remain disabled until a layer or color is selected');
+            await importedChoices.check();
+            const [completeDownload]=await Promise.all([
+              page.waitForEvent('download'),page.locator('#generate').click()
+            ]);
             await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'));
             assert.equal(await page.locator('#download-json').isEnabled(),true);
-            console.log('MASK_TOOL_PROJECT_FOLDER_IMPORT_PASS');
-            const [completeDownload]=await Promise.all([
-              page.waitForEvent('download'),page.locator('#download-spine-zip').click()
-            ]);
+            console.log('MASK_TOOL_PROJECT_FOLDER_MANUAL_MAKE_MASK_PASS');
             const completePath=path.join(os.tmpdir(),'mask-with-hotspot.zip');
             await completeDownload.saveAs(completePath);
             const fullBytes=fs.readFileSync(completePath);
