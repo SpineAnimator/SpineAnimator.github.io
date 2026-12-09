@@ -590,8 +590,17 @@ function selectSource(fromPicker = false) {
     if (selected) {
       matched = state.images.findIndex(f => basename(f.file.name) === basename(selected.path));
       if (matched < 0) matched = state.images.findIndex(f => basename(f.file.name) === basename(selected.attachment));
-    } else if (!state.json && state.images.length === 1) matched = 0;
+    }
+    // Always show an available source immediately. A unique PNG is a safe
+    // fallback even when its filename differs from the Spine region path.
+    // With multiple unmatched images, show the first as a visual preview but
+    // require an explicit texture choice before eyedropper sampling.
+    const unmatched = matched < 0;
+    if (unmatched && state.images.length) matched = 0;
+    state.sourceSelectionRequired = unmatched && state.images.length > 1;
     picker.value = matched < 0 ? "" : String(matched);
+  } else {
+    state.sourceSelectionRequired = false;
   }
   const index = picker.value === "" ? -1 : Number(picker.value);
   const imageRecord = index >= 0 ? state.images[index] : null;
@@ -602,9 +611,13 @@ function selectSource(fromPicker = false) {
     renderColorSelections();
   }
   if (state.source) {
-    $("source-name").textContent = state.sourceFile.name + " · " + state.source.width + " × " + state.source.height;
+    const previewOnly = state.sourceSelectionRequired
+      ? " · preview only — choose the exact region image"
+      : "";
+    $("source-name").textContent = state.sourceFile.name + " · " + state.source.width + " × " + state.source.height + previewOnly;
     showPreview();
   } else {
+    state.sourceSelectionRequired = false;
     $("source-name").textContent = "No image supplied";
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
@@ -773,6 +786,10 @@ function previewPixelCoordinates(event) {
 function handlePreviewColorPick(event) {
   cancelSelectionMaskTimer();
   if (!state.source) return;
+  if (state.sourceSelectionRequired) {
+    status("Preview only. Choose the exact region image from the thumbnails before sampling colors.", true);
+    return;
+  }
   const point = previewPixelCoordinates(event);
   if (!point) return;
   let sample;
