@@ -747,7 +747,7 @@ function renderColorSelections() {
   $("clear-color-picks").disabled = state.colorSelections.length === 0;
   $("color-pick-help").textContent = state.colorSelections.length
     ? "Click = include · Option/Alt-click = exclude · " + state.colorSelections.length + " color rule(s)"
-    : "Click a color to include it; hold Option/Alt and click to subtract it.";
+    : "No color samples selected.";
 }
 function imagePixelAt(source, x, y) {
   const probe = document.createElement("canvas");
