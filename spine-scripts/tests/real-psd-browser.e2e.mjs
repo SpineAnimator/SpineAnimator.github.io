@@ -1197,6 +1197,26 @@ try {
     compositeAudit: window.__saPsdAudit || null,
     unsupported: window.__saPsdUnsupported || []
   }));
+  const layerTreeMarker = 'Layer-tree diagnostic: ';
+  const layerTreeStart = state.warning.indexOf(layerTreeMarker);
+  let layerTreeDiagnostic = null;
+  if (layerTreeStart >= 0) {
+    const jsonStart = layerTreeStart + layerTreeMarker.length;
+    const jsonEnd = state.warning.indexOf('. Photoshop layer styles/effects must be rasterized before animation', jsonStart);
+    if (jsonEnd > jsonStart) {
+      try { layerTreeDiagnostic = JSON.parse(state.warning.slice(jsonStart, jsonEnd)); }
+      catch (error) { throw new Error('Layer-tree diagnostic JSON is malformed: ' + error.message); }
+    }
+  }
+  if (process.env.PSD_DIAGNOSTIC_ONLY !== '1') {
+    console.log('PSD_LAYER_TREE_DIAGNOSTIC', JSON.stringify({
+      found: Array.isArray(layerTreeDiagnostic),
+      layerCount: Array.isArray(layerTreeDiagnostic) ? layerTreeDiagnostic.length : 0,
+      layers: layerTreeDiagnostic
+    }));
+    assert.ok(Array.isArray(layerTreeDiagnostic) && layerTreeDiagnostic.length > 0,
+      'real PSD mismatch must expose the structured layer-tree diagnostic in the browser warning');
+  }
   if (process.env.PSD_DIAGNOSTIC_ONLY === '1') {
     assert.ok(state.dropShadowDiagnostic, 'sanitized PSD drop-shadow diagnostic must be captured');
     assert.ok(Array.isArray(state.dropShadowDiagnostic.layers), 'diagnostic layer inventory must be an array');
