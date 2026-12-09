@@ -219,6 +219,49 @@ try {
         if (delta > 0) manualAlphaMismatchPixels++;
         if (delta > 1) manualAlphaMismatchOver1Pixels++;
       }
+      // Scan for a small global placement offset between the layer-stack alpha and the merged composite.
+      // Use one fixed interior crop for every candidate so edge clipping cannot make a shifted result look better.
+      const alphaTranslationScan = (() => {
+        if (!mergedAlpha || psd.width <= 8 || psd.height <= 8) return null;
+        const radius = 4, margin = radius;
+        const candidates = [];
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            let mismatchPixels = 0, mismatchOver1Pixels = 0, deltaSum = 0, maxAlphaDelta = 0;
+            for (let y = margin; y < psd.height - margin; y++) {
+              const sourceY = y - dy;
+              for (let x = margin; x < psd.width - margin; x++) {
+                const sourceX = x - dx;
+                const layerAlpha = manualAlpha[sourceY * psd.width + sourceX];
+                const mergedValue = mergedAlpha[(y * psd.width + x) * 4 + 3];
+                const delta = Math.abs(mergedValue - layerAlpha);
+                if (delta > 0) mismatchPixels++;
+                if (delta > 1) mismatchOver1Pixels++;
+                deltaSum += delta;
+                if (delta > maxAlphaDelta) maxAlphaDelta = delta;
+              }
+            }
+            const comparedPixels = (psd.width - margin * 2) * (psd.height - margin * 2);
+            candidates.push({
+              dx, dy, comparedPixels, mismatchPixels, mismatchOver1Pixels,
+              mismatchRatio: mismatchPixels / comparedPixels,
+              meanAbsoluteAlphaDelta: deltaSum / comparedPixels,
+              maxAlphaDelta
+            });
+          }
+        }
+        const baseline = candidates.find(item => item.dx === 0 && item.dy === 0);
+        candidates.sort((a, b) =>
+          a.mismatchPixels - b.mismatchPixels ||
+          a.meanAbsoluteAlphaDelta - b.meanAbsoluteAlphaDelta
+        );
+        return {
+          radius,
+          commonCrop: { left: margin, top: margin, right: psd.width - margin, bottom: psd.height - margin },
+          baseline,
+          best: candidates.slice(0, 5)
+        };
+      })();
       const rawChannelPsd = readPsd(args[0], {
         skipThumbnail: true, useRawData: true
       });
@@ -734,7 +777,8 @@ try {
             mergedAlphaExceedsLayerStackPixels,
             layerStackAlphaExceedsMergedPixels,
             meanAbsoluteAlphaDelta: mergedAlpha?.length ? alphaDeltaSum / (mergedAlpha.length / 4) : null,
-            maxAlphaDelta: alphaDeltaMax
+            maxAlphaDelta: alphaDeltaMax,
+            translationScan: alphaTranslationScan
           },
           compositeChannels: {
             count: Number.isFinite(psd.channels) ? psd.channels : null,
