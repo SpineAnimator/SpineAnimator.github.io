@@ -724,7 +724,7 @@ jobs:
             assert.match(simpleSurface.text,/Spine Mask Tool/,'Logo missing');
             assert.match(simpleSurface.text,/Agents/,'Agent toggle must remain available');
             assert.match(simpleSurface.text,/Make Mask/,'Main action button missing');
-            assert.match(simpleSurface.text,/Install Bridge/,'Installer button missing');
+            assert.match(simpleSurface.text,/Download one-click installer|Update Bridge/,'One-click installer button missing');
             assert.doesNotMatch(simpleSurface.text,/Drop files|No image supplied|One clipping mask|Spine Editor Bridge/,
               'Simple mode must not show explanatory copy outside buttons and logo');
             await page.locator('#agent-toggle').click();
