@@ -3,9 +3,68 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, normalizeSpineImagePath, safeSlit, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, normalizeSpineImagePath, safeSlit, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex, parseSpineAtlas, findSpineAtlasRegion } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
+
+test('parses Spine atlas pages and folder-qualified regions', () => {
+  const atlas = `TOTAL_WIN.png
+size: 1024, 1024
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+
+total win/editable/btn_again/fr
+  rotate: false
+  xy: 120, 240
+  size: 64, 32
+  orig: 80, 48
+  offset: 8, 6
+  index: -1
+
+TOTAL_WIN_1.png
+size: 512, 512
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+
+bgbb
+  rotate: 90
+  xy: 2, 4
+  size: 30, 60
+  orig: 60, 40
+  offset: 5, 7
+  index: -1
+`;
+  const parsed = parseSpineAtlas(atlas);
+  assert.equal(parsed.length, 2);
+  assert.deepEqual(parsed[0], {
+    page: 'TOTAL_WIN.png', name: 'total win/editable/btn_again/fr',
+    rotate: 0, x: 120, y: 240, width: 64, height: 32,
+    originalWidth: 80, originalHeight: 48, offsetX: 8, offsetY: 6
+  });
+  assert.equal(parsed[1].page, 'TOTAL_WIN_1.png');
+  assert.equal(parsed[1].rotate, 90);
+  assert.equal(parsed[1].width, 30);
+  assert.equal(parsed[1].height, 60);
+});
+
+test('matches Spine atlas regions by full path before unique leaf name', () => {
+  const regions = [
+    { page:'TOTAL_WIN.png', name:'total win/editable/btn_again/fr' },
+    { page:'TOTAL_WIN_1.png', name:'other/fr' }
+  ];
+  assert.equal(findSpineAtlasRegion({path:'total win/editable/btn_again/fr',attachment:'fr'},regions), regions[0]);
+  assert.equal(findSpineAtlasRegion({path:'other/fr',attachment:'fr'},regions), regions[1]);
+});
+
+test('refuses ambiguous atlas leaf names when full Spine paths do not match', () => {
+  const regions = [
+    { page:'TOTAL_WIN.png', name:'first/fr' },
+    { page:'TOTAL_WIN_1.png', name:'second/fr' }
+  ];
+  assert.equal(findSpineAtlasRegion({path:'btn_again/fr',attachment:'fr'},regions), null);
+});
 
 test('resolves wildcard Spine texture paths such as fr* to one imported region image', () => {
   const files = ['body.png', 'fr_head.png', 'eyes.png'];
