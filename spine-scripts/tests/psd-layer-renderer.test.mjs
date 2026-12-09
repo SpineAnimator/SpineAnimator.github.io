@@ -166,3 +166,41 @@ test('vector mask applies each subpath fill rule independently before combining 
     else globalThis.document=previousDocument;
   }
 });
+
+
+test('vector mask density zero leaves source fully visible',()=>{
+  const previousDocument=globalThis.document;
+  const context={
+    beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(){},
+    getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4)};}
+  };
+  globalThis.document={createElement(){return {width:0,height:0,getContext(){return context;}};}};
+  try{
+    const source={width:1,height:1,data:new Uint8ClampedArray([1,2,3,180])};
+    const layer={vectorMask:{paths:[{open:false,fillRule:'non-zero',knots:[
+      {points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}
+    ]}]},mask:{vectorMaskDensity:0}};
+    const result=rasterizeLayerSource({...source,layer,bounds:{x:0,y:0},documentSize:{width:1,height:1}});
+    assert.equal(result.data[3],180);
+  }finally{
+    if(previousDocument===undefined)delete globalThis.document;
+    else globalThis.document=previousDocument;
+  }
+});
+
+test('mixed vector path fill rules fail closed',()=>{
+  const previousDocument=globalThis.document;
+  globalThis.document={createElement(){throw new Error('canvas should not be reached');}};
+  try{
+    const source={width:1,height:1,data:new Uint8ClampedArray([1,2,3,180])};
+    const paths=['non-zero','even-odd'].map(fillRule=>({open:false,fillRule,knots:[
+      {points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}
+    ]}));
+    const result=rasterizeLayerSource({...source,layer:{vectorMask:{paths}},bounds:{x:0,y:0},documentSize:{width:1,height:1}});
+    assert.ok(result.unsupported.some(reason=>reason.includes('Mixed vector mask fill rules')));
+    assert.deepEqual([...result.data],[1,2,3,180]);
+  }finally{
+    if(previousDocument===undefined)delete globalThis.document;
+    else globalThis.document=previousDocument;
+  }
+});
