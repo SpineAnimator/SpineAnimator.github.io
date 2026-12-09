@@ -443,6 +443,40 @@ test('automatically smooths pixel-staircase mask contours without losing coverag
   assert.equal(unchanged.stats.smoothingApplied, false);
 });
 
+test('automatically filters tiny disconnected alpha speckles while preserving substantial artwork', () => {
+  const width = 400, height = 330;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x0, y0, w, h) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      data[(y * width + x) * 4 + 3] = 255;
+    }
+  };
+
+  // 151 isolated 2x2 alpha speckles surround one substantial region.
+  // The safe adaptive pass should remove only the speckles so the polygon
+  // stays below the Spine 150-component limit.
+  let speckles = 0;
+  for (let row = 0; row < 10 && speckles < 151; row++) {
+    for (let column = 0; column < 16 && speckles < 151; column++, speckles++) {
+      paint(5 + column * 11, 5 + row * 9, 2, 2);
+    }
+  }
+  paint(130, 130, 220, 180);
+
+  const result = imageMask({ width, height, data });
+  assert.equal(result.stats.shapes, 1,
+    'automatic component filtering must reduce only the tiny detached speckles');
+  assert.ok(result.stats.minimumAreaApplied > result.stats.minimumAreaRequested,
+    'minimum area must increase automatically for fragmented source alpha');
+  assert.ok(result.stats.minimumAreaFiltered >= 151,
+    'all detached speckles must be counted as filtered components');
+  assert.equal(result.visibleAlpha[150 * width + 150], 255,
+    'the substantial artwork must remain in the mask');
+  assert.equal(result.visibleAlpha[5 * width + 5], 0,
+    'tiny detached alpha noise must be excluded from the visible mask');
+  assert.equal(result.stats.mobileQualityPassed, true);
+});
+
 test('automatically raises minimum area for color-sampled speckles while preserving substantial selected artwork', () => {
   const width = 260, height = 200;
   const data = new Uint8ClampedArray(width * height * 4);
