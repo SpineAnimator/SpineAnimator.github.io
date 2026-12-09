@@ -245,7 +245,7 @@ function drawSceneColorSelectionOverlay(){
   }
   sceneCtx.putImageData(pixels,0,0);
 }
-function renderImportedImageFallback(message=""){
+function renderImportedImageFallback(){
   sceneCanvas.width=1000;sceneCanvas.height=600;
   sceneCtx.setTransform(1,0,0,1,0,0);
   sceneCtx.clearRect(0,0,sceneCanvas.width,sceneCanvas.height);
@@ -289,7 +289,7 @@ function renderScenePreview(){
   catch(error){
     // A malformed/unsupported transform must not hide textures that were
     // successfully imported from the open Spine Editor project.
-    renderImportedImageFallback(error.message);
+    renderImportedImageFallback();
     return;
   }
   const items=[];
@@ -309,7 +309,7 @@ function renderScenePreview(){
   if(!items.length){
     // Keep a useful visual preview even when the active skin has no resolvable
     // region attachments (for example, editor exports with alternate skins).
-    renderImportedImageFallback("No visible region attachments found in the active skin");
+    renderImportedImageFallback();
     return;
   }
   const xs=items.flatMap(item=>item.corners.map(point=>point[0]));
