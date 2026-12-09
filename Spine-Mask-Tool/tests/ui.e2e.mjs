@@ -294,7 +294,9 @@ try {
   assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).length),0,
     'multi-region import must not guess which Spine attachment to mask');
-  await clickScene(.48);
+  // The first 48 px texture is centered at x=-30 in a 108-unit scene;
+  // its center is at 24/108 = 0.222 of the rendered scene width.
+  await clickScene(.22);
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
     'clicking artwork in the assembled scene must select its Spine layer');
