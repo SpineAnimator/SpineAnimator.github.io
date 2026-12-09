@@ -9,6 +9,7 @@ const state = { images: [], json: null, binary: null, source: null, sourceFile: 
 
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
+let explicitMakeMaskAction = false;
 let simpleBridgeRequested = false;
 let bridgeInstalled = false;
 let bridgeNeedsUpdate = false;
@@ -329,9 +330,12 @@ function sceneHitAt(point){
       continue;
     }
     const alpha=imagePixelAt(item.im,x,y).alpha;
+    const sampled=alpha>=24?{x,y,alpha}:
+      state.sceneMode==="colors"?nearestVisibleTexel(item.im,local[0],local[1],2):null;
     checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
-      imageSize:[item.im.width,item.im.height],inBounds:true,alpha});
-    if(alpha>=24)return{item,x,y,alpha,world,checks};
+      imageSize:[item.im.width,item.im.height],inBounds:true,alpha,
+      sampledPixel:sampled?{x:sampled.x,y:sampled.y}:null});
+    if(sampled)return{item,x:sampled.x,y:sampled.y,alpha:sampled.alpha,world,checks};
   }
   return{item:null,world,checks};
 }
@@ -343,9 +347,8 @@ function setSceneMode(mode){
   colorButton?.setAttribute("aria-pressed",String(!selecting));
   if(sceneCanvas)sceneCanvas.dataset.mode=state.sceneMode;
   const instructions=$("scene-instructions");
-  if(instructions)instructions.textContent=selecting
-    ?"Full Spine scene · click artwork to select or deselect its layer; the hierarchy stays synchronized. Multiple objects combine into one mask."
-    :"Color sampling · click a visible color to include it; hold Option/Alt and click to exclude it. Sample directly on the full assembled scene.";
+  if(instructions)instructions.textContent=
+    "Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.";
 }
 function addSceneColorSample(hit,event){
   const image=hit.item.im, sample=imagePixelAt(image,hit.x,hit.y);
@@ -842,8 +845,8 @@ function renderColorSelections() {
   });
   $("clear-color-picks").disabled = state.colorSelections.length === 0;
   $("color-pick-help").textContent = state.colorSelections.length
-    ? "Click = include · Option/Alt-click = exclude · " + state.colorSelections.length + " color rule(s)"
-    : "Click a color to include it; hold Option/Alt and click to subtract it.";
+    ? state.colorSelections.length + (state.colorSelections.length === 1 ? " color sample selected" : " color samples selected")
+    : "No color samples selected.";
 }
 function imagePixelAt(source, x, y) {
   const probe = document.createElement("canvas");
@@ -854,6 +857,29 @@ function imagePixelAt(source, x, y) {
   probeContext.drawImage(source, x, y, 1, 1, 0, 0, 1, 1);
   const pixel = probeContext.getImageData(0, 0, 1, 1).data;
   return { color: [pixel[0], pixel[1], pixel[2]], alpha: pixel[3] };
+}
+function nearestVisibleTexel(source,localX,localY,radius=2){
+  const centerX=Math.floor(localX),centerY=Math.floor(localY);
+  const left=Math.max(0,centerX-radius),top=Math.max(0,centerY-radius);
+  const right=Math.min(source.width-1,centerX+radius),bottom=Math.min(source.height-1,centerY+radius);
+  if(right<left||bottom<top)return null;
+  const width=right-left+1,height=bottom-top+1,probe=document.createElement("canvas");
+  probe.width=width;probe.height=height;
+  const context=probe.getContext("2d",{willReadFrequently:true});
+  context.imageSmoothingEnabled=false;
+  context.drawImage(source,left,top,width,height,0,0,width,height);
+  const pixels=context.getImageData(0,0,width,height).data;
+  let best=null;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const index=(y*width+x)*4,alpha=pixels[index+3];
+    if(alpha<24)continue;
+    const sourceX=left+x,sourceY=top+y;
+    const distance=(sourceX+.5-localX)**2+(sourceY+.5-localY)**2;
+    if(!best||distance<best.distance){
+      best={distance,x:sourceX,y:sourceY,alpha};
+    }
+  }
+  return best?{x:best.x,y:best.y,alpha:best.alpha}:null;
 }
 function previewPixelCoordinates(event) {
   const rect = canvas.getBoundingClientRect();
@@ -1031,7 +1057,7 @@ $("project-files").addEventListener("change", async e => {
 $("project-folder").addEventListener("change",e=>{void importProjectFiles(e.target.files,true);});
 targetInput.addEventListener("change", () => {selectSource();status("Target region selected. Press Make Mask to generate.");});
 $("image-source").addEventListener("change", () => {selectSource(true);status("Preview texture selected. Sample colors if needed, then press Make Mask.");});
-$("generate").addEventListener("click", () => void window.SpineMaskAgentControl.makeMask());
+$("generate").addEventListener("click", () => void invokeMakeMaskFromButton());
 
 // Reuse the validated generator and preserved-project ZIP exporter. Never
 // replace the original upload or silently choose an ambiguous Spine region.
@@ -1120,6 +1146,11 @@ async function doEverything() {
     else if (state.editorOpenResult === false) button.textContent = "Spine error";
   }
 }
+async function invokeMakeMaskFromButton(){
+  explicitMakeMaskAction=true;
+  try{return await window.SpineMaskAgentControl.makeMask();}
+  finally{explicitMakeMaskAction=false;}
+}
 async function verifyLinuxZip(zip=null,{download=true}={}){
   if(linuxVerifyBusy)return {status:"busy"};
   linuxVerifyBusy=true;
@@ -1158,7 +1189,7 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
   }finally{linuxVerifyBusy=false;control.disabled=false;}
 }
 $("linux-verify").addEventListener("click",()=>void verifyLinuxZip());
-$("do-all").addEventListener("click", () => void window.SpineMaskAgentControl.makeMask());
+$("do-all").addEventListener("click", () => void invokeMakeMaskFromButton());
 $("quick-from-spine").addEventListener("click", () => {
   simpleBridgeRequested = true;
   $("quick-bridge-status").hidden = false;
@@ -1218,8 +1249,14 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       return matched.map(entry=>({choiceIndex:entry.choiceIndex,slot:entry.choice.slot,
         attachment:entry.choice.attachment,skin:entry.choice.skin,path:entry.choice.path}));
     },
-    makeMask:async()=>doEverything(),
+    makeMask:async()=>{
+      if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate and open the selected mask in Spine.");
+      explicitMakeMaskAction=false;
+      return doEverything();
+    },
     runFullWorkflow:async()=>{
+      if(!explicitMakeMaskAction)throw Error("Press Make Mask to run the agent workflow and open the mask in Spine.");
+      explicitMakeMaskAction=false;
       if(!state.json)throw Error("A Spine JSON skeleton with region images is required for automated masking.");
       const hasLayerSelection=state.selectedChoiceIndexes.size>0;
       const hasColorOnlySelection=!!state.source&&state.colorSelections.length>0&&!!selectedRegion();
@@ -1242,7 +1279,11 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
           inputSha256:native.inputSha256,outputSha256:native.outputSha256,receipt:native.receipt,
           verifiedBy:native.verifiedBy}}};
     },
-    generate:()=>doEverything(),
+    generate:async()=>{
+      if(!explicitMakeMaskAction)throw Error("Press Make Mask to generate the selected mask.");
+      explicitMakeMaskAction=false;
+      return doEverything();
+    },
     verifyLinuxCI:()=>verifyLinuxZip(),
     getLinuxStatus:()=>state.linuxCI||{status:"idle"},
     getStatus:()=>({ready:!!state.result,selectionPending:false,
