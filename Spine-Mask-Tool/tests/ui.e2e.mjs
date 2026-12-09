@@ -241,6 +241,63 @@ try{
  assert.equal(atlasZip.exported.skins[0].attachments.btn_again.fr.path,"fr",
   "exported attachment path must target the packed atlas region name");
  assert.equal(atlasZip.exported.slots.find(slot=>slot.attachment==="clip")?.attachment,"clip");
+ // Native .spine import must use the local project picker and read referenced artwork.
+ const nativePage=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
+ const nativeResources={
+  "skeleton.json":Buffer.from(JSON.stringify(skeleton())),
+  "images/body.png":colorFixturePng(),
+  "images/eyes.png":colorFixturePng()
+ };
+ const nativeEncoded=Object.fromEntries(Object.entries(nativeResources).map(([key,value])=>[key,value.toString("base64")]));
+ await nativePage.addInitScript(({resources})=>{
+  window.__nativeBridgeRequests=[];
+  window.addEventListener("message",event=>{
+   const request=event.data;
+   if(event.source!==window||request?.channel!=="spine-mask-native-v1"||request.type!=="request")return;
+   window.__nativeBridgeRequests.push(request.method);
+   const response={channel:"spine-mask-native-v1",type:"response",id:request.id,ok:true,result:null};
+   if(request.method==="ping")response.result={connected:true,protocol:"spinemask/1",platform:"Linux",
+    capabilities:["multi-slot-clipping","weighted-clipping","atlas-region-page-textures"]};
+   else if(request.method==="open_project")response.result={connected:true,open:false,reason:"no_unambiguous_open_spine_project"};
+   else if(request.method==="choose_project")response.result={connected:true,open:true,session:"fixture-session",
+    source:"fixture.spine",files:Object.entries(resources).map(([key,base64])=>{
+     const binary=atob(base64);return {key,name:key.split("/").pop(),size:binary.length};
+    })};
+   else if(request.method==="read_chunk"){
+    const base64=resources[request.params.key];
+    if(!base64){response.ok=false;response.error="FILE_NOT_IN_CURRENT_PROJECT";}
+    else{
+     const binary=atob(base64),offset=request.params.offset;
+     const chunk=binary.slice(offset,offset+48*1024);
+     response.result={key:request.params.key,offset,total:binary.length,
+      base64:btoa(chunk)};
+    }
+   }else{response.ok=false;response.error="UNEXPECTED_BRIDGE_METHOD:"+request.method;}
+   setTimeout(()=>window.postMessage(response,location.origin),0);
+  });
+ },{resources:nativeEncoded});
+ await nativePage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+ await nativePage.locator("#project-files").setInputFiles({
+  name:"fixture.spine",mimeType:"application/octet-stream",buffer:Buffer.from("native Spine project fixture")
+ });
+ await nativePage.waitForFunction(()=>{
+  const canvas=document.querySelector("#scene-preview");
+  if(!canvas)return false;
+  const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+  let colored=0;
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i]>100||pixels[i+2]>100)colored++;
+  return colored>500;
+ },{timeout:10000});
+ const nativeBridgeCalls=await nativePage.evaluate(()=>window.__nativeBridgeRequests);
+ assert.ok(nativeBridgeCalls.includes("choose_project"),
+  "uploading .spine must ask the local Bridge to select the saved project");
+ assert.ok(nativeBridgeCalls.includes("read_chunk"),
+  "native import must read the skeleton and referenced images from the local project");
+ assert.equal(nativeBridgeCalls.includes("begin_import"),false,
+  "uploading only .spine bytes cannot provide the referenced local textures");
+ assert.match(await nativePage.locator("#bridge-status").textContent(),/Project scene loaded/,
+  "the complete project scene must be assembled after native import");
+ await nativePage.close();
  assert.deepEqual(errors,[]);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({
