@@ -34,7 +34,9 @@
     throw new TypeError(label + ' has no decoded RGBA imageData or canvas');
   }
 
-  function applyRasterMask(data, width, height, options) {
+  function applyRasterMask(input) {
+    const { data, width, height } = input || {};
+    const options = input || {};
     const mask = options.mask;
     if (!mask || mask.disabled === true) return new Uint8ClampedArray(data);
     if (Number(mask.userMaskFeather || 0) > 0) throw new Error('Raster mask feather is not supported by the current exact renderer');
@@ -142,7 +144,7 @@
     for (const key of ['mask', 'realMask']) {
       const mask = input[key];
       if (!mask || mask.disabled === true) continue;
-      data = applyRasterMask(data, width, height, { ...input, mask });
+      data = applyRasterMask({ ...input, data, width, height, mask });
       applied.push(key);
     }
     if (input.vectorMask && input.vectorMask.disabled !== true) {
