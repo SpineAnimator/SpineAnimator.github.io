@@ -89,21 +89,27 @@ async function findSceneColorPoints(page){
   const drawWidth=canvas.width*fit,drawHeight=canvas.height*fit;
   const offsetX=(rect.width-drawWidth)/2,offsetY=(rect.height-drawHeight)/2;
   const data=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  let red=null,blue=null;
-  for(let y=0;y<canvas.height;y++){
-   for(let x=0;x<canvas.width;x++){
-    const p=(y*canvas.width+x)*4;
-    const r=data[p],g=data[p+1],b=data[p+2],a=data[p+3];
-    if(a<150)continue;
-    if(!red&&x<canvas.width/2&&r>120&&r>g*2&&r>b*2)red={x,y};
-    if(!blue&&x>=canvas.width/2&&b>120&&b>g*2&&b>r*2)blue={x,y};
-    if(red&&blue)break;
-   }
-   if(red&&blue)break;
+  const red=[],blue=[];
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+   const p=(y*canvas.width+x)*4;
+   const r=data[p],g=data[p+1],b=data[p+2],a=data[p+3];
+   if(a<150)continue;
+   if(x<canvas.width/2&&r>120&&r>g*2&&r>b*2)red.push({x,y});
+   if(x>=canvas.width/2&&b>120&&b>g*2&&b>r*2)blue.push({x,y});
   }
-  const pos=point=>({x:offsetX+point.x*fit,y:offsetY+point.y*fit});
-  return {red:red&&pos(red),blue:blue&&pos(blue),
-   raw:{red,blue,rect:{width:rect.width,height:rect.height},canvas:{width:canvas.width,height:canvas.height},
+  const center=points=>{
+   if(!points.length)return null;
+   const bounds=points.reduce((box,p)=>({
+    left:Math.min(box.left,p.x),right:Math.max(box.right,p.x),
+    top:Math.min(box.top,p.y),bottom:Math.max(box.bottom,p.y)
+   }),{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
+   return {x:Math.round((bounds.left+bounds.right)/2),y:Math.round((bounds.top+bounds.bottom)/2)};
+  };
+  const pos=point=>point?{x:offsetX+point.x*fit,y:offsetY+point.y*fit}:null;
+  const redCenter=center(red),blueCenter=center(blue);
+  return {red:pos(redCenter),blue:pos(blueCenter),
+   raw:{red:redCenter,blue:blueCenter,redPixels:red.length,bluePixels:blue.length,
+    rect:{width:rect.width,height:rect.height},canvas:{width:canvas.width,height:canvas.height},
     fit,offsetX,offsetY,drawWidth,drawHeight}};
  });
 }
@@ -140,10 +146,15 @@ try{
  assert.equal(await page.locator(".selection-panel").count(),0);
  assert.equal(await page.locator("#selection-tree").count(),0);
  await importFixture(page);
- const picks=await findSceneColorPoints(page);
- assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions");
+ let picks=await findSceneColorPoints(page);
+ assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
  const scene=page.locator("#scene-preview");
  await scene.click({position:picks.blue});
+ await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
+ // Adding a color chip can resize the responsive preview; recalculate the
+ // second pick against the current canvas rectangle, not its stale position.
+ picks=await findSceneColorPoints(page);
+ assert.ok(picks.red,"red target must remain visible after the first color sample");
  await scene.click({position:picks.red});
  await page.waitForTimeout(250);
  const diagnostics=await page.evaluate(()=>({
