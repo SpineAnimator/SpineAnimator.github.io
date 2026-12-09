@@ -1,10 +1,10 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=single-region-autoselect-20261203";
+import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=canvas-eyedropper-alt-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [] };
+const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
 let quickPickerArmed = false;
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
@@ -234,7 +234,7 @@ function weightedMaskVertices(composition,maskPoints){
 }
 async function generateSelectedObjects(){
  const entries=state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex));if(!entries.length)throw Error("Select an object in the tree.");
- const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked});
+ const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked,colorSelections:state.colorSelections});
  const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
  const distinctBones=new Set(c.items.map(item=>item.boneName));
  const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
@@ -382,6 +382,8 @@ async function addFiles(fileList, fromBridge = false) {
   } catch (e) { status(e.message, true); }
 }
 function selectSource(fromPicker = false) {
+  state.colorSelections = [];
+  renderColorSelections();
   const selected = targetInput.value === "" ? null : (state.choices?.[Number(targetInput.value)] || null);
   const picker = $("image-source");
   if (!fromPicker) {
@@ -443,6 +445,47 @@ function createMaskedTexture(mask,w,h,secondImage=null){
   paint.globalCompositeOperation="source-over";
   return texture;
 }
+function drawColorSelectionPreview() {
+  if (!state.source || !state.colorSelections.length) return;
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = pixels.data, count = canvas.width * canvas.height;
+  const base = new Uint8Array(count);
+  for (let i = 0; i < count; i++) base[i] = data[i * 4 + 3] >= 24 ? 1 : 0;
+  const includes = state.colorSelections.filter(rule => rule.mode === "include");
+  const excludes = state.colorSelections.filter(rule => rule.mode === "exclude");
+  const included = includes.length
+    ? applyColorSelection(base, pixels, includes)
+    : base;
+  const excluded = new Uint8Array(count);
+  for (const rule of excludes) {
+    const matched = applyColorSelection(base, pixels, [
+      { mode: "include", color: rule.color, tolerance: rule.tolerance }
+    ]);
+    for (let i = 0; i < count; i++) if (matched[i]) excluded[i] = 1;
+  }
+  const overlay = ctx.createImageData(canvas.width, canvas.height);
+  for (let i = 0; i < count; i++) {
+    if (!base[i]) continue;
+    const p = i * 4;
+    if (excluded[i]) {
+      overlay.data[p] = 255;
+      overlay.data[p + 1] = 48;
+      overlay.data[p + 2] = 48;
+      overlay.data[p + 3] = 160;
+    } else if (included[i]) {
+      overlay.data[p] = 42;
+      overlay.data[p + 1] = 220;
+      overlay.data[p + 2] = 155;
+      overlay.data[p + 3] = 112;
+    } else if (includes.length) {
+      overlay.data[p] = 0;
+      overlay.data[p + 1] = 0;
+      overlay.data[p + 2] = 0;
+      overlay.data[p + 3] = 150;
+    }
+  }
+  ctx.putImageData(overlay, 0, 0);
+}
 function showPreview(mask) {
   if(!state.source)return;
   const w=state.source.width,h=state.source.height;
@@ -450,7 +493,13 @@ function showPreview(mask) {
   canvas.width=Math.max(1,Math.round(w*scale));
   canvas.height=Math.max(1,Math.round(h*scale));
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  if(!mask){ctx.drawImage(state.source,0,0,canvas.width,canvas.height);return;}
+  if(!mask || state.colorSelections.length){
+    // While choosing colors, keep the original artwork visible so included
+    // and excluded regions can be inspected before regenerating the mask.
+    ctx.drawImage(state.source,0,0,canvas.width,canvas.height);
+    drawColorSelectionPreview();
+    return;
+  }
   const texture=createMaskedTexture(mask,canvas.width,canvas.height,state.fillImage||null);
   ctx.drawImage(texture,0,0);
   if(!$("show-points").checked)return; // no routing outlines in normal preview
@@ -463,6 +512,125 @@ function showPreview(mask) {
   if(mask.points.length<1200)for(const [x,y] of mask.points)
     ctx.fillRect(x*sx-1,y*sy-1,2,2);
 }
+
+const COLOR_SAMPLE_TOLERANCE = 24;
+function colorHex(color) {
+  return color.map(value => Math.max(0, Math.min(255, Math.round(value)))
+    .toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+function colorSamplesMatch(a, b) {
+  return a.color.every((value, i) => Math.abs(value - b[i]) <= 2);
+}
+function renderColorSelections() {
+  const root = $("color-picks");
+  if (!root) return;
+  root.replaceChildren();
+  state.colorSelections.forEach((rule, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "color-pick-chip " + rule.mode;
+    button.dataset.colorIndex = String(index);
+    button.style.setProperty("--sample-color", "rgb(" + rule.color.join(",") + ")");
+    const sign = rule.mode === "exclude" ? "−" : "+";
+    button.textContent = sign + " #" + colorHex(rule.color) + " ×";
+    button.title = "Remove this " + rule.mode + " color sample";
+    root.append(button);
+  });
+  $("clear-color-picks").disabled = state.colorSelections.length === 0;
+  $("color-pick-help").textContent = state.colorSelections.length
+    ? "Click = include · Option/Alt-click = exclude · " + state.colorSelections.length + " color rule(s)"
+    : "Click a color to include it; hold Option/Alt and click to subtract it.";
+}
+function imagePixelAt(source, x, y) {
+  const probe = document.createElement("canvas");
+  probe.width = 1;
+  probe.height = 1;
+  const probeContext = probe.getContext("2d", { willReadFrequently: true });
+  probeContext.imageSmoothingEnabled = false;
+  probeContext.drawImage(source, x, y, 1, 1, 0, 0, 1, 1);
+  const pixel = probeContext.getImageData(0, 0, 1, 1).data;
+  return { color: [pixel[0], pixel[1], pixel[2]], alpha: pixel[3] };
+}
+function previewPixelCoordinates(event) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height || !canvas.width || !canvas.height) return null;
+  // The canvas uses object-fit:contain; account for the centered letterbox.
+  const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+  const drawWidth = canvas.width * scale, drawHeight = canvas.height * scale;
+  const left = rect.left + (rect.width - drawWidth) / 2;
+  const top = rect.top + (rect.height - drawHeight) / 2;
+  const localX = event.clientX - left, localY = event.clientY - top;
+  if (localX < 0 || localY < 0 || localX >= drawWidth || localY >= drawHeight) return null;
+  return {
+    x: Math.max(0, Math.min(state.source.width - 1, Math.floor(localX / drawWidth * state.source.width))),
+    y: Math.max(0, Math.min(state.source.height - 1, Math.floor(localY / drawHeight * state.source.height)))
+  };
+}
+function handlePreviewColorPick(event) {
+  if (!state.source) return;
+  const point = previewPixelCoordinates(event);
+  if (!point) return;
+  let sample;
+  try {
+    sample = imagePixelAt(state.source, point.x, point.y);
+  } catch (error) {
+    status("Eyedropper could not sample this pixel: " + error.message, true);
+    return;
+  }
+  if (sample.alpha < 24) {
+    status("Transparent pixel. Sample a visible color on the artwork.", true);
+    return;
+  }
+  const mode = event.altKey ? "exclude" : "include";
+  const existing = state.colorSelections.findIndex(rule =>
+    rule.mode === mode && colorSamplesMatch(rule, sample.color));
+  if (existing >= 0) {
+    state.colorSelections.splice(existing, 1);
+    status("Removed " + mode + " color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
+  } else {
+    if (state.colorSelections.length >= 24) {
+      status("The color selection is limited to 24 samples. Remove a sample before adding another.", true);
+      return;
+    }
+    state.colorSelections.push({
+      mode,
+      color: sample.color,
+      tolerance: COLOR_SAMPLE_TOLERANCE
+    });
+    status((mode === "exclude" ? "Excluded " : "Included ") +
+      "color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
+  }
+  clearResult();
+  showPreview();
+  renderColorSelections();
+  updateMakeButton();
+}
+canvas.addEventListener("click", handlePreviewColorPick);
+canvas.addEventListener("contextmenu", event => {
+  if (event.altKey) event.preventDefault();
+});
+$("color-picks").addEventListener("click", event => {
+  const button = event.target.closest("button[data-color-index]");
+  if (!button) return;
+  const index = Number(button.dataset.colorIndex);
+  if (!Number.isInteger(index) || index < 0 || index >= state.colorSelections.length) return;
+  state.colorSelections.splice(index, 1);
+  clearResult();
+  showPreview();
+  renderColorSelections();
+  updateMakeButton();
+  status("Removed color sample. Press Make Mask to update the contour.");
+});
+$("clear-color-picks").addEventListener("click", () => {
+  if (!state.colorSelections.length) return;
+  state.colorSelections = [];
+  clearResult();
+  showPreview();
+  renderColorSelections();
+  updateMakeButton();
+  status("Cleared all eyedropper color rules. Press Make Mask to rebuild the silhouette.");
+});
+
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob), a = document.createElement("a");
   a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
@@ -502,7 +670,7 @@ async function generate() {
     const wc = work.getContext("2d", { willReadFrequently: true });
     wc.clearRect(0, 0, aw, ah);
     wc.drawImage(state.source, 0, 0, aw, ah);
-    const settings = { highlightFaces: $("highlight-edges").checked };
+    const settings = { highlightFaces: $("highlight-edges").checked, colorSelections: state.colorSelections };
     const mask = imageMask(wc.getImageData(0,0,aw,ah), settings);
     if (mask.points.length < 3) throw Error("Clipping polygon must have at least 3 vertices.");
     const selected = selectedRegion();
@@ -700,6 +868,7 @@ $("highlight-edges").addEventListener("change", () => {
 Object.defineProperty(window,"SpineMaskAgentControl",{
   value:Object.freeze({
     getHighlightEdges:()=>$("highlight-edges").checked,
+    getColorSelections:()=>state.colorSelections.map(rule=>({...rule,color:[...rule.color]})),
     setHighlightEdges:enabled=>{
       $("highlight-edges").checked=!!enabled;
       return $("highlight-edges").checked;
@@ -780,6 +949,8 @@ $("download-png").addEventListener("click", async () => {
 });
 $("reset").addEventListener("click", () => {
   state.images = []; state.json = null; state.binary = null; state.source = null;
+  state.colorSelections = [];
+  renderColorSelections();
   state.bridge = null;
   state.sourceFile = null; state.choices = []; filesInput.value = "";
   $("project-files").value=""; $("project-folder").value="";
