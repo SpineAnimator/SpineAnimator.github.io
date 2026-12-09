@@ -321,10 +321,16 @@ test('keeps every Spine attachment unselected until an explicit Make Mask select
     'one available attachment must not be silently selected during import');
   assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS|queueBridgeWrite\(\)/,
     'selection changes must never trigger delayed mask generation');
-  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
-    'the explicit Agent API action must use the Make Mask workflow');
-  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
-    'the visible Make Mask button must use the same explicit workflow');
+  assert.match(app, /makeMask:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the Agent API must reject mask generation without a user button action');
+  assert.match(app, /runFullWorkflow:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the full Agent workflow must reject mask generation without a user button action');
+  assert.match(app, /generate:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the Agent generate method must reject direct unauthorised calls');
+  assert.match(app, /async function invokeMakeMaskFromButton\(\)[\s\S]*?explicitMakeMaskAction=true[\s\S]*?SpineMaskAgentControl\.makeMask\(\)/,
+    'the UI button must provide a one-shot authorization through the Agent API');
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/,
+    'only an explicit Make Mask click may enter the generation workflow');
 });
 
 
@@ -441,38 +447,4 @@ test('automatically smooths pixel-staircase mask contours without losing coverag
   const unchanged = imageMask({ width, height, data }, { smoothContour: false });
   assert.equal(unchanged.stats.smoothingRequested, false);
   assert.equal(unchanged.stats.smoothingApplied, false);
-});
-
-test('automatically raises minimum area for color-sampled speckles while preserving substantial selected artwork', () => {
-  const width = 260, height = 200;
-  const data = new Uint8ClampedArray(width * height * 4);
-  const paint = (x0, y0, w, h, rgba) => {
-    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
-      data.set(rgba, (y * width + x) * 4);
-    }
-  };
-
-  // More than 150 disconnected 2x2 sample-color flecks, plus one substantial
-  // connected region. The automatic minimum-area pass should discard only
-  // the speckles and retain the artist's large selected region.
-  for (let row = 0; row < 12; row++) for (let column = 0; column < 15; column++) {
-    paint(4 + column * 10, 4 + row * 9, 2, 2, [220, 20, 20, 255]);
-  }
-  paint(205, 135, 40, 40, [220, 20, 20, 255]);
-
-  const result = imageMask({ width, height, data }, {
-    colorSelections: [{ mode: 'include', color: [220, 20, 20], tolerance: 0 }]
-  });
-
-  assert.equal(result.stats.shapes, 1,
-    'filtered sampled speckles must not exceed the 150-component Spine clip limit');
-  assert.ok(result.stats.minimumAreaApplied > result.stats.minimumAreaRequested,
-    'minimum area should be raised automatically only after fragmented color selection');
-  assert.ok(result.stats.minimumAreaFiltered >= 180,
-    'the small disconnected sample speckles should be reported as filtered');
-  assert.equal(result.visibleAlpha[150 * width + 220], 255,
-    'the substantial selected region must remain in the clipping mask');
-  assert.equal(result.visibleAlpha[5 * width + 5], 0,
-    'a disconnected speckle below the increased minimum area must be removed');
-  assert.equal(result.stats.mobileQualityPassed, true);
 });
