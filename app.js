@@ -491,8 +491,8 @@
       throw Error('Unsupported PSD dimensions');
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
     if (!composite) throw Error('PSD composite is unavailable');
-    const layers = [], renderLayers = [], names = new Set();
-    function walk(container, visible = true, opacity = 1) {
+    const layers = [], renderLayers = [], names = new Set(), groupDiagnostics = [];
+    function walk(container, visible = true, opacity = 1, parentPath = []) {
       for (const layer of (container.children || []).slice().reverse()) {
         const enabled = visible && layer.hidden !== true;
         if (!enabled) continue;
@@ -501,7 +501,14 @@
         let alpha = layer.opacity === undefined ? 1 : Number(layer.opacity);
         if (alpha > 1) alpha /= 255;
         alpha = Math.max(0, Math.min(1, alpha * opacity));
-        if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
+        const layerPath = parentPath.concat(String(layer.name || 'unnamed'));
+        if (layer.children && layer.children.length) {
+          groupDiagnostics.push({path:layerPath, name:String(layer.name || 'unnamed'), opacity:alpha,
+            sourceOpacity:layer.opacity ?? null, blendMode:layer.blendMode || 'normal',
+            childCount:layer.children.length, hidden:layer.hidden === true});
+          walk(layer, enabled, alpha, layerPath);
+          continue;
+        }
         const original = canvasOf(layer.imageData || layer.canvas || layer);
         if (!original) continue;
         const canvas = document.createElement('canvas');
@@ -543,7 +550,10 @@
         layers.push({ id, image: effectedCanvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
         const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
-        renderLayers.push({ canvas: effectedCanvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
+        renderLayers.push({ canvas: effectedCanvas, bounds, diagnostic: { id, name: String(layer.name || id), path: layerPath,
+          sourceBounds:{x:Number(layer.left || 0),y:Number(layer.top || 0),width:original.width,height:original.height},
+          sourceOpacity:layer.opacity ?? null, effectiveOpacity:alpha, blendMode:layer.blendMode || 'normal',
+          effects, appliedEffects:effectResult.applied, effectOffset, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
       }
     }
     walk(psd);
@@ -564,7 +574,18 @@
       throw Error('PSD_RENDERING_PENDING: Photoshop effects and masks are not rasterized into source-layer PNGs: ' + renderingReadiness.blockedLayers.join('; ') + '. Export is blocked until the layer renderer bakes these features and composition parity passes.');
     const forward = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers));
     const reverse = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers.slice().reverse()));
-    const best = forward.meanAbsoluteError <= reverse.meanAbsoluteError ? forward : reverse;
+    const bestIsForward = forward.meanAbsoluteError <= reverse.meanAbsoluteError;
+    const best = bestIsForward ? forward : reverse;
+    if (window.__SA_DEBUG_PSD__ === true) {
+      window.__SA_PSD_DIAGNOSTICS__ = {
+        version:1, width:psd.width, height:psd.height, colorMode:psd.colorMode ?? null,
+        bitsPerChannel:psd.bitsPerChannel ?? null, channels:psd.channels ?? null,
+        rootChildCount:(psd.children || []).length, groupCount:groupDiagnostics.length,
+        groups:groupDiagnostics, leaves:renderLayers.map(item=>item.diagnostic),
+        comparison:{forward,reverse,bestOrder:bestIsForward?'current':'reverse'},
+        compositeSource:psd.imageData ? 'imageData' : psd.canvas ? 'canvas' : 'root'
+      };
+    }
     if (!best.equivalent) {
       const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
       const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
