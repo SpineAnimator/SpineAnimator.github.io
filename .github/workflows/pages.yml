@@ -921,7 +921,7 @@ jobs:
             const [selectedRegionZipDownload]=await Promise.all([
               page.waitForEvent('download'),page.locator('#do-all').click()
             ]);
-            await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'));
+            await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('1 SLOT MASKS'));
             const selectedRegionZipPath=path.join(os.tmpdir(),'mask-selected-region-spine.zip');
             await selectedRegionZipDownload.saveAs(selectedRegionZipPath);
             const selectedRegionEntries=execFileSync('unzip',['-Z1',selectedRegionZipPath],{encoding:'utf8'}).trim().split(/\r?\n/);
@@ -1012,7 +1012,7 @@ jobs:
             const [completeDownload]=await Promise.all([
               page.waitForEvent('download'),page.locator('#do-all').click()
             ]);
-            await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'));
+            await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('1 SLOT MASKS'));
             assert.equal(await page.locator('#download-json').isEnabled(),true);
             console.log('MASK_TOOL_PROJECT_FOLDER_MANUAL_MAKE_MASK_PASS');
             const completePath=path.join(os.tmpdir(),'mask-with-hotspot.zip');
