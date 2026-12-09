@@ -45,6 +45,7 @@ test("quick Spine bridge health checks fail fast so browser file fallback is rea
   assert.match(app, /requestBridge\("ping",\{\},auto\?1200:2500\)/);
   assert.match(app, /\$\("quick-choose-project"\)\.addEventListener\("click",\s*\(\)\s*=>\s*\{[\s\S]*?\$\("project-files"\)\.click\(\)/,
     "the visible project chooser must open the multi-file picker directly after the explicit user click");
+    "the visible project chooser must open the multi-file picker directly after the explicit user click");
 });
 
 
