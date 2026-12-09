@@ -523,7 +523,8 @@
         const effectResult = effectRasterizer.rasterizeLayerEffects({
           width: canvas.width, height: canvas.height,
           data: context.getImageData(0, 0, canvas.width, canvas.height).data,
-          effects: layer.effects
+          effects: layer.effects,
+          globalAngle: Number.isFinite(psd.globalAngle) ? psd.globalAngle : undefined
         });
         const effectWidth = effectResult.width || canvas.width;
         const effectHeight = effectResult.height || canvas.height;
