@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, lastScenePickDiagnostic: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
+const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, lastScenePickDiagnostic: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [], sceneColorPickMode: false };
 
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
@@ -278,6 +278,7 @@ function scenePointFromEvent(event){
   return{x:x/drawWidth*sceneCanvas.width,y:y/drawHeight*sceneCanvas.height};
 }
 function selectSceneObject(event){
+  if(state.sceneColorPickMode){handleSceneColorPick(event);return;}
   const scene=state.scene,point=scenePointFromEvent(event);
   if(!scene||!point){
     state.lastScenePickDiagnostic={received:true,sceneReady:!!scene,canvasPoint:point||null,hit:null,checks:[]};
@@ -746,8 +747,8 @@ function renderColorSelections() {
   });
   $("clear-color-picks").disabled = state.colorSelections.length === 0;
   $("color-pick-help").textContent = state.colorSelections.length
-    ? "Click = include · Option/Alt-click = exclude · " + state.colorSelections.length + " color rule(s)"
-    : "Click a color to include it; hold Option/Alt and click to subtract it.";
+    ? "Full Preview · click = include · Option/Alt-click = exclude · " + state.colorSelections.length + " color rule(s)"
+    : "Enable Pick colors on Full Preview; Option/Alt-click subtracts a color.";
 }
 function imagePixelAt(source, x, y) {
   const probe = document.createElement("canvas");
@@ -759,63 +760,73 @@ function imagePixelAt(source, x, y) {
   const pixel = probeContext.getImageData(0, 0, 1, 1).data;
   return { color: [pixel[0], pixel[1], pixel[2]], alpha: pixel[3] };
 }
-function previewPixelCoordinates(event) {
-  const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height || !canvas.width || !canvas.height) return null;
-  // The canvas uses object-fit:contain; account for the centered letterbox.
-  const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
-  const drawWidth = canvas.width * scale, drawHeight = canvas.height * scale;
-  const left = rect.left + (rect.width - drawWidth) / 2;
-  const top = rect.top + (rect.height - drawHeight) / 2;
-  const localX = event.clientX - left, localY = event.clientY - top;
-  if (localX < 0 || localY < 0 || localX >= drawWidth || localY >= drawHeight) return null;
-  return {
-    x: Math.max(0, Math.min(state.source.width - 1, Math.floor(localX / drawWidth * state.source.width))),
-    y: Math.max(0, Math.min(state.source.height - 1, Math.floor(localY / drawHeight * state.source.height)))
-  };
-}
-function handlePreviewColorPick(event) {
-  if (!state.source) return;
-  const point = previewPixelCoordinates(event);
-  if (!point) return;
-  let sample;
-  try {
-    sample = imagePixelAt(state.source, point.x, point.y);
-  } catch (error) {
-    status("Eyedropper could not sample this pixel: " + error.message, true);
+function applyColorSample(sample,event){
+  if(!sample||sample.alpha<24){
+    status("Transparent pixel. Sample visible artwork on Full Preview.",true);
     return;
   }
-  if (sample.alpha < 24) {
-    status("Transparent pixel. Sample a visible color on the artwork.", true);
-    return;
-  }
-  const mode = event.altKey ? "exclude" : "include";
-  const existing = state.colorSelections.findIndex(rule =>
-    rule.mode === mode && colorSamplesMatch(rule, sample.color));
-  if (existing >= 0) {
-    state.colorSelections.splice(existing, 1);
-    status("Removed " + mode + " color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
-  } else {
-    if (state.colorSelections.length >= 24) {
-      status("The color selection is limited to 24 samples. Remove a sample before adding another.", true);
+  const mode=event.altKey?"exclude":"include";
+  const existing=state.colorSelections.findIndex(rule=>
+    rule.mode===mode&&colorSamplesMatch(rule,sample.color));
+  if(existing>=0){
+    state.colorSelections.splice(existing,1);
+    status("Removed "+mode+" color #"+colorHex(sample.color)+". Press Make Mask to update the contour.");
+  }else{
+    if(state.colorSelections.length>=24){
+      status("The color selection is limited to 24 samples. Remove a sample before adding another.",true);
       return;
     }
-    state.colorSelections.push({
-      mode,
-      color: sample.color,
-      tolerance: COLOR_SAMPLE_TOLERANCE
-    });
-    state.editorOpenResult = null;
-    status((mode === "exclude" ? "Excluded " : "Included ") +
-      "color #" + colorHex(sample.color) + ". Press Make Mask to update the contour.");
+    state.colorSelections.push({mode,color:sample.color,tolerance:COLOR_SAMPLE_TOLERANCE});
+    state.editorOpenResult=null;
+    status((mode==="exclude"?"Excluded ":"Included ")+
+      "color #"+colorHex(sample.color)+" from Full Preview. Press Make Mask to update the contour.");
   }
   clearResult();
   showPreview();
   renderColorSelections();
   updateMakeButton();
 }
+function handleSceneColorPick(event){
+  const scene=state.scene,point=scenePointFromEvent(event);
+  if(!scene||!point)return;
+  const world=[
+    scene.minX+(point.x-scene.offsetX)/scene.scale,
+    scene.maxY-(point.y-scene.offsetY)/scene.scale
+  ];
+  let sample=null;
+  try{
+    for(let index=scene.items.length-1;index>=0;index--){
+      const item=scene.items[index],local=pointThroughMatrix(item.inverse,world);
+      const x=Math.floor(local[0]),y=Math.floor(local[1]);
+      if(x<0||y<0||x>=item.im.width||y>=item.im.height)continue;
+      const candidate=imagePixelAt(item.im,x,y);
+      if(candidate.alpha>=24){sample=candidate;break;}
+    }
+  }catch(error){
+    status("Full Preview eyedropper failed: "+error.message,true);
+    return;
+  }
+  if(!sample){
+    status("No visible artwork at this point. Pick a non-transparent pixel.",true);
+    return;
+  }
+  applyColorSample(sample,event);
+}
+function setSceneColorPickMode(enabled){
+  state.sceneColorPickMode=!!enabled;
+  const button=$("scene-color-pick");
+  button.setAttribute("aria-pressed",String(state.sceneColorPickMode));
+  button.textContent=state.sceneColorPickMode
+    ?"Color picker active · click to sample"
+    :"Pick colors on Full Preview";
+  sceneCanvas.style.cursor=state.sceneColorPickMode?"crosshair":"pointer";
+  status(state.sceneColorPickMode
+    ?"Full Preview color picker active · click includes; Option/Alt-click excludes. Object selection is paused."
+    :"Full Preview color picker off · click artwork to select its layer.");
+  return state.sceneColorPickMode;
+}
 sceneCanvas.addEventListener("click",selectSceneObject);
-canvas.addEventListener("click", handlePreviewColorPick);
+$("scene-color-pick").addEventListener("click",()=>setSceneColorPickMode(!state.sceneColorPickMode));
 canvas.addEventListener("contextmenu", event => {
   if (event.altKey) event.preventDefault();
 });
@@ -1082,6 +1093,8 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
   value:Object.freeze({
     getHighlightEdges:()=>$("highlight-edges").checked,
     getColorSelections:()=>state.colorSelections.map(rule=>({...rule,color:[...rule.color]})),
+    getSceneColorPickMode:()=>state.sceneColorPickMode,
+    setSceneColorPickMode:enabled=>setSceneColorPickMode(enabled),
     getScenePickDiagnostic:()=>state.lastScenePickDiagnostic,
     setHighlightEdges:enabled=>{
       $("highlight-edges").checked=!!enabled;
@@ -1174,6 +1187,7 @@ $("download-png").addEventListener("click", async () => {
 });
 $("reset").addEventListener("click", () => {
   state.images = []; state.json = null; state.binary = null; state.source = null;state.scene=null;
+  setSceneColorPickMode(false);
   state.colorSelections = [];
   renderColorSelections();
   state.bridge = null;
