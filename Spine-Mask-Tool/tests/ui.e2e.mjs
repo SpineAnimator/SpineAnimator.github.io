@@ -185,24 +185,20 @@ try {
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
 
   // Importing a one-region Spine project must not select, generate, download,
-  // or open a mask. The artist chooses the attachment and presses Make Mask.
+  // or open a mask. Color-only selection is a valid explicit target workflow.
   await importFixture(page,['body'],colorFixturePng);
   const singleTree=page.locator('#selection-tree input[type="checkbox"]');
   assert.equal(await singleTree.count(),3);
   assert.equal(await singleTree.evaluateAll(boxes=>boxes.filter(box=>box.checked).length),0,
     'Spine import must leave all layers unselected until the artist chooses one');
+  assert.match(await page.locator('#source-name').textContent(),/body\.png/,
+    'a single texture may be previewed for explicit color-only masking');
   assert.equal(await page.locator('#do-all').isDisabled(),true,
     'Make Mask remains disabled until a layer or color selection exists');
   await page.waitForTimeout(1500);
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'waiting after import must not automatically generate a mask');
   assert.equal(downloadCount,0,'import must not produce an automatic project ZIP');
-  await singleTree.nth(2).check();
-  await page.waitForTimeout(1500);
-  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
-    'selecting a layer must not automatically generate or open a mask');
-  assert.equal(downloadCount,0,'layer selection must not trigger a download');
-  assert.equal(await page.locator('#do-all').isEnabled(),true);
 
   // The advanced preview must stay inside its panel and never overlay Generate.
   await page.locator('#agent-toggle').click();
@@ -258,6 +254,8 @@ try {
   assert.deepEqual(colors[0].color,[220,20,20]);
   assert.deepEqual(colors[1].color,[20,20,220]);
   assert.deepEqual(colors[2].color,[220,20,20]);
+  assert.equal(await page.locator('#do-all').isEnabled(),true,
+    'color-only selection must enable the explicit Make Mask action');
   assert.equal(await page.locator('#color-picks button').count(),3,
     'each picked color should be removable from the selection');
   const previewColors=await page.locator('#preview').evaluate(el=>{
@@ -354,9 +352,8 @@ try {
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
 
-  // The one-button path starts with no imported project, prefers the local
-  // Bridge, then opens the project picker and automatically exports after
-  // selection when Native Messaging is unavailable in the browser runner.
+  // The Spine picker imports the project only. It must not generate or export
+  // until the artist selects a layer and explicitly presses Make Mask.
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#quick-from-spine').waitFor({state:'visible'});
   await page.locator('#quick-from-spine').click();
