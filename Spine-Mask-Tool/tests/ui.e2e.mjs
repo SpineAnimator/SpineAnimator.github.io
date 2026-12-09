@@ -200,8 +200,8 @@ try{
   await installPage.locator("#bridge-setup summary").click();
   const help=await installPage.locator("#bridge-setup").innerText();
   assert.match(help,/do not install an extension or agent separately/i);
-  assert.doesNotMatch(help,/INSTALL\\.command/);
-  if(platform==="MacIntel")assert.match(help,/SpineMaskInstaller\\.app/);
+  assert.doesNotMatch(help,/INSTALL[.]command/);
+  if(platform==="MacIntel")assert.match(help,/SpineMaskInstaller[.]app/);
   await installPage.close();
  }
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
