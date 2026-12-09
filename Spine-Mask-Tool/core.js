@@ -203,6 +203,18 @@ export function imageMask(image, options = {}) {
   const simultaneous = Math.max(1, Math.min(120, Math.round(Number(options.concurrentSkeletons ?? 30) || 30)));
   const vertexBudget = Math.min(320, Math.max(80, Math.floor(7200 / simultaneous)));
   const optimized = reduceContourVertices(polygon, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied);
+  if (!optimized.qualityPassed && highlight.applied && !options.colorSelections?.length) {
+    // The optional light-face contour can be too detailed for the aggregate
+    // mobile budget even though the original alpha silhouette is still safe.
+    // Retry against the full source alpha, preserving counters and all artwork.
+    // Never do this after an explicit eyedropper choice: that would restore
+    // pixels the artist deliberately excluded.
+    const fallback = imageMask(image, { ...options, highlightFaces: false });
+    fallback.stats.highlightRequested = true;
+    fallback.stats.highlightApplied = false;
+    fallback.stats.highlightReason = "mobile_quality_fallback";
+    return fallback;
+  }
   if (!optimized.qualityPassed) {
     throw Error("Mobile clipping budget (" + vertexBudget +
       " vertices at " + simultaneous + " skeletons) cannot preserve light faces and holes safely.");
