@@ -390,12 +390,29 @@
         const effect=items[i];
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
-        if(key==='dropShadow'){shadows.push(effect);continue;}\n        if(key==='innerShadow'){innerShadows.push(effect);continue;}\n        if(key==='bevel'){bevels.push(effect);continue;}
+        if(key==='dropShadow'){shadows.push(effect);continue;}
+        if(key==='innerShadow'){innerShadows.push(effect);continue;}
+        if(key==='bevel'){bevels.push(effect);continue;}
         try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
-    if(innerShadows.length){\n      try{\n        const resolutionScale=finite(input.resolutionScale,1),effectScale=finite(effects.scale,resolutionScale);\n        if(!(effectScale>0))throw new Error('innerShadow resolution scale must be positive');\n        applyInnerShadows(data,outWidth,outHeight,innerShadows,effectScale,input.globalAngle);applied.push('innerShadow');\n      }catch(error){unsupported.push('innerShadow: '+String(error.message||error));}\n    }\n    if(bevels.length){\n      try{\n        if(bevels.length!==1)throw new Error('multiple bevel instances are not supported');\n        const resolutionScale=finite(input.resolutionScale,1),effectScale=finite(effects.scale,resolutionScale);\n        if(!(effectScale>0))throw new Error('bevel resolution scale must be positive');\n        applySmoothInnerBevel(data,outWidth,outHeight,bevels[0],effectScale,input.globalAngle);applied.push('bevel');\n      }catch(error){unsupported.push('bevel: '+String(error.message||error));}\n    }\n    if(shadows.length){
+    if(innerShadows.length){
+      try{
+        const resolutionScale=finite(input.resolutionScale,1),effectScale=finite(effects.scale,resolutionScale);
+        if(!(effectScale>0))throw new Error('innerShadow resolution scale must be positive');
+        applyInnerShadows(data,outWidth,outHeight,innerShadows,effectScale,input.globalAngle);applied.push('innerShadow');
+      }catch(error){unsupported.push('innerShadow: '+String(error.message||error));}
+    }
+    if(bevels.length){
+      try{
+        if(bevels.length!==1)throw new Error('multiple bevel instances are not supported');
+        const resolutionScale=finite(input.resolutionScale,1),effectScale=finite(effects.scale,resolutionScale);
+        if(!(effectScale>0))throw new Error('bevel resolution scale must be positive');
+        applySmoothInnerBevel(data,outWidth,outHeight,bevels[0],effectScale,input.globalAngle);applied.push('bevel');
+      }catch(error){unsupported.push('bevel: '+String(error.message||error));}
+    }
+    if(shadows.length){
       try{
         const resolutionScale=finite(input.resolutionScale,1);
         const effectScale=finite(effects.scale,resolutionScale);
