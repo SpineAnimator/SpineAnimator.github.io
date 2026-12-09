@@ -331,6 +331,15 @@
       data[p+c]=Math.round(data[p+c]*(1-a)+blended*a);
     }
   }
+  function contourValue(contour,value){
+    if(!contour||!Array.isArray(contour.curve)||contour.curve.length<2)return clamp(value);
+    if(contour.curve.some(p=>p.curved===true))throw Error('curved Photoshop effect contours are unsupported');
+    const points=contour.curve.slice().sort((a,b)=>a.x-b.x),x=clamp(value)*255;
+    if(x<=points[0].x)return clamp(points[0].y/255);
+    if(x>=points[points.length-1].x)return clamp(points[points.length-1].y/255);
+    for(let i=0;i<points.length-1;i++){const a=points[i],b=points[i+1];if(x>=a.x&&x<=b.x){const t=(x-a.x)/Math.max(1,b.x-a.x);return clamp((a.y+(b.y-a.y)*t)/255);}}
+    return clamp(value);
+  }
   function applyInnerShadows(data,width,height,shadows,effectScale,globalAngle){
     for(const effect of shadows){
       const size=effectPixels(effect.size,0)*effectScale,distance=effectPixels(effect.distance,0)*effectScale;
@@ -349,7 +358,7 @@
       const color=effect.color||{r:0,g:0,b:0},opacity=clamp(finite(effect.opacity,1)),mode=effect.blendMode||'multiply';
       for(let i=0;i<alpha.length;i++){
         if(alpha[i]<=0)continue;
-        const edge=clamp((1-blurred[i]+choke/Math.max(1,size+choke))*alpha[i]);
+        const edge=contourValue(effect.contour,clamp((1-blurred[i]+choke/Math.max(1,size+choke))*alpha[i]));
         compositeEffectColor(data,i*4,color,edge*opacity,mode);
       }
     }
@@ -358,6 +367,8 @@
     const size=effectPixels(effect.size,0)*effectScale;
     if(size<=0)throw new Error('bevel size must be positive');
     if(effect.useTexture===true||effect.useShape===true)throw new Error('bevel texture/shape contours are unsupported');
+    if(effect.technique&&effect.technique!=='smooth')throw new Error('bevel technique '+effect.technique+' is unsupported');
+    if(effect.style&&!['inner bevel','outer bevel'].includes(effect.style))throw new Error('bevel style '+effect.style+' is unsupported');
     const alpha=new Float32Array(width*height),distance=new Float32Array(width*height);
     for(let i=0;i<alpha.length;i++){alpha[i]=data[i*4+3]/255;distance[i]=alpha[i]>0?1e6:0;}
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
@@ -389,7 +400,7 @@
       let nx=left-right,ny=up-down,nz=1;const length=Math.hypot(nx,ny,nz)||1;
       nx/=length;ny/=length;nz/=length;
       let light=(nx*lx+ny*ly+nz*lz)*direction;if(style==='outer bevel')light=-light;
-      const falloff=clamp(1-dist[i]/Math.max(1,size+soften)),intensity=Math.abs(light)*falloff,p=i*4;
+      const falloff=contourValue(effect.contour,clamp(1-dist[i]/Math.max(1,size+soften))),intensity=Math.abs(light)*falloff,p=i*4;
       if(light>=0)compositeEffectColor(data,p,highlight,intensity*hOpacity,hMode);
       else compositeEffectColor(data,p,shadow,intensity*sOpacity,sMode);
     }
@@ -424,6 +435,7 @@
   function applyVectorMask(data,width,height,mask,input){
     if(!mask||mask.disable===true)return false;
     if(!Array.isArray(mask.paths)||!mask.paths.length)throw new Error('invalid or unsupported path geometry');
+    const feather=finite(input.vectorMaskFeather,finite(mask.vectorMaskFeather,0));if(feather>0)throw new Error('vector-mask feather is unsupported');
     const polygons=mask.paths.map(flattenVectorPath),offset=input.vectorMaskOffset||{x:0,y:0};
     const density=clamp(finite(input.vectorMaskDensity,finite(mask.vectorMaskDensity,1)));
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
