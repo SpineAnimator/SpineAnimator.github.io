@@ -1201,6 +1201,24 @@ try {
   await page.locator('#sourceFile').setInputFiles({ name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
   await page.locator('#prepare').click();
   await page.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 90000 });
+  const pixelDataSemanticsTest = await page.evaluate(() => {
+    const convert = window.__saPsdPixelDataTestHooks?.toRgba8;
+    if (typeof convert !== 'function') throw new Error('PSD pixel conversion test hook was not installed');
+    return {
+      uint8: Array.from(convert(new Uint8ClampedArray([10,20,30,40]),1,1,'test uint8')),
+      uint16: Array.from(convert(new Uint16Array([0,32768,65535,65535]),1,1,'test uint16')),
+      float32: Array.from(convert(new Float32Array([0,0.25,1,0.5]),1,1,'test float32')),
+      semantics: [
+        window.__saPsdPixelDataTestHooks.semantics(new Uint8ClampedArray(4)),
+        window.__saPsdPixelDataTestHooks.semantics(new Uint16Array(4)),
+        window.__saPsdPixelDataTestHooks.semantics(new Float32Array(4))
+      ]
+    };
+  });
+  assert.deepEqual(pixelDataSemanticsTest.uint8, [10,20,30,40], '8-bit RGBA samples must remain unchanged');
+  assert.deepEqual(pixelDataSemanticsTest.uint16, [0,128,255,255], '16-bit RGBA must map through its high byte');
+  assert.deepEqual(pixelDataSemanticsTest.float32, [0,136,255,128], '32-bit linear RGB must be gamma-converted while alpha remains linear');
+  console.log('PSD_PIXEL_DATA_SEMANTICS', JSON.stringify(pixelDataSemanticsTest));
   const state = await page.evaluate(() => ({
     status: document.getElementById('leftStatus')?.textContent || '',
     layers: document.getElementById('layerCount')?.textContent || '',
@@ -1260,6 +1278,11 @@ try {
       'ImageData failures must identify the exact source buffer, dimensions, and channel count');
   }
   console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
+  console.log('PSD_REAL_FIXTURE_CHANNEL_SEMANTICS', JSON.stringify({
+    header: state.layerTreeDiagnostic?.header ?? null,
+    compositePixelData: state.layerTreeDiagnostic?.compositePixelData ?? null,
+    audit: state.compositeAudit
+  }));
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     const unsupportedReasonCounts = {};
   for (const item of state.unsupported) {
