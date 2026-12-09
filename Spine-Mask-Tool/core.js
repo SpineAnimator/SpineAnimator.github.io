@@ -83,13 +83,21 @@ export function imageMask(image, options = {}) {
   // the dark extrusion, mid-tones and highlights from actual image pixels.
   const highlightRequested = options.highlightFaces === true;
   const sourceMask = new Uint8Array(mask);
-  let highlight = { applied: false, reason: "disabled", weights: null, cutoff: 0 };
-  if (highlightRequested) highlight = findLightFaces(d, mask, total);
+  const hasColorSelections = Array.isArray(options.colorSelections) && options.colorSelections.length > 0;
+  let highlight = {
+    applied: false,
+    reason: hasColorSelections ? "explicit_color_selection" : "disabled",
+    weights: null,
+    cutoff: 0
+  };
+  // An explicit artist color sample is authoritative. Do not first reduce the
+  // source to inferred highlights, which can exclude the very color sampled.
+  if (highlightRequested && !hasColorSelections) highlight = findLightFaces(d, mask, total);
   if (highlight.applied) mask.set(highlight.binary);
-  if (options.colorSelections?.length) {
-    mask.set(applyColorSelection(mask, { width: w, height: h, data: d }, options.colorSelections));
+  if (hasColorSelections) {
+    mask.set(applyColorSelection(sourceMask, { width: w, height: h, data: d }, options.colorSelections));
   }
-  const colorSelectedMask = options.colorSelections?.length ? new Uint8Array(mask) : null;
+  const colorSelectedMask = hasColorSelections ? new Uint8Array(mask) : null;
   let comps = regions(mask, w, h, 1);
   const componentsBeforeMinimumArea = comps.length;
   let removed = 0;
