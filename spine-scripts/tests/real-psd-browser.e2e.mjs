@@ -638,6 +638,7 @@ try {
         maxChannelDelta: { red: 0, green: 0, blue: 0 },
         whiteMatteRoundTrip: {
           comparedPixels: 0, channelMismatchPixels: { red: 0, green: 0, blue: 0 },
+          belowMatteFloorPixels: { red: 0, green: 0, blue: 0 },
           maxChannelDelta: { red: 0, green: 0, blue: 0 }
         }
       };
@@ -702,8 +703,11 @@ try {
             if (delta > rawCompositeOfficialParity.maxChannelDelta[key])
               rawCompositeOfficialParity.maxChannelDelta[key] = delta;
             if (alpha > 0 && alpha < 255) {
+              const matteFloor = 255 * (1 - a);
+              if (rawPlanes[channelIndex][pixel] < matteFloor)
+                rawCompositeOfficialParity.whiteMatteRoundTrip.belowMatteFloorPixels[key]++;
               const expectedMatted = Math.max(0, Math.min(255,
-                Math.round(official.data[pixel * 4 + channelIndex] * a + 255 * (1 - a))));
+                Math.round(official.data[pixel * 4 + channelIndex] * a + matteFloor)));
               const matteDelta = Math.abs(rawPlanes[channelIndex][pixel] - expectedMatted);
               rawCompositeOfficialParity.whiteMatteRoundTrip.comparedPixels++;
               if (matteDelta) rawCompositeOfficialParity.whiteMatteRoundTrip.channelMismatchPixels[key]++;
