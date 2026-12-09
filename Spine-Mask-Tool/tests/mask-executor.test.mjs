@@ -406,3 +406,35 @@ test('applies eyedropper color rules before tracing one clipping contour', () =>
   assert.equal(at(34, 10), 255, 'included blue remains selected');
   assert.equal(result.stats.mobileQualityPassed, true);
 });
+
+test('automatically smooths pixel-staircase mask contours without losing coverage or counters', () => {
+  const width = 120, height = 72;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const top = x => 12 + (Math.floor(x / 4) % 2);
+  const bottom = x => 58 - (Math.floor(x / 5) % 2);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (y >= top(x) && y <= bottom(x)) {
+      const p = (y * width + x) * 4;
+      data[p] = 190; data[p + 1] = 110; data[p + 2] = 55; data[p + 3] = 255;
+    }
+  }
+  // Preserve a transparent counter while smoothing the outer pixel staircase.
+  for (let y = 28; y < 40; y++) for (let x = 48; x < 70; x++) {
+    const p = (y * width + x) * 4;
+    data.fill(0, p, p + 4);
+  }
+
+  const result = imageMask({ width, height, data }, { smoothContour: true });
+  assert.equal(result.stats.smoothingRequested, true);
+  assert.equal(result.stats.smoothingApplied, true);
+  assert.ok(result.stats.smoothingDisplacementPixels > 0);
+  assert.ok(result.points.length >= 3 && result.points.length <= 240);
+  assert.equal(result.stats.mobileQualityPassed, true);
+  assert.equal(result.stats.innerHolesPreserved, true);
+  assert.equal(result.visibleAlpha[32 * width + 55], 0, 'transparent counter must remain excluded');
+  assert.equal(result.visibleAlpha[20 * width + 20], 255, 'interior artwork must remain covered');
+
+  const unchanged = imageMask({ width, height, data }, { smoothContour: false });
+  assert.equal(unchanged.stats.smoothingRequested, false);
+  assert.equal(unchanged.stats.smoothingApplied, false);
+});
