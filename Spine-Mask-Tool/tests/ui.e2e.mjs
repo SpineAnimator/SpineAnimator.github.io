@@ -143,7 +143,7 @@ async function makeZip(page,outDir) {
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
-  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:1000}});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
@@ -261,11 +261,16 @@ try {
     const width=el.width*fit,height=el.height*fit;
     return {left:r.left+(r.width-width)/2,top:r.top+(r.height-height)/2,width,height};
   });
-  const clickScene=async fraction=>page.mouse.click(
-    sceneBounds.left+sceneBounds.width*fraction,
-    sceneBounds.top+sceneBounds.height*.5
-  );
-  await clickScene(.48);
+  const sceneClickPoint={
+    x:sceneBounds.left+sceneBounds.width*.48,
+    y:sceneBounds.top+sceneBounds.height*.5
+  };
+  const sceneHitTarget=await page.evaluate(point=>
+    document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null,
+    sceneClickPoint);
+  assert.equal(sceneHitTarget,'scene-preview',
+    'scene canvas must own its visible artwork hitbox at 1280x720; actual hit target: '+sceneHitTarget);
+  await page.mouse.click(sceneClickPoint.x,sceneClickPoint.y);
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
     'clicking artwork in the assembled scene must select its Spine layer');
