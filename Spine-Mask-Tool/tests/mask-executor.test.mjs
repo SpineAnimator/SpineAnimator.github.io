@@ -519,3 +519,19 @@ test('automatically raises minimum area for color-sampled speckles while preserv
     'a disconnected speckle below the increased minimum area must be removed');
   assert.equal(result.stats.mobileQualityPassed, true);
 });
+
+
+test('Agent generation requires one-shot authorization from the visible Make Mask button', () => {
+  const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.match(app, /let explicitMakeMaskAction = false/);
+  assert.match(app, /makeMask:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'direct Agent makeMask must reject until the visible button is clicked');
+  assert.match(app, /runFullWorkflow:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the full Agent workflow must reject without explicit click authorization');
+  assert.match(app, /generate:async\(\)=>\{\s*if\(!explicitMakeMaskAction\)/,
+    'the legacy Agent generate entry point must not bypass Make Mask');
+  assert.match(app, /async function invokeMakeMaskFromButton\(\)[\s\S]*?explicitMakeMaskAction=true[\s\S]*?SpineMaskAgentControl\.makeMask\(\)/,
+    'only the explicit UI button handler may authorize generation');
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/);
+  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void invokeMakeMaskFromButton\(\)\)/);
+});
