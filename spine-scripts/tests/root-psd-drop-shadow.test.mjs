@@ -1,8 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
+const require = createRequire(import.meta.url);
+const { rasterizeLayerEffects } = require('../../layer-effects.js');
 const source = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
+
+test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffer', () => {
+  const width = 8, height = 6;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  for (let y = 2; y < 4; y++) for (let x = 2; x < 5; x++) {
+    const p = (y * width + x) * 4;
+    pixels[p] = 240; pixels[p + 1] = 180; pixels[p + 2] = 40; pixels[p + 3] = 255;
+  }
+  const result = rasterizeLayerEffects({
+    width, height, data: pixels,
+    effects: { dropShadow: { enabled: true, size: 3, distance: 5, choke: 0, angle: 45, opacity: 0.65, color: { r: 0, g: 0, b: 0 } } }
+  });
+  assert.ok(result.width > width, 'shadow must expand the output width');
+  assert.ok(result.height > height, 'shadow must expand the output height');
+  assert.equal(result.data.length, result.width * result.height * 4);
+  assert.ok(result.offset.x < 0 && result.offset.y < 0, 'expanded image must report its negative origin offset');
+  assert.ok(result.applied.includes('dropShadow'));
+  assert.deepEqual(result.unsupported, []);
+});
 
 test('PSD layer effects construct ImageData with the rasterized output dimensions', () => {
   assert.match(
