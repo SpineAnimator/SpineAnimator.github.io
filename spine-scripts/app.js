@@ -27,7 +27,7 @@
     if(on){let i=0;const paint=()=>{$('processingTitle').textContent=messages[i%messages.length][0];$('processingSub').textContent=messages[i%messages.length][1];i++;};paint();state.timer=setInterval(paint,1250);}
   }
   function bytesLabel(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
-  function checkedImageData(data,width,height,stage){
+  function validateImageDataBuffer(data,width,height,stage){
     const expectedLength=Number.isInteger(width)&&Number.isInteger(height)&&width>0&&height>0
       ? width*height*4 : null;
     const actualLength=data&&Number.isFinite(data.length)?data.length:null;
@@ -40,14 +40,17 @@
         ', actual '+(actualLength===null?'unavailable':actualLength)+
         ' (width='+width+', height='+height+').');
     }
-    return new ImageData(data,width,height);
+    return data;
+  }
+  function checkedImageData(data,width,height,stage){
+    return new ImageData(validateImageDataBuffer(data,width,height,stage),width,height);
   }
   function canvasOf(value,stage='PSD canvas'){
     if(!value)return null;
     if(value instanceof HTMLCanvasElement)return value;
     const image=value.imageData||value;
     if(image instanceof ImageData){
-      checkedImageData(image.data,image.width,image.height,stage+' (existing ImageData)');
+      validateImageDataBuffer(image.data,image.width,image.height,stage+' (existing ImageData)');
       const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
       c.getContext('2d').putImageData(image,0,0);return c;
     }
