@@ -442,3 +442,32 @@ test('automatically smooths pixel-staircase mask contours without losing coverag
   assert.equal(unchanged.stats.smoothingRequested, false);
   assert.equal(unchanged.stats.smoothingApplied, false);
 });
+
+
+test('filters tiny disconnected alpha noise with the default minimum area while retaining real artwork', () => {
+  const width = 220, height = 160;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x0, y0, w, h) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      data[(y * width + x) * 4 + 3] = 255;
+    }
+  };
+
+  // One meaningful artwork island and more than 150 isolated 2x2 alpha specks.
+  paint(10, 10, 46, 46);
+  let specks = 0;
+  for (let row = 0; row < 13 && specks < 151; row++) {
+    for (let column = 0; column < 12 && specks < 151; column++) {
+      paint(70 + column * 8, 8 + row * 8, 2, 2);
+      specks++;
+    }
+  }
+
+  const result = imageMask({ width, height, data });
+  assert.equal(result.stats.shapes, 1, 'tiny isolated noise must not create hundreds of mask shapes');
+  assert.ok(result.stats.ignored >= specks, 'the adaptive minimum area must report every discarded noise island');
+  assert.equal(result.visibleAlpha[20 * width + 20], 255, 'the main artwork must remain selected');
+  assert.equal(result.visibleAlpha[9 * width + 71], 0, 'a tiny disconnected speck must be excluded');
+  assert.ok(result.points.length >= 3 && result.points.length <= 240);
+  assert.equal(result.stats.mobileQualityPassed, true);
+});
