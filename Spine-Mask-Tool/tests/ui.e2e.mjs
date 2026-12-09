@@ -237,16 +237,16 @@ try {
   await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),2,
     'explicit attachment and its slot must be checked');
-  assert.match(await page.locator('#source-name').textContent(),/body\\.png/,
+  assert.match(await page.locator('#source-name').textContent(),/body\.png/,
     'selecting a Spine attachment must load its matching picture into the color preview');
   assert.ok(await page.locator('#preview').evaluate(el=>el.getContext('2d').getImageData(24,24,1,1).data[3]>0),
     'the selected texture must be visibly rendered before color picking');
   await imageChoices.nth(1).click();
-  assert.match(await page.locator('#source-name').textContent(),/eyes\\.png/,
+  assert.match(await page.locator('#source-name').textContent(),/eyes\.png/,
     'clicking a texture thumbnail must switch the color-sampling picture');
   assert.equal(await imageChoices.nth(1).getAttribute('aria-pressed'),'true');
   await imageChoices.nth(0).click();
-  assert.match(await page.locator('#source-name').textContent(),/body\\.png/);
+  assert.match(await page.locator('#source-name').textContent(),/body\.png/);
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]').nth(0).evaluate(el=>el.indeterminate),true,
     'parent bone must show a partial selection when only one of its two attachments is selected');
   const multi=await makeZip(page,outDir);
