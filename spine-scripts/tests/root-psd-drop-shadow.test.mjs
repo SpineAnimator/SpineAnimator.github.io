@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -46,3 +47,45 @@ test('PSD layer bounds include the rasterizer expansion offset', () => {
     'expanded shadow canvas must be positioned using its negative padding offset'
   );
 });
+
+test('root PSD canvas adapter rejects fractional dimensions before ImageData construction', () => {
+  const start = source.indexOf('  function canvasOf(');
+  const end = source.indexOf('\\n  function parse(', start);
+  assert.ok(start >= 0 && end > start, 'root PSD canvas adapter must remain available for focused tests');
+  const adapterSource = source.slice(start, end).trim();
+  const writes = [];
+  class FakeCanvas {
+    constructor() {
+      this.width = 0; this.height = 0;
+      this.context = { putImageData(image) { writes.push(image); }, drawImage() {} };
+    }
+    getContext() { return this.context; }
+  }
+  class FakeImageData {
+    constructor(data, width, height) {
+      if (!Number.isInteger(width) || !Number.isInteger(height) || data.length !== width * height * 4)
+        throw new RangeError('ImageData dimensions do not match RGBA buffer');
+      this.data = data; this.width = width; this.height = height;
+    }
+  }
+  const canvasOf = runInNewContext('(' + adapterSource + ')', {
+    HTMLCanvasElement: FakeCanvas,
+    document: { createElement: () => new FakeCanvas() },
+    ImageData: FakeImageData,
+    Uint8ClampedArray
+  });
+  const valid = canvasOf({ width: 2, height: 1, data: new Uint8Array(8) }, 'layer "valid"');
+  assert.equal(valid.width, 2);
+  assert.equal(valid.height, 1);
+  assert.equal(writes.length, 1);
+  assert.throws(
+    () => canvasOf({ width: 2.5, height: 1, data: new Uint8Array(10) }, 'layer "fractional"'),
+    /PSD_IMAGE_DATA_DIMENSIONS_INVALID.*fractional.*2.5×1/
+  );
+  assert.throws(
+    () => canvasOf({ width: 2, height: 1, data: new Uint8Array(7) }, 'layer "truncated"'),
+    /PSD_IMAGE_DATA_BUFFER_INVALID.*truncated.*7.*2×1.*8/
+  );
+  assert.equal(writes.length, 1, 'invalid input must not reach ImageData');
+});
+
