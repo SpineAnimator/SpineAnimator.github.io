@@ -151,6 +151,13 @@ try {
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
+  const combinedInstructions = 'Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.';
+  assert.equal(await page.locator('#scene-instructions').textContent(),combinedInstructions,
+    'the full-scene and color-sampling instructions must appear together in one caption');
+  assert.equal(await page.locator('.scene-caption').count(),1,
+    'the duplicate separate color-sampling caption must be removed');
+  assert.equal(await page.locator('#color-pick-help').textContent(),'No color samples selected.',
+    'the idle helper must not repeat the combined color-sampling instructions');
 
   // The quick workflow must not remove the advanced Agents interface or its
   // stable automation contract. Exercise both mode transitions in Chromium.
@@ -263,6 +270,7 @@ try {
   assert.deepEqual(colors[0].color,[220,20,20]);
   assert.deepEqual(colors[1].color,[20,20,220]);
   assert.deepEqual(colors[2].color,[220,20,20]);
+  assert.equal(await page.locator('#color-pick-help').textContent(),'3 color samples selected');
   assert.equal(await page.locator('#do-all').isEnabled(),true,
     'color-only selection must enable the explicit Make Mask action');
   assert.equal(await page.locator('#color-picks button').count(),3,
