@@ -178,9 +178,13 @@ test("Pages HTTPS verification expects the published connected-eyedropper app ca
 
 test("compact artist layout hides advanced controls without implicit grid rows", () => {
   const page = html();
-  assert.match(page, /body:not\\(\\.agent-mode\\) \\.chips[\\s\\S]*?body:not\\(\\.agent-mode\\) \\.fields[\\s\\S]*?display:\\s*none!important/);
-  assert.match(page, /body:not\\(\\.agent-mode\\) \\.control-panel[\\s\\S]*?display:\\s*none!important/);
-  assert.match(page, /body:not\\(\\.agent-mode\\) \\.file-zone[\\s\\S]*?display:\\s*none!important/);
-  assert.match(page, /body:not\\(\\.agent-mode\\) \\.actions[\\s\\S]*?display:\\s*none!important/);
-  assert.match(page, /body:not\\(\\.agent-mode\\) \\.app-shell[\\s\\S]*?grid-template-areas:\\s*"header"\\s*"panels"\\s*"quick"\\s*"status"/);
+  const ruleStart = page.indexOf("body:not(.agent-mode) .chips");
+  const ruleEnd = page.indexOf("}", ruleStart);
+  assert.ok(ruleStart >= 0 && ruleEnd > ruleStart, "compact-only hidden-controls rule must exist");
+  const hiddenRule = page.slice(ruleStart, ruleEnd);
+  for (const selector of [".chips", ".fields", ".control-panel", ".file-zone", ".preview-head", ".actions"]) {
+    assert.ok(hiddenRule.includes("body:not(.agent-mode) " + selector), selector + " must stay hidden in compact mode");
+  }
+  assert.match(hiddenRule, /display:\\s*none!important/);
+  assert.match(page, /body:not\\(\\.agent-mode\\) \\.app-shell[\\s\\S]*?grid-template-areas:[\\s\\S]*?"header"\\s*"panels"\\s*"quick"\\s*"status"/);
 });
