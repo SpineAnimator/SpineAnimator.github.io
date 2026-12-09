@@ -384,6 +384,58 @@ try {
           rawRgbDecodeParity.decodeErrorCount++;
         }
       }
+      const rawLayerGeometryParity = {
+        layersCompared: 0, coordinateMismatchCount: 0, boundsMismatchCount: 0,
+        imageSizeMismatchCount: 0, nonIntegerCoordinateCount: 0,
+        maxCoordinateDelta: 0, mismatchSamples: []
+      };
+      for (let index = 0; index < rawLayersForRgb.length; index++) {
+        const rawLayer = rawLayersForRgb[index], decodedLayer = decodedLayersForRgb[index];
+        if (!decodedLayer) {
+          rawLayerGeometryParity.boundsMismatchCount++;
+          if (rawLayerGeometryParity.mismatchSamples.length < 8)
+            rawLayerGeometryParity.mismatchSamples.push({ index, reason: 'decoded layer missing' });
+          continue;
+        }
+        rawLayerGeometryParity.layersCompared++;
+        const rawBounds = {
+          left: Number(rawLayer.left), top: Number(rawLayer.top),
+          right: Number(rawLayer.right), bottom: Number(rawLayer.bottom)
+        };
+        const decodedBounds = {
+          left: Number(decodedLayer.left), top: Number(decodedLayer.top),
+          right: Number(decodedLayer.right), bottom: Number(decodedLayer.bottom)
+        };
+        let coordinateMismatch = false;
+        for (const key of ['left', 'top', 'right', 'bottom']) {
+          const rawValue = rawBounds[key], decodedValue = decodedBounds[key];
+          if (!Number.isFinite(rawValue) || !Number.isFinite(decodedValue)) {
+            coordinateMismatch = true;
+            continue;
+          }
+          const delta = Math.abs(rawValue - decodedValue);
+          if (delta > rawLayerGeometryParity.maxCoordinateDelta)
+            rawLayerGeometryParity.maxCoordinateDelta = delta;
+          if (!Number.isInteger(rawValue) || !Number.isInteger(decodedValue))
+            rawLayerGeometryParity.nonIntegerCoordinateCount++;
+          if (delta !== 0) coordinateMismatch = true;
+        }
+        if (coordinateMismatch) {
+          rawLayerGeometryParity.coordinateMismatchCount++;
+          if (rawLayerGeometryParity.mismatchSamples.length < 8)
+            rawLayerGeometryParity.mismatchSamples.push({ index, rawBounds, decodedBounds });
+        }
+        const rawWidth = rawBounds.right - rawBounds.left;
+        const rawHeight = rawBounds.bottom - rawBounds.top;
+        const image = decodedLayer.imageData;
+        if (decodedBounds.right - decodedBounds.left !== rawWidth ||
+            decodedBounds.bottom - decodedBounds.top !== rawHeight) {
+          rawLayerGeometryParity.boundsMismatchCount++;
+        }
+        if (!image?.data || image.width !== rawWidth || image.height !== rawHeight) {
+          rawLayerGeometryParity.imageSizeMismatchCount++;
+        }
+      }
       const rawCompositeAlphaDecodeParity = {
         compression: null, alphaMismatchPixels: 0, maxAlphaDelta: 0, decodeErrorCount: 0
       };
