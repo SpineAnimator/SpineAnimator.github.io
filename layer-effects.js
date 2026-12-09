@@ -284,7 +284,9 @@
       const alpha=new Float32Array(width*height);
       for(let i=0;i<alpha.length;i++)alpha[i]=data[i*4+3]/255;
       const outside=new Float32Array(alpha.length);
-      for(let i=0;i<alpha.length;i++)outside[i]=1-alpha[i];
+      let hasTransparentPixel=false;
+      for(let i=0;i<alpha.length;i++){outside[i]=1-alpha[i];if(alpha[i]<0.999)hasTransparentPixel=true;}
+      if(!hasTransparentPixel)throw new Error('innerShadow needs transparent exterior pixels to define the layer boundary');
       const spread=choke>0?spreadAlpha(outside,width,height,choke):outside;
       const blurred=gaussianBlur(spread,width,height,size*0.45,Math.ceil(size*2.5));
       const radians=angle*Math.PI/180,dx=-Math.cos(radians)*distance,dy=Math.sin(radians)*distance;
@@ -319,7 +321,9 @@
     if(!['normal','screen'].includes(hiMode)||!['normal','multiply'].includes(shMode))
       throw new Error('bevel blend modes must be screen/normal for highlight and multiply/normal for shadow');
     const outside=new Uint8Array(width*height),alpha=new Float32Array(width*height);
-    for(let i=0;i<outside.length;i++){alpha[i]=data[i*4+3]/255;outside[i]=alpha[i]<0.5?1:0;}
+    let hasExterior=false;
+    for(let i=0;i<outside.length;i++){alpha[i]=data[i*4+3]/255;outside[i]=alpha[i]<0.5?1:0;if(outside[i])hasExterior=true;}
+    if(!hasExterior)throw new Error('bevel needs transparent exterior pixels to define the layer boundary');
     const distanceMap=distanceTransform2D(outside,width,height);
     const lightAngle=angle*Math.PI/180,alt=altitude*Math.PI/180;
     let lx=Math.cos(lightAngle)*Math.cos(alt),ly=-Math.sin(lightAngle)*Math.cos(alt),lz=Math.sin(alt);
