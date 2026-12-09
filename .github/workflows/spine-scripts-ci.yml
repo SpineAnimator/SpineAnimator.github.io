@@ -38,6 +38,8 @@ jobs:
         run: node --test spine-scripts/tests/seo-publication.test.mjs
       - name: Run browser PSD source and layer-effect regression tests
         run: node --test spine-scripts/tests/sa-handoff.test.mjs
+      - name: Run isolated PSD layer renderer unit tests
+        run: node --test spine-scripts/tests/psd-layer-renderer.test.mjs
       - name: Verify parser provenance and source-preservation contract
         run: node spine-scripts/contract-smoke.mjs
       - name: Check HTML has no escaped-newline artifacts
