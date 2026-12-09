@@ -138,8 +138,8 @@ try{
  const picks=await findSceneColorPoints(page);
  assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions");
  const scene=page.locator("#scene-preview");
- await scene.click({position:picks.red});
  await scene.click({position:picks.blue});
+ await scene.click({position:picks.red});
  await page.waitForTimeout(250);
  const diagnostics=await page.evaluate(()=>({
   status:window.SpineMaskAgentControl?.getStatus(),
