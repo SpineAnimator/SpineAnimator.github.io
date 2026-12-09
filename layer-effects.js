@@ -294,7 +294,7 @@
         if(a<=0)continue;
         const shadow=clamp(sampleBilinear(blurred,width,height,x-dx,y-dy)*opacity*a);
         if(shadow<=0)continue;
-        const blend=(base,ink)=>base*(1-shadow)+base*ink*shadow;
+        const blend=(base,ink)=>base*(1-shadow)+ink*shadow;
         data[p]=Math.round(blend(data[p]/255,cr)*255);
         data[p+1]=Math.round(blend(data[p+1]/255,cg)*255);
         data[p+2]=Math.round(blend(data[p+2]/255,cb)*255);
