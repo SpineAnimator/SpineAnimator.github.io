@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { rasterizeLayerEffects } = require('../../layer-effects.js');
 const source = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
+const spineSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
 test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffer', () => {
   const width = 8, height = 6;
@@ -44,5 +45,18 @@ test('PSD layer bounds include the rasterizer expansion offset', () => {
     source,
     /y:\s*Number\(layer\.top\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.y\s*\|\|\s*0\)/,
     'expanded shadow canvas must be positioned using its negative padding offset'
+  );
+});
+
+test('Spine Scripts validates effect RGBA byte length and uses clamped pixels before ImageData', () => {
+  assert.match(
+    spineSource,
+    /effectResult\.data\.length\s*!==\s*baked\.width\s*\*\s*baked\.height\s*\*\s*4/,
+    'Spine Scripts must reject an effect buffer whose byte count does not match its returned dimensions'
+  );
+  assert.match(
+    spineSource,
+    /new ImageData\(new Uint8ClampedArray\(effectResult\.data\),\s*baked\.width,\s*baked\.height\)/,
+    'Spine Scripts must construct ImageData from a clamped RGBA buffer'
   );
 });
