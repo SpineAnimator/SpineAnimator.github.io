@@ -159,3 +159,10 @@ test("the full project ZIP and original animations remain protected by the exist
 test("app and page use one fresh browser module cache key", () => {
   assert.match(html(),/app\.js\?v=one-connected-eyedropper-mask-20261209/);
 });
+
+
+test("new pull-request mask commits supersede stale validation runs without cancelling production deploys", () => {
+  const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
+  assert.match(workflow, /group:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*&&\s*format\('public-pages-pr-/);
+  assert.match(workflow, /cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*\}\}/);
+});
