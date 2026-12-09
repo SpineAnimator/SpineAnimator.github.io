@@ -1115,8 +1115,10 @@ $("color-picks").addEventListener("click", event => {
   const index = Number(button.dataset.colorIndex);
   if (!Number.isInteger(index) || index < 0 || index >= state.colorSelections.length) return;
   state.colorSelections.splice(index, 1);
+  state.editorOpenResult=null;
   clearResult();
   showPreview();
+  renderScenePreview();
   renderColorSelections();
   updateMakeButton();
   status("Removed color sample. Press Make Mask to update the contour.");
@@ -1124,8 +1126,10 @@ $("color-picks").addEventListener("click", event => {
 $("clear-color-picks").addEventListener("click", () => {
   if (!state.colorSelections.length) return;
   state.colorSelections = [];
+  state.editorOpenResult=null;
   clearResult();
   showPreview();
+  renderScenePreview();
   renderColorSelections();
   updateMakeButton();
   status("Cleared all eyedropper color rules. Press Make Mask to rebuild the silhouette.");
