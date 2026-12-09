@@ -143,7 +143,7 @@ async function makeZip(page,outDir) {
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
-  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:1000}});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
