@@ -298,6 +298,36 @@ try{
  assert.match(await nativePage.locator("#bridge-status").textContent(),/Project scene loaded/,
   "the complete project scene must be assembled after native import");
  await nativePage.close();
+ // A legacy installed host must produce explicit restart-and-reinstall guidance.
+ const outdatedPage=await browser.newPage({viewport:{width:1440,height:900}});
+ await outdatedPage.addInitScript(()=>{
+  window.__outdatedBridgeCalls=[];
+  window.addEventListener("message",event=>{
+   const request=event.data;
+   if(event.source!==window||request?.channel!=="spine-mask-native-v1"||request.type!=="request")return;
+   window.__outdatedBridgeCalls.push(request.method);
+   const response={channel:"spine-mask-native-v1",type:"response",id:request.id,ok:true,
+    result:{connected:true,protocol:"spinemask/1",platform:"Darwin",
+     capabilities:["multi-slot-clipping","weighted-clipping"]}};
+   setTimeout(()=>window.postMessage(response,location.origin),0);
+  });
+ });
+ await outdatedPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+ await outdatedPage.locator("#project-files").setInputFiles({
+  name:"legacy-fixture.spine",mimeType:"application/octet-stream",buffer:Buffer.from("native Spine project fixture")
+ });
+ await outdatedPage.waitForFunction(()=>/Bridge update required/.test(document.querySelector("#status")?.textContent||""));
+ const upgradeMessage=await outdatedPage.locator("#status").textContent();
+ assert.match(upgradeMessage,/Cmd\+Q/,
+  "outdated Bridge guidance must tell macOS users to quit the dedicated browser completely");
+ assert.match(upgradeMessage,/run the latest Bridge installer again/i,
+  "outdated Bridge guidance must explain that the installer must be rerun");
+ assert.equal(await outdatedPage.locator("#bridge-install").textContent(),"Update Bridge");
+ assert.match(await outdatedPage.locator("#bridge-install").getAttribute("href"),/Spine-Mask-Bridge-/);
+ const outdatedCalls=await outdatedPage.evaluate(()=>window.__outdatedBridgeCalls);
+ assert.deepEqual(outdatedCalls,["ping"],
+  "the app must refuse project import when the required atlas capability is absent");
+ await outdatedPage.close();
  assert.deepEqual(errors,[]);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({
