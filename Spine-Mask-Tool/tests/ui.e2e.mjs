@@ -143,7 +143,7 @@ async function makeZip(page,outDir) {
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 try {
-  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:1000}});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});
   const errors=[];
   let downloadCount=0;
   page.on('download',()=>downloadCount++);
@@ -203,6 +203,20 @@ try {
     'selecting a layer must not automatically generate or open a mask');
   assert.equal(downloadCount,0,'layer selection must not trigger a download');
   assert.equal(await page.locator('#do-all').isEnabled(),true);
+
+  // The advanced preview must stay inside its panel and never overlay Generate.
+  await page.locator('#agent-toggle').click();
+  const generateHitTest=await page.locator('#generate').evaluate(button=>{
+    const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+    const hit=document.elementFromPoint(x,y);
+    return {visible:r.width>0&&r.height>0,
+      receivesPointer:hit===button||button.contains(hit),
+      hit:hit?.id||hit?.tagName||null,
+      previewOverflow:getComputedStyle(document.querySelector('.preview-panel')).overflowY};
+  });
+  assert.equal(generateHitTest.receivesPointer,true,
+    'preview canvas must not intercept Generate mask clicks at 1280x720: '+JSON.stringify(generateHitTest));
+  await page.locator('#agent-toggle').click();
 
   // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
   const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
