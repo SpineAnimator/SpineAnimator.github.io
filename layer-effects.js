@@ -206,9 +206,10 @@
       const localAngle=finite(effect.angle,NaN);
       const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:localAngle;
       const opacity=finite(effect.opacity,1),color=effect.color;
-      if(!Number.isFinite(angle)||size<0||size>512||distance<0||!Number.isFinite(choke)||opacity<0||opacity>1||
-        !color||![color.r,color.g,color.b].every(Number.isFinite))
-        throw new Error('innerShadow requires a valid angle, pixel size/distance, 0..1 opacity and RGB color');
+      if(!Number.isFinite(angle)||size<0||size>512||distance<0||distance>512||
+        !Number.isFinite(choke)||choke<0||choke>100||opacity<0||opacity>1||
+        !color||![color.r,color.g,color.b].every(channel=>Number.isFinite(channel)&&channel>=0&&channel<=255))
+        throw new Error('innerShadow requires angle, size/distance within 0..512 px, choke within 0..100, opacity within 0..1 and RGB channels within 0..255');
       if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('innerShadow blend mode '+effect.blendMode+' is not supported');
       if(effect.contour||effect.antialiased===false)throw new Error('innerShadow contour and disabled antialiasing are not supported');
       const length=width*height,inverse=new Float32Array(length);
