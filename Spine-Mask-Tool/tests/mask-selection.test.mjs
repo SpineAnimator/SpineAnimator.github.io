@@ -43,7 +43,7 @@ test("mask creation and Spine opening require an explicit Make Mask or Agent API
 test("quick Spine bridge health checks fail fast so browser file fallback is reachable", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /requestBridge\("ping",\{\},auto\?1200:2500\)/);
-  assert.match(app, /quickPickerArmed\s*=\s*true;\s*\$\("project-files"\)\.click\(\)/);
+  assert.match(app, /\$\("quick-choose-project"\)\.addEventListener\("click",\s*\(\)\s*=>\s*\{[\s\S]*?\$\("project-files"\)\.click\(\)/,\n    "the visible project chooser must open the multi-file picker directly after the explicit user click");
 });
 
 
