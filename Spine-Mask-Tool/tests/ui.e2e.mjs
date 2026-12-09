@@ -224,7 +224,12 @@ try {
     const client=p=>({x:left+w*(p.x+.5)/el.width,y:top+h*(p.y+.5)/el.height});
     return [client(red),client(blue),client(red)];
   });
+  console.log('MASK_PREVIEW_CLICK_TARGETS',JSON.stringify(await page.evaluate(points=>points.map(p=>{
+    const hit=document.elementFromPoint(p.x,p.y);
+    return {point:p,hit:hit?.id||hit?.tagName,rect:(()=>{const r=document.querySelector('#scene-preview').getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height}})()};
+  }),sceneSamplePoints)));
   await page.mouse.click(sceneSamplePoints[0].x,sceneSamplePoints[0].y);
+  console.log('MASK_PREVIEW_AFTER_FIRST_CLICK',JSON.stringify(await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,colors:window.SpineMaskAgentControl.getColorSelections()}))));
   await page.mouse.click(sceneSamplePoints[1].x,sceneSamplePoints[1].y);
   await page.keyboard.down('Alt');
   try{await page.mouse.click(sceneSamplePoints[2].x,sceneSamplePoints[2].y);}
