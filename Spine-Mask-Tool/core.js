@@ -83,13 +83,21 @@ export function imageMask(image, options = {}) {
   // the dark extrusion, mid-tones and highlights from actual image pixels.
   const highlightRequested = options.highlightFaces === true;
   const sourceMask = new Uint8Array(mask);
-  let highlight = { applied: false, reason: "disabled", weights: null, cutoff: 0 };
-  if (highlightRequested) highlight = findLightFaces(d, mask, total);
+  const hasColorSelections = Array.isArray(options.colorSelections) && options.colorSelections.length > 0;
+  let highlight = {
+    applied: false,
+    reason: hasColorSelections ? "explicit_color_selection" : "disabled",
+    weights: null,
+    cutoff: 0
+  };
+  // Explicit artist color samples are authoritative; automatic highlight
+  // segmentation must not remove colors before their include/exclude rules run.
+  if (highlightRequested && !hasColorSelections) highlight = findLightFaces(d, mask, total);
   if (highlight.applied) mask.set(highlight.binary);
-  if (options.colorSelections?.length) {
-    mask.set(applyColorSelection(mask, { width: w, height: h, data: d }, options.colorSelections));
+  if (hasColorSelections) {
+    mask.set(applyColorSelection(sourceMask, { width: w, height: h, data: d }, options.colorSelections));
   }
-  const colorSelectedMask = options.colorSelections?.length ? new Uint8Array(mask) : null;
+  const colorSelectedMask = hasColorSelections ? new Uint8Array(mask) : null;
   let comps = regions(mask, w, h, 1);
   const componentsBeforeMinimumArea = comps.length;
   let removed = 0;
@@ -307,6 +315,7 @@ export function imageMask(image, options = {}) {
       optimizationTimeLimitMs: optimized.optimizationTimeLimitMs,
       optimizationElapsedMs: optimized.optimizationElapsedMs,
       optimizationTimedOut: optimized.optimizationTimedOut,
+      adaptiveSimplificationEpsilon: optimized.adaptiveSimplificationEpsilon || 0,
       vertexReductionPercent: Math.round(100 * (1 - polygon.length / optimized.before)),
       contourDriftPixels: optimized.drift, optimizationAccepted: optimized.accepted,
       darkLeakPixels: optimized.dark, darkLeakPercent: optimized.darkPercent,
@@ -490,19 +499,36 @@ function reduceContourVertices(base,alpha,holeSeeds,rgba,w,h,budget,protectHighl
   // Scale the one-shot, user-triggered optimizer with contour size, but cap
   // the synchronous work at 8 s to keep pathological inputs bounded.
   const timeLimitMs=Math.min(8000,Math.max(2500,Math.ceil(before*1.5)));
+  const optimizationStarted=Date.now();
+  if(before>budget){
+    // Retry a few coarser simple polygons before vertex-by-vertex pruning.
+    // Every candidate must pass the original raster parity, hole, highlight,
+    // and self-intersection checks; no tolerance is accepted on geometry alone.
+    for(const epsilon of [0.75,1,1.4,2,2.8,3.8,5,6.5,8,10,12,16]){
+      const candidate=simplifyRing(base,epsilon);
+      if(candidate.length>budget||candidate.length<3)continue;
+      const evaluation=evaluateMobileMask(candidate,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
+      if(evaluation)return {
+        ...evaluation,before,accepted:true,qualityPassed:true,
+        adaptiveSimplificationEpsilon:epsilon,
+        optimizationTimeLimitMs:timeLimitMs,
+        optimizationElapsedMs:Date.now()-optimizationStarted,
+        optimizationTimedOut:false
+      };
+    }
+  }
   if(before<=budget){
     const accepted=evaluateMobileMask(base,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
     return {points:base,before,drift:0,dark:accepted?.dark??0,
       darkPercent:accepted?.darkPercent??0,missing:accepted?.missing??0,
       missingPercent:accepted?.missingPercent??0,holesPreserved:!!accepted,
-      qualityPassed:!!accepted,accepted:false,optimizationTimeLimitMs:timeLimitMs,
+      qualityPassed:!!accepted,accepted:false,adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,
       optimizationElapsedMs:0,optimizationTimedOut:false};
   }
   // Cost: very high for including shadow pixels, high for removing a bright
   // face, moderate for including other opaque pixels, negligible outside alpha.
   // Try progressively stricter shadow penalties only when a candidate fails
   // the automatic visual-quality gate. All attempts share one total deadline.
-  const optimizationStarted=Date.now();
   let lastOptimization={elapsedMs:0,timedOut:false};
   for(const darkWeight of (protectHighlights?[80,120,200]:[0])){
     const remaining=Math.max(0,timeLimitMs-(Date.now()-optimizationStarted));
@@ -511,13 +537,13 @@ function reduceContourVertices(base,alpha,holeSeeds,rgba,w,h,budget,protectHighl
     lastOptimization=candidate;
     const evaluation=evaluateMobileMask(candidate.points,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
     if(evaluation)return {...evaluation,before,accepted:true,qualityPassed:true,
-      optimizationTimeLimitMs:timeLimitMs,optimizationElapsedMs:Date.now()-optimizationStarted,
+      adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,optimizationElapsedMs:Date.now()-optimizationStarted,
       optimizationTimedOut:false};
   }
   const elapsedMs=Date.now()-optimizationStarted;
   return {points:base,before,drift:0,dark:0,darkPercent:0,missing:0,
     missingPercent:0,holesPreserved:false,accepted:false,qualityPassed:false,
-    optimizationTimeLimitMs:timeLimitMs,optimizationElapsedMs:elapsedMs,
+    adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,optimizationElapsedMs:elapsedMs,
     optimizationTimedOut:lastOptimization.timedOut||elapsedMs>=timeLimitMs};
 }
 // Histogram-driven segmentation; all image processing takes place in browser
