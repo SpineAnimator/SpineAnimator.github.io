@@ -223,38 +223,40 @@ try {
     'preview canvas must not intercept Generate mask clicks at 1280x720: '+JSON.stringify(generateHitTest));
   await page.locator('#agent-toggle').click();
 
-  // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
-  const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
-    const x=Math.floor(el.width*.30),y=Math.floor(el.height*.5);
-    const point={x:left+w*.30,y:top+h*.5};
-    return {
-      sourceName:document.querySelector('#source-name')?.textContent,
-      canvas:{width:el.width,height:el.height,rect:{left:r.left,top:r.top,width:r.width,height:r.height},
-        pixel:Array.from(el.getContext('2d').getImageData(x,y,1,1).data),
-        pointerEvents:getComputedStyle(el).pointerEvents},
-      viewport:{width:innerWidth,height:innerHeight},
-      hitTarget:document.elementFromPoint(point.x,point.y)?.id||document.elementFromPoint(point.x,point.y)?.tagName||null
+  // Full Preview eyedropper: sample the assembled scene, not the reference texture canvas.
+  await page.locator('#scene-color-pick').click();
+  assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSceneColorPickMode()),true);
+  const sceneSamplePoints=await page.locator('#scene-preview').evaluate(el=>{
+    const pixels=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+    const find=(red,blue)=>{
+      for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
+        const i=(y*el.width+x)*4;
+        if(pixels[i]===red&&pixels[i+1]===20&&pixels[i+2]===blue&&pixels[i+3]>240)return{x,y};
+      }
+      return null;
     };
+    const red=find(220,20),blue=find(20,220);
+    if(!red||!blue)throw Error('Full Preview fixture colors were not rendered: '+JSON.stringify({red,blue}));
+    const r=el.getBoundingClientRect(),fit=Math.min(r.width/el.width,r.height/el.height);
+    const w=el.width*fit,h=el.height*fit,left=r.left+(r.width-w)/2,top=r.top+(r.height-h)/2;
+    const client=p=>({x:left+w*(p.x+.5)/el.width,y:top+h*(p.y+.5)/el.height});
+    return [client(red),client(blue),client(red)];
   });
-  console.log('MASK_PREVIEW_E2E_DIAGNOSTIC',JSON.stringify(previewDiagnostic));
-  const rendered=await page.locator('#preview').evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s;
-    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};
-  });
-  const pick=async(fraction,alt=false)=>{
-    if(alt)await page.keyboard.down('Alt');
-    try {
-      await page.mouse.click(rendered.left+rendered.width*fraction,rendered.top+rendered.height*.5);
-    } finally {
-      if(alt)await page.keyboard.up('Alt');
-    }
-  };
-  await pick(.30);
-  await pick(.70);
-  await pick(.30,true);
+  const sceneHitTargets=await page.evaluate(points=>points.map(p=>{
+    const hit=document.elementFromPoint(p.x,p.y);
+    return hit?.id||hit?.tagName||null;
+  }),sceneSamplePoints);
+  assert.deepEqual(sceneHitTargets,['scene-preview','scene-preview','scene-preview'],
+    'the reference texture preview must not intercept Full Preview color sampling: '+JSON.stringify(sceneHitTargets));
+  await page.mouse.click(sceneSamplePoints[0].x,sceneSamplePoints[0].y);
+  await page.mouse.click(sceneSamplePoints[1].x,sceneSamplePoints[1].y);
+  await page.keyboard.down('Alt');
+  try{await page.mouse.click(sceneSamplePoints[2].x,sceneSamplePoints[2].y);}
+  finally{await page.keyboard.up('Alt');}
+  await page.locator('#scene-color-pick').click();
+  assert.equal(await page.locator('#scene-color-pick').getAttribute('aria-pressed'),'false');
+  assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSceneColorPickMode()),false);
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'sampling include/exclude colors must not generate or open a mask');
