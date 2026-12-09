@@ -51,7 +51,7 @@ test('PSD layer bounds include the rasterizer expansion offset', () => {
 test('root PSD parser retries Canvas decoding when ag-psd ImageData construction fails on malformed channel dimensions', () => {
   assert.match(
     source,
-    /try\s*\{\s*psd\s*=\s*parser\.readPsd\(buffer,\s*\{\s*useImageData:\s*true,\s*skipThumbnail:\s*true\s*\}\s*\)\s*\}\s*catch\s*\(error\)/,
+    /try\s*\{\s*psd\s*=\s*parser\.readPsd\(buffer,\s*\{\s*useImageData:\s*true,\s*skipThumbnail:\s*true\s*\}\s*\)\s*;?\s*\}\s*catch\s*\(error\)/,
     'root parser must isolate the ImageData decode failure and retry through ag-psd Canvas decoding'
   );
   assert.match(
