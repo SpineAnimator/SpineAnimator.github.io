@@ -131,6 +131,23 @@ async function importWildcardTextureFixture(page) {
     return false;
   });
 }
+async function importUnmatchedTextureFallbackFixture(page) {
+  const project=skeleton(['body-slot']);
+  project.skins[0].attachments['body-slot']['body-slot'].path='atlas/body-region';
+  const files=[
+    {name:'editor-export.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))},
+    {name:'body.png',mimeType:'image/png',buffer:png()}
+  ];
+  await page.locator('#project-files').setInputFiles(files);
+  await page.waitForFunction(()=>document.querySelectorAll('#selection-tree input[type="checkbox"]').length===3);
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector('#scene-preview');
+    if(!canvas)return false;
+    const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=3;i<data.length;i+=4)if(data[i])return true;
+    return false;
+  });
+}
 async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
   await download.saveAs(path);
@@ -208,6 +225,16 @@ try {
   assert.equal(await page.locator('#agent-controls').isVisible(),false);
   assert.equal(await page.locator('#quick-from-spine').isVisible(),true);
 
+  await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
+
+  // If an Editor export contains a texture filename that does not resolve
+  // against its attachment path, the imported PNG must still be visible in
+  // the fallback scene and must not be classified as a preview error.
+  await importUnmatchedTextureFallbackFixture(page);
+  const fallbackPreview=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus().preview);
+  assert.deepEqual(fallbackPreview,{visible:true,mode:'texture-fallback',imageCount:1},
+    'an imported texture fallback is a valid visible preview, not an empty/error scene');
+  await page.reload({waitUntil:'domcontentloaded'});
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
 
   // Importing a one-region Spine project must not select, generate, download,
