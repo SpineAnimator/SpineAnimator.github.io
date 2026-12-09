@@ -582,21 +582,24 @@ async function generateColorSelectedObjects(){
  const entries=selectedColorEntries();
  if(!entries.length)throw Error("Click colors on at least one Spine slot image before pressing Make Mask.");
  const composition=composeSelectedArtwork(entries);
- const image=composition.canvas.getContext("2d",{willReadFrequently:true})
-  .getImageData(0,0,composition.canvas.width,composition.canvas.height);
- const mask=imageMask(image,{highlightFaces:false,bridgeWidth:2,vertexBudget:240});
- if(mask.points.length<3)throw Error("The selected slot colors did not produce a valid clipping contour.");
- const points=mask.points.map(([x,y])=>[
-  composition.minX+x/composition.scale,composition.maxY-y/composition.scale
- ]);
- const boneNames=new Set(composition.items.map(item=>item.boneName));
- const weighted=boneNames.size>1?weightedMaskVertices(composition,mask.points):null;
  const slots=state.json.slots||[];
  const firstIndex=slots.findIndex(slot=>slot.name===composition.firstSlot);
  const lastIndex=slots.findIndex(slot=>slot.name===composition.lastSlot);
  if(firstIndex<0||lastIndex<firstIndex)throw Error("Selected Spine slot range is invalid.");
  const selectedSet=new Set(composition.selectedSlots);
  const continuous=slots.slice(firstIndex,lastIndex+1).every(slot=>selectedSet.has(slot.name));
+ const maskSlotCount=continuous?1:composition.selectedSlots.length;
+ if(maskSlotCount>80)throw Error("At most 80 non-consecutive slot targets can share the 240-vertex mobile clipping budget.");
+ const perMaskBudget=Math.max(3,Math.floor(240/maskSlotCount));
+ const image=composition.canvas.getContext("2d",{willReadFrequently:true})
+  .getImageData(0,0,composition.canvas.width,composition.canvas.height);
+ const mask=imageMask(image,{highlightFaces:false,bridgeWidth:2,vertexBudget:perMaskBudget});
+ if(mask.points.length<3)throw Error("The selected slot colors did not produce a valid clipping contour.");
+ const points=mask.points.map(([x,y])=>[
+  composition.minX+x/composition.scale,composition.maxY-y/composition.scale
+ ]);
+ const boneNames=new Set(composition.items.map(item=>item.boneName));
+ const weighted=boneNames.size>1?weightedMaskVertices(composition,mask.points):null;
  let output;
  if(continuous){
   output=exportLocalEditorMultiMask(state.json,composition.selectedSlots,points,
@@ -614,11 +617,13 @@ async function generateColorSelectedObjects(){
  }
  normalizeWildcardTexturePaths(output.json,entries);
  const slotsMasked=continuous?composition.selectedSlots:[...new Set(entries.map(item=>item.choice.slot))];
+ const totalVertices=mask.points.length*maskSlotCount;
  const stats={
-  ...mask.stats,vertices:mask.points.length,mobileVertexBudget:240,concurrentSkeletons:30,
-  totalSceneClippingVertices:mask.points.length*30,colorTargetCount:entries.length,
-  slotMaskCount:continuous?1:slotsMasked.length,weightedBones:boneNames.size,
-  connectedBridgeCount:Number(mask.stats.bridges)||0
+  ...mask.stats,vertices:totalVertices,mobileVertexBudget:240,concurrentSkeletons:30,
+  totalSceneClippingVertices:totalVertices*30,colorTargetCount:entries.length,
+  slotMaskCount:maskSlotCount,weightedBones:boneNames.size,
+  connectedBridgeCount:Number(mask.stats.bridges)||0,
+  perMaskVertices:mask.points.length
  };
  const aggregateMask={...mask,stats};
  state.source=composition.canvas;state.sourceFile=null;
@@ -628,9 +633,10 @@ async function generateColorSelectedObjects(){
  showPreview(mask);
  $("download-json").disabled=false;$("native-preview").disabled=false;
  $("download-spine-zip").disabled=false;$("download-png").hidden=true;
- $("summary").textContent="ONE CONNECTED MASK · "+mask.points.length+" vertices · "+stats.connectedBridgeCount+" bridges · "+entries.length+" targets";
- status("One connected contour generated from "+entries.length+" sampled Spine targets. "+
-  mask.points.length+" vertices; "+stats.connectedBridgeCount+" connector bridges.");
+ $("summary").textContent="ONE CONNECTED MASK · "+totalVertices+" total vertices · "+
+  (mask.stats.bridges||0)+" bridges · "+entries.length+" sampled targets";
+ status("One connected contour generated from "+entries.length+" sampled targets across "+
+  slotsMasked.length+" Spine slots. "+totalVertices+" total clipping vertices.");
 }
 async function generateSelectedObjects(){
  const entries=state.treeChoices.filter(entry=>state.selectedChoiceIndexes.has(entry.choiceIndex));
