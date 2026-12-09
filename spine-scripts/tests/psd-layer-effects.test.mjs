@@ -125,3 +125,28 @@ test('mixed effect stacks fail closed atomically with per-effect diagnostics',()
   assert.ok(result.unsupported.some(item=>item.startsWith('stroke[0]: mixed Photoshop effect ordering is not verified')));
   assert.ok(result.unsupported.some(item=>item.startsWith('bevel: mixed Photoshop effect ordering is not verified')));
 });
+
+
+test('FRGB colors are normalized for solid fills and gradient stops',()=>{
+  const fill=rasterizeLayerEffects({...pixel(),effects:{solidFill:{enabled:true,color:{fr:1,fg:0.5,fb:0},opacity:1}}});
+  assert.deepEqual(fill.applied,['solidFill']);assert.deepEqual(fill.unsupported,[]);
+  assert.deepEqual([...fill.data],[255,128,0,255]);
+  const gradient=rasterizeLayerEffects({...pixel(),effects:{gradientOverlay:{enabled:true,type:'linear',angle:0,scale:100,opacity:1,gradient:{type:'solid',colorStops:[{location:0,color:{fr:1,fg:0,fb:0}},{location:1,color:{fr:0,fg:0,fb:1}}]}}}});
+  assert.deepEqual(gradient.applied,['gradientOverlay']);assert.deepEqual(gradient.unsupported,[]);
+});
+
+test('FRGB colors are normalized for inner and drop shadows',()=>{
+  const width=7,height=7,data=new Uint8ClampedArray(width*height*4);
+  for(let y=1;y<6;y++)for(let x=1;x<6;x++){const p=(y*width+x)*4;data[p]=200;data[p+1]=180;data[p+2]=160;data[p+3]=255;}
+  const inner=rasterizeLayerEffects({width,height,data,effects:{innerShadow:[{enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:0},angle:0,choke:{units:'Pixels',value:0},opacity:1,color:{fr:0,fg:0,fb:0},blendMode:'normal'}]}});
+  assert.deepEqual(inner.applied,['innerShadow']);assert.deepEqual(inner.unsupported,[]);
+  const drop=rasterizeLayerEffects({...pixel(),effects:{dropShadow:[{enabled:true,size:{units:'Pixels',value:0},distance:{units:'Pixels',value:0},angle:0,opacity:1,color:{fr:1,fg:0,fb:0},blendMode:'normal'}]}});
+  assert.deepEqual(drop.applied,['dropShadow']);assert.deepEqual(drop.unsupported,[]);
+});
+
+test('FRGB bevel highlight and shadow colors are accepted',()=>{
+  const width=9,height=9,data=new Uint8ClampedArray(width*height*4);
+  for(let y=1;y<8;y++)for(let x=1;x<8;x++){const p=(y*width+x)*4;data[p]=120;data[p+1]=100;data[p+2]=80;data[p+3]=255;}
+  const result=rasterizeLayerEffects({width,height,data,effects:{bevel:{enabled:true,size:{units:'Pixels',value:2},angle:135,altitude:45,strength:100,style:'inner bevel',technique:'smooth',direction:'up',highlightColor:{fr:1,fg:1,fb:1},shadowColor:{fr:0,fg:0,fb:0},highlightOpacity:0.8,shadowOpacity:0.8}}});
+  assert.deepEqual(result.applied,['bevel']);assert.deepEqual(result.unsupported,[]);
+});
