@@ -760,6 +760,31 @@ function imagePixelAt(source, x, y) {
   const pixel = probeContext.getImageData(0, 0, 1, 1).data;
   return { color: [pixel[0], pixel[1], pixel[2]], alpha: pixel[3] };
 }
+function nearestVisibleImagePixel(source,localX,localY,radius=2){
+  const centerX=Math.floor(localX),centerY=Math.floor(localY);
+  const left=Math.max(0,centerX-radius),top=Math.max(0,centerY-radius);
+  const right=Math.min(source.width-1,centerX+radius),bottom=Math.min(source.height-1,centerY+radius);
+  if(right<left||bottom<top)return null;
+  const width=right-left+1,height=bottom-top+1,probe=document.createElement("canvas");
+  probe.width=width;probe.height=height;
+  const context=probe.getContext("2d",{willReadFrequently:true});
+  context.imageSmoothingEnabled=false;
+  context.drawImage(source,left,top,width,height,0,0,width,height);
+  const pixels=context.getImageData(0,0,width,height).data;
+  let best=null;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const index=(y*width+x)*4,alpha=pixels[index+3];
+    if(alpha<24)continue;
+    const sourceX=left+x,sourceY=top+y;
+    const distance=(sourceX+.5-localX)**2+(sourceY+.5-localY)**2;
+    if(!best||distance<best.distance){
+      best={distance,x:sourceX,y:sourceY,
+        color:[pixels[index],pixels[index+1],pixels[index+2]],alpha};
+    }
+  }
+  if(!best)return null;
+  return {x:best.x,y:best.y,color:best.color,alpha:best.alpha};
+}
 function applyColorSample(sample,event){
   if(!sample||sample.alpha<24){
     status("Transparent pixel. Sample visible artwork on Full Preview.",true);
@@ -804,14 +829,15 @@ function handleSceneColorPick(event){
       const x=Math.floor(local[0]),y=Math.floor(local[1]);
       const inBounds=x>=0&&y>=0&&x<item.im.width&&y<item.im.height;
       if(!inBounds){
-        checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
+        checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local,
           imageSize:[item.im.width,item.im.height],inBounds:false,alpha:null,color:null});
         continue;
       }
-      const candidate=imagePixelAt(item.im,x,y);
-      checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local:[x,y],
-        imageSize:[item.im.width,item.im.height],inBounds:true,alpha:candidate.alpha,color:candidate.color});
-      if(candidate.alpha>=24){sample=candidate;break;}
+      const candidate=nearestVisibleImagePixel(item.im,local[0],local[1],2);
+      checks.push({slot:item.slot.name,attachment:item.entry.choice.attachment,local,
+        imageSize:[item.im.width,item.im.height],inBounds:true,alpha:candidate?.alpha??0,
+        sampledPixel:candidate?{x:candidate.x,y:candidate.y}:null,color:candidate?.color??null});
+      if(candidate){sample=candidate;break;}
     }
   }catch(error){
     state.lastScenePickDiagnostic={mode:"color",received:true,canvasPoint:point,worldPoint:world,checks,error:error.message};
