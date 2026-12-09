@@ -1582,10 +1582,10 @@ async function buildPreservedSpineProjectZip(){
     const key=name.toLowerCase();
     if(seen.has(key))throw Error("Duplicate atlas path in Spine project: "+name);
     const pages=new Set(atlas.regions.map(region=>region.page));
-    const rewritten=atlas.text.split(/\\r?\\n/).map(line=>{
+    const rewritten=atlas.text.split(/\r?\n/).map(line=>{
       const page=line.trim();
-      return line&&!/^\\s/.test(line)&&pages.has(page)?"images/"+page.split(/[\\/]/).pop():line;
-    }).join("\\n");
+      return line&&!/^\s/.test(line)&&pages.has(page)?"images/"+page.split(/[\\/]/).pop():line;
+    }).join("\n");
     const buffer=bytes(rewritten);
     total+=buffer.length;
     if(total>128*1024*1024)throw Error("Project ZIP exceeds 128 MB.");
