@@ -162,6 +162,16 @@ try {
       'getLinuxStatus','getStatus'
     ].every(name=>typeof api[name]==='function');
   });
+  console.log('MASK_AGENT_API_DIAGNOSTIC',JSON.stringify(await page.evaluate(()=>({
+    exists:!!window.SpineMaskAgentControl,
+    methods:window.SpineMaskAgentControl?Object.keys(window.SpineMaskAgentControl):[],
+    required:['getHighlightEdges','setHighlightEdges','loadFiles','getSelectableObjects',
+      'setSelectedObjects','makeMask','runFullWorkflow','generate','verifyLinuxCI','getLinuxStatus','getStatus']
+      .filter(name=>typeof window.SpineMaskAgentControl?.[name]!=='function'),
+    scripts:[...document.scripts].map(script=>({src:script.src,type:script.type})),
+    modeButtons:['scene-select-mode','scene-color-mode'].map(id=>({id,exists:!!document.getElementById(id)}))
+  }))));
+  console.log('MASK_AGENT_PAGE_ERRORS',JSON.stringify(errors));
   assert.equal(agentApiReady,true,'SpineMaskAgentControl public API must remain available');
   const modeToggle=page.locator('#agent-toggle');
   assert.equal(await modeToggle.textContent(),'Agents');
