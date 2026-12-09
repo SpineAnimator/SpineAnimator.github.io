@@ -1862,7 +1862,7 @@ async function connectEditor(auto=false,choose=false){
       bridgeNeedsUpdate=true;
       throw Error("Outdated Chrome native bridge. Update Bridge to continue.");
     }
-    const requiredCapabilities=["multi-slot-clipping","weighted-clipping"];
+    const requiredCapabilities=["multi-slot-clipping","weighted-clipping","spine-atlas-region-assets"];
     const platform=ping.platform;
     if(platform!=="Linux"&&platform!=="Windows")requiredCapabilities.push("originating-editor-open");
     const availableCapabilities=Array.isArray(ping.capabilities)?ping.capabilities:[];
