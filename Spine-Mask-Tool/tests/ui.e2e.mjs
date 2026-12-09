@@ -189,6 +189,8 @@ try {
     'single attachment, its slot, and its bone must be checked');
   assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
 
+  // The full-height scene now keeps its aspect ratio; scroll the color sampling stage into view before pointer testing.
+  await page.locator('#preview').scrollIntoViewIfNeeded();
   // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
   const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
     const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
