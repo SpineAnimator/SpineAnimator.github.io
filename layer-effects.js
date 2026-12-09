@@ -3,6 +3,13 @@
   const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow','innerShadow','stroke','bevel']);
   function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
+  function normalizeEffectColor(color,label){
+    if(color&&[color.r,color.g,color.b].every(value=>Number.isFinite(value)&&value>=0&&value<=255))
+      return {r:color.r,g:color.g,b:color.b,a:color.a};
+    if(color&&[color.fr,color.fg,color.fb].every(value=>Number.isFinite(value)&&value>=0&&value<=1))
+      return {r:color.fr*255,g:color.fg*255,b:color.fb*255};
+    throw new Error(label+' requires RGB channels in 0..255 or FRGB channels in 0..1');
+  }
   function active(effect){return effect&&effect.enabled===true;}
   function stopValue(stops,t,valueKey,defaultValue){
     if(!Array.isArray(stops)||!stops.length)return defaultValue;
@@ -158,7 +165,7 @@
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){const p=(y*width+x)*4,baseAlpha=data[p+3]/255;if(baseAlpha===0)continue;const t=gradientPosition(x,y,width,height,effect),c=colorAt(colors,t),a=opacity*clamp(stopValue(alphas,t,'opacity',1));data[p]=Math.round(c.r*a+data[p]*(1-a));data[p+1]=Math.round(c.g*a+data[p+1]*(1-a));data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));}
   }
   function applySolidStroke(data,width,height,effect,scale){
-    const size=unitPixels(effect.size,'stroke.size',scale,0),opacity=finite(effect.opacity,1),position=effect.position||'outside',color=effect.color;
+    const size=unitPixels(effect.size,'stroke.size',scale,0),opacity=finite(effect.opacity,1),position=effect.position||'outside',color=normalizeEffectColor(effect.color,'stroke');
     if(!(size>0)||size>512)throw new Error('stroke size must be greater than 0 and at most 512 pixels');if(!['inside','center','outside'].includes(position))throw new Error('stroke position '+position+' is not supported');if((effect.fillType||'color')!=='color')throw new Error('only solid-color stroke fill is supported');if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('stroke blend mode '+effect.blendMode+' is not supported');if(!Number.isFinite(opacity)||opacity<0||opacity>1)throw new Error('stroke opacity must be within 0..1');
     if(!color||![color.r,color.g,color.b].every(channel=>Number.isFinite(channel)&&channel>=0&&channel<=255)||(color.a!==undefined&&(!Number.isFinite(color.a)||color.a<0||color.a>255)))throw new Error('stroke requires RGB channels and optional RGBA alpha within 0..255');
     const colorAlpha=color.a===undefined?1:color.a/255,pad=Math.ceil(position==='inside'?1:position==='center'?size/2+1:size+1),outWidth=width+pad*2,outHeight=height+pad*2;
