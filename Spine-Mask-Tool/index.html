@@ -76,7 +76,7 @@ canvas { display:block; width:100%; height:100%; object-fit:contain; }
 .scene-caption { flex:0 0 auto; color:#aeb7b2; font-size:11px; line-height:1.35; }
 .scene-stage { flex:1 1 auto; min-height:180px; overflow:hidden; display:grid; place-items:center; background:#101010; border:1px solid #383838; }
 #scene-preview { display:block; width:100%; height:100%; object-fit:contain; cursor:crosshair; touch-action:pan-y; }
-.image-preview-stage { position:relative; flex:0 0 140px; height:140px; min-height:110px; max-height:180px; border:1px solid #303030; background:#0b0b0b; }
+.image-preview-stage { position:relative; flex:0 0 140px; height:140px; min-height:110px; max-height:180px; border:1px solid #303030; background:#0b0b0b; pointer-events:none; }
 .image-preview-stage #preview { position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; }
 @media(max-width:900px) {
   .preview-panel { overflow-y:auto; }
