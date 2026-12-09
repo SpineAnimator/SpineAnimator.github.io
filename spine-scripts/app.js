@@ -480,7 +480,8 @@
           visualMismatchOver16Ratio:visualMismatchOver16/totalPixels,visualMismatchOver32Ratio:visualMismatchOver32/totalPixels,
           visualMismatchOver64Ratio:visualMismatchOver64/totalPixels,
           visualMeanAbsoluteChannelDelta:visualTotalChannelDelta/(totalPixels*4),
-          visualMaxChannelDelta,alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,
+          visualMaxChannelDelta,alphaMismatchPixels,alphaMismatchRatio:alphaMismatchPixels/totalPixels,
+          channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,
           regions,mismatchBounds:mismatchPixels?mismatchBounds:{left:0,top:0,right:0,bottom:0},samples};
       };
       const forwardCanvas=renderLayerOrder(flat),reverseCanvas=renderLayerOrder(flat.slice().reverse());
@@ -494,9 +495,17 @@
       compositeAudit={status:auditStatus,mismatchPixels:best.mismatchPixels,mismatchRatio:best.mismatchRatio,
         visualMismatchPixels:best.visualMismatchPixels,visualMismatchOver2Ratio:best.visualMismatchOver2Ratio,
         visualMeanAbsoluteChannelDelta:best.visualMeanAbsoluteChannelDelta,maxChannelDelta:best.maxChannelDelta,
+        alphaMismatchPixels:best.alphaMismatchPixels,alphaMismatchRatio:best.alphaMismatchRatio,
+        mergedAlphaPixels:best.originalAlphaPixels,reconstructedAlphaPixels:best.rebuiltAlphaPixels,
         direction:best.direction,candidates:{forward,reverse},width:psd.width,height:psd.height,
         comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 95% pixel agreement gate'};
-      if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 95% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
+      if(auditStatus==='mismatch'){
+        const alphaConflict=best.alphaMismatchRatio>0.05;
+        const detail=alphaConflict
+          ? 'saved merged transparency conflicts with the visible layer stack ('+best.alphaMismatchPixels+'/'+(psd.width*psd.height)+' pixels); '
+          : 'merged composite and visible layer reconstruction differ; ';
+        addUnsupported('PSD composite',detail+'95% visual parity gate not met (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
+      }
       if(window.__SA_DEBUG_PSD__===true){
         const rawForward=renderLayerOrder(debugRawLayers),rawReverse=renderLayerOrder(debugRawLayers.slice().reverse());
         const rawForwardAudit=audit(rawForward),rawReverseAudit=audit(rawReverse);
