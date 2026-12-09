@@ -62,7 +62,31 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   const response = await page.goto('http://127.0.0.1:4174/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   assert.equal(response.status(), 200);
-  await page.waitForFunction(() => !!window.SpineLayerEffects?.rasterizeLayerEffects && !!window.agPsd?.readPsd);
+  await page.waitForFunction(() => !!window.SpineLayerEffects?.rasterizeLayerEffects &&
+    !!window.SpineLayerMasks?.rasterizeLayerMasks && !!window.agPsd?.readPsd);
+  const vectorMaskAudit = await page.evaluate(() => {
+    const rectangle = (left, top, right, bottom) => [[left,top],[right,top],[right,bottom],[left,bottom]]
+      .map(([x,y]) => ({ linked: false, points: [x,y,x,y,x,y] }));
+    const width = 8, height = 8;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let p = 0; p < data.length; p += 4) {
+      data[p] = 255; data[p + 1] = 180; data[p + 2] = 90; data[p + 3] = 255;
+    }
+    const result = window.SpineLayerMasks.rasterizeLayerMasks({
+      width, height, data, layerLeft: 0, layerTop: 0,
+      vectorMask: { fillStartsWithAllPixels: false, paths: [
+        { open: false, fillRule: 'even-odd', operation: 'combine', knots: rectangle(1,1,7,7) },
+        { open: false, fillRule: 'even-odd', operation: 'subtract', knots: rectangle(3,3,5,5) }
+      ] },
+      createCanvas: () => document.createElement('canvas')
+    });
+    const alpha = (x,y) => result.data[(y * width + x) * 4 + 3];
+    return { applied: result.applied, outer: alpha(2,2), hole: alpha(4,4), outside: alpha(0,0) };
+  });
+  assert.deepEqual(vectorMaskAudit.applied, ['vectorMask']);
+  assert.equal(vectorMaskAudit.outer, 255, 'vector mask must preserve pixels inside the outer path');
+  assert.equal(vectorMaskAudit.hole, 0, 'vector mask subtract operation must cut out the inner path');
+  assert.equal(vectorMaskAudit.outside, 0, 'vector mask must clip pixels outside the path');
   await page.locator('#prompt').fill('Animate the shadowed artwork gently');
   await page.locator('#source-file').setInputFiles({
     name: 'drop-shadow-fixture.psd', mimeType: 'application/octet-stream',
