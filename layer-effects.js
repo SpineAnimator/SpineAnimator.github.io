@@ -204,7 +204,9 @@
       const distance=unitPixels(effect.distance,'innerShadow.distance',scale,0);
       const choke=unitPixels(effect.choke,'innerShadow.choke',1,0);
       const localAngle=finite(effect.angle,NaN);
-      const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:localAngle;
+      if(effect.useGlobalLight===true&&!Number.isFinite(globalAngle))
+        throw new Error('innerShadow global-light angle is missing; refusing to substitute the local angle');
+      const angle=effect.useGlobalLight===true?globalAngle:localAngle;
       const opacity=finite(effect.opacity,1),color=effect.color;
       if(!Number.isFinite(angle)||size<0||size>512||distance<0||distance>512||
         !Number.isFinite(choke)||choke<0||choke>100||opacity<0||opacity>1||
@@ -402,8 +404,10 @@
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
-    if(innerShadows.length&&activeEffectKeys.size>1){
-      unsupported.push('innerShadow: combined Photoshop effect ordering is not verified');
+    if(innerShadows.length&&(activeEffectKeys.size>1||innerShadows.length>1)){
+      unsupported.push(innerShadows.length>1
+        ?'innerShadow: stacking multiple inner shadows is not verified'
+        :'innerShadow: combined Photoshop effect ordering is not verified');
       innerShadows.length=0;
     }
     if(strokes.length){
