@@ -817,7 +817,9 @@ export function exportJson(original, target, points, sourceW, sourceH) {
   const values = maskVertices(points, sourceW, sourceH, selected.data);
   const existing = updateExistingMask(data, selected.slot, values, points.length);
   if (existing) return { json:data, slot:existing };
-  data.slots.splice(ix, 0, { name, bone: slot.bone, attachment: "clip" });
+  const currentIndex = data.slots.findIndex(entry => entry.name === selected.slot);
+  if (currentIndex < 0) throw Error("Selected slot was removed during mask cleanup.");
+  data.slots.splice(currentIndex, 0, { name, bone: slot.bone, attachment: "clip" });
   const clip = { type: "clipping", end: selected.slot, vertexCount: points.length,
     vertices: values, color: "ff9911ff" };
   if (Array.isArray(data.skins)) {
@@ -935,12 +937,15 @@ export function exportLocalEditorMask(original,target,points,sourceW,sourceH) {
     throw Error("Existing Spine JSON, target image and valid mask required.");
   if(points.length>2500)throw Error("Clipping mask exceeds 2500 vertices.");
   const json=normalizeSpineImagePath(original);
-  const index=json.slots?.findIndex(s=>s.name===target.slot);
+  let index=json.slots?.findIndex(s=>s.name===target.slot);
   if(index===undefined||index<0)throw Error("Target Spine slot not found.");
-  const originalSlot=json.slots[index];
   const vertices=maskVertices(points,sourceW,sourceH,target.data);
   const existing=updateExistingMask(json,target.slot,vertices,points.length);
   if(existing) return {json,clippingSlot:existing,targetSlot:target.slot};
+  index=json.slots.findIndex(s=>s.name===target.slot);
+  if(index<0)throw Error("Target Spine slot was removed during mask cleanup.");
+  const originalSlot=json.slots[index];
+  const preInsertSlots=json.slots.slice();
   const base="auto_mask_"+target.slot.replace(/[^a-zA-Z0-9_]/g,"_");
   let clippingSlot=base,n=2;
   while(json.slots.some(s=>s.name===clippingSlot))clippingSlot=base+"_"+n++;
@@ -963,7 +968,7 @@ export function exportLocalEditorMask(original,target,points,sourceW,sourceH) {
   for(const animation of Object.values(json.animations||{})){
     for(const frame of animation.drawOrder||animation.draworder||[]){
       for(const offset of frame.offsets||[]){
-        const originalIndex=original.slots.findIndex(s=>s.name===offset.slot);
+        const originalIndex=preInsertSlots.findIndex(s=>s.name===offset.slot);
         if(originalIndex<0)continue;
         const dest=originalIndex+offset.offset;
         const mappedFrom=originalIndex>=index?originalIndex+1:originalIndex;
