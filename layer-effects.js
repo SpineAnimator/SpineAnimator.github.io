@@ -109,6 +109,9 @@
     return out;
   }
   function distanceTransform1D(values,length,output,vertices,boundaries){
+    let hasFinite=false;
+    for(let i=0;i<length;i++)if(Number.isFinite(values[i])&&values[i]<1e19){hasFinite=true;break;}
+    if(!hasFinite){for(let i=0;i<length;i++)output[i]=1e20;return;}
     let k=0;
     vertices[0]=0;boundaries[0]=-Infinity;boundaries[1]=Infinity;
     for(let q=1;q<length;q++){
