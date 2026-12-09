@@ -1,11 +1,11 @@
-import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, maskVertices, findSpineTextureIndex } from "./core.js?v=counter-curved-slit-20261209";
+import { imageMask, applyColorSelection, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, maskVertices, findSpineTextureIndex, parseSpineAtlas, findAtlasRegion } from "./core.js?v=atlas-region-textures-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, sceneMode: "layers", lastScenePickDiagnostic: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
+const state = { images: [], atlases: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, sceneMode: "layers", lastScenePickDiagnostic: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
 
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
@@ -154,12 +154,60 @@ function commonBone(names,data){const chains=names.map(n=>{const a=[];let b=data
 function sourceForChoice(c){
  const names=state.images.map(x=>x.file.name);
  const index=findSpineTextureIndex(c,names);
- if(index<0){
+ if(index>=0)return state.images[index];
+
+ const match=findAtlasRegion(state.atlases,c);
+ if(!match){
   const imported=names.length?names.slice(0,20).join(", "):"none";
   throw Error("Missing texture for "+c.attachment+" (Spine path: "+(c.path||"not specified")+
-    "). Imported textures: "+imported+(names.length>20?", …":""));
+    "). Imported textures: "+imported+(names.length>20?", …":"")+
+    (state.atlases.length?"":" · Import the matching .atlas file and its page PNG."));
  }
- return state.images[index];
+ const pageName=String(match.region.page?.name||"");
+ const pageKey=pageName.replace(/\\/g,"/").toLowerCase();
+ let pages=state.images.filter(x=>{
+  const path=String(x.file.webkitRelativePath||x.file.name).replace(/\\/g,"/").toLowerCase();
+  return path===pageKey||path.endsWith("/"+pageKey);
+ });
+ if(!pages.length){
+  const pageBase=basename(pageName);
+  pages=state.images.filter(x=>basename(x.file.name)===pageBase);
+ }
+ if(pages.length!==1){
+  if(!pages.length)throw Error('Atlas region "'+match.region.name+'" was found, but its page texture "'+pageName+'" is not imported.');
+  throw Error('Atlas page "'+pageName+'" matches more than one imported texture.');
+ }
+ const region=match.region,pageImage=pages[0].image;
+ if(!match.atlas.cropCache)match.atlas.cropCache=new WeakMap();
+ let image=match.atlas.cropCache.get(region);
+ if(!image){
+  const x=Number(region.x),y=Number(region.y),packedWidth=Number(region.width),packedHeight=Number(region.height);
+  const rotation=Number(region.rotate)||0,rotated=rotation===90||rotation===270;
+  const width=rotated?packedHeight:packedWidth,height=rotated?packedWidth:packedHeight;
+  const originalWidth=Number(region.originalWidth)||width,originalHeight=Number(region.originalHeight)||height;
+  const offsetX=Number(region.offsetX)||0,offsetY=Number(region.offsetY)||0;
+  const targetX=offsetX,targetY=originalHeight-height-offsetY;
+  if(![x,y,packedWidth,packedHeight,originalWidth,originalHeight].every(Number.isFinite)||
+     x<0||y<0||packedWidth<=0||packedHeight<=0||
+     x+packedWidth>pageImage.width||y+packedHeight>pageImage.height||
+     originalWidth<=0||originalHeight<=0||targetX<0||targetY<0||
+     targetX+width>originalWidth||targetY+height>originalHeight)
+   throw Error('Atlas region "'+region.name+'" has invalid bounds or trim offsets.');
+  image=document.createElement("canvas");
+  image.width=Math.ceil(originalWidth);image.height=Math.ceil(originalHeight);
+  const context=image.getContext("2d");
+  if(rotation===0){
+   context.drawImage(pageImage,x,y,packedWidth,packedHeight,targetX,targetY,packedWidth,packedHeight);
+  }else{
+   context.save();
+   context.translate(targetX+width/2,targetY+height/2);
+   context.rotate(rotation===90?-Math.PI/2:rotation===270?Math.PI/2:Math.PI);
+   context.drawImage(pageImage,x,y,packedWidth,packedHeight,-packedWidth/2,-packedHeight/2,packedWidth,packedHeight);
+   context.restore();
+  }
+  match.atlas.cropCache.set(region,image);
+ }
+ return {image,file:pages[0].file,atlas:match.atlas,region};
 }
 function normalizeWildcardTexturePaths(project,entries){
  const skins=Array.isArray(project.skins)?project.skins:
@@ -174,7 +222,7 @@ function normalizeWildcardTexturePaths(project,entries){
   // The exported ZIP stores region PNGs under images/ using their exact names.
   // Replace the glob only in the output copy so licensed Spine Editor can load
   // the concrete texture while the imported source JSON remains unchanged.
-  region.path=basename(asset.file.name);
+  region.path=asset.region?.name||basename(asset.file.name);
  }
 }
 function composeSelectedArtwork(entries){
@@ -711,7 +759,11 @@ async function addFiles(fileList, fromBridge = false) {
         state.images.push({ image, file });
         if (!state.json && !state.binary) state.base = basename(file.name);
       } else if (/\.(atlas|txt)$/i.test(file.name)) {
-        status("Atlas metadata was supplied. Select an individual region PNG, not the packed atlas page.");
+        const parsed = parseSpineAtlas(await file.text());
+        if (!parsed.regions.length) throw Error("Spine atlas contains no region entries: " + file.name);
+        state.atlases = state.atlases.filter(item => item.file.name !== file.name);
+        state.atlases.push({ file, parsed, cropCache: new WeakMap() });
+        status("Spine atlas loaded. Packed regions will be extracted from their referenced page textures.");
       }
     }
     let convertError=null;
@@ -799,7 +851,9 @@ function selectSource(fromPicker = false, preserveColors = false) {
     picker.value = matched < 0 ? "" : String(matched);
   }
   const index = picker.value === "" ? -1 : Number(picker.value);
-  const imageRecord = index >= 0 ? state.images[index] : null;
+  const imageRecord = Number.isInteger(index) && index >= 0 ? state.images[index] : null;
+  const atlasMatch = selected && !fromPicker && !imageRecord ? findAtlasRegion(state.atlases, selected) : null;
+  const atlasRecord = atlasMatch ? sourceForChoice(selected) : null;
   if (fromPicker && state.json && imageRecord) {
     const imageName = basename(imageRecord.file.name);
     const matching = (state.choices || []).map((choice, choiceIndex) => ({
@@ -810,14 +864,14 @@ function selectSource(fromPicker = false, preserveColors = false) {
     if (matching.length === 1) targetInput.value = String(matching[0].choiceIndex);
     else if (!state.selectedChoiceIndexes.size && matching.length > 1) targetInput.value = "";
   }
-  state.source = imageRecord?.image || null;
-  state.sourceFile = imageRecord?.file || null;
+  state.source = imageRecord?.image || atlasRecord?.image || null;
+  state.sourceFile = imageRecord?.file || atlasRecord?.file || null;
   if (state.source !== previousSource) {
     if(!preserveColors)state.editorOpenResult = null;
     renderColorSelections();
   }
   if (state.source) {
-    $("source-name").textContent = state.sourceFile.name + " · " + state.source.width + " × " + state.source.height;
+    $("source-name").textContent = state.sourceFile.name + (atlasRecord ? " · atlas region " + atlasRecord.region.name : "") + " · " + state.source.width + " × " + state.source.height;
     showPreview();
   } else {
     $("source-name").textContent = "No image supplied";
@@ -1429,7 +1483,7 @@ $("download-png").addEventListener("click", async () => {
   if (blob) downloadBlob(blob, "image.png");
 });
 $("reset").addEventListener("click", () => {
-  state.images = []; state.json = null; state.binary = null; state.source = null;state.scene=null;
+  state.images = []; state.atlases = []; state.json = null; state.binary = null; state.source = null;state.scene=null;
   state.colorSelections = [];
   renderColorSelections();
   state.bridge = null;
@@ -1793,7 +1847,7 @@ async function connectEditor(auto=false,choose=false){
       bridgeNeedsUpdate=true;
       throw Error("Outdated Chrome native bridge. Update Bridge to continue.");
     }
-    const requiredCapabilities=["multi-slot-clipping","weighted-clipping"];
+    const requiredCapabilities=["multi-slot-clipping","weighted-clipping","atlas-region-page-textures"];
     const platform=ping.platform;
     if(platform!=="Linux"&&platform!=="Windows")requiredCapabilities.push("originating-editor-open");
     const availableCapabilities=Array.isArray(ping.capabilities)?ping.capabilities:[];
