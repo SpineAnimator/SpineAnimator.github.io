@@ -313,14 +313,18 @@ test('auto-selects a region only when the imported Spine project has exactly one
 });
 
 
-test('wires safe single-region auto-selection into the actual Make Mask selection tree', () => {
+test('keeps every Spine attachment unselected until an explicit Make Mask selection', () => {
   const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  assert.match(app, /getUnambiguousRegionIndex\s*\}\s*from\s*["']\.\/core\.js/);
-  assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
-  assert.match(app, /const automaticIndex\s*=\s*getUnambiguousRegionIndex\(state\.treeChoices\)/);
-  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
-  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
-  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
+  const tree = app.slice(app.indexOf('function renderSelectionTree'), app.indexOf('function multiplyMatrix'));
+  assert.match(tree, /state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
+  assert.doesNotMatch(tree, /getUnambiguousRegionIndex|automaticIndex/,
+    'one available attachment must not be silently selected during import');
+  assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS|queueBridgeWrite\(\)/,
+    'selection changes must never trigger delayed mask generation');
+  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
+    'the explicit Agent API action must use the Make Mask workflow');
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
+    'the visible Make Mask button must use the same explicit workflow');
 });
 
 

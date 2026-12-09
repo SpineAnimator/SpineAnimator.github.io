@@ -21,20 +21,40 @@ test("auto-selects only one well-formed region attachment", () => {
   }]), 0);
 });
 
-test("the Make Mask UI wires the safe default and explains empty selection", () => {
+test("mask creation and Spine opening require an explicit Make Mask or Agent API action", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /import\s*\{[^}]*getUnambiguousRegionIndex[^}]*\}\s*from\s*["']\.\/core\.js\?v=scene-selection-debounce-20261209/);
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
-  assert.match(app, /const automaticIndex\s*=\s*getUnambiguousRegionIndex\(state\.treeChoices\)/);
-  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
-  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
-  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
+  const tree = app.slice(app.indexOf("function renderSelectionTree"), app.indexOf("function multiplyMatrix"));
+  assert.doesNotMatch(tree, /getUnambiguousRegionIndex|automaticIndex/,
+    "importing a single attachment must not silently select it");
+  assert.doesNotMatch(app, /scheduleSelectionMask|automaticMakeClick|SELECTION_MASK_DELAY_MS/,
+    "selection must never schedule mask generation");
+  assert.doesNotMatch(app, /queueBridgeWrite\(\)/,
+    "preview generation and option changes must not open a project in Spine");
+  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
+    "the Agent API must expose the same explicit Make Mask action");
+  assert.match(app, /\$\("do-all"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
+    "the Make Mask button must delegate through the Agent API");
+  assert.match(app, /\$\("generate"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void window\.SpineMaskAgentControl\.makeMask\(\)\)/,
+    "the Agent Generate mask button must use the same explicit workflow");
+  assert.match(app, /const button = document\.body\.classList\.contains\("agent-mode"\) \? \$\("generate"\) : \$\("do-all"\)/,
+    "the shared workflow must report progress on the active mode's button");
+  assert.match(app, /generate:\(\)=>doEverything\(\)/,
+    "Agent generate must not bypass the explicit Make Mask workflow");
+  assert.match(app, /if\(!state\.result\)throw Error\("Press Make Mask before verifying the Spine project\."\)/,
+    "Linux verification must not generate a missing mask implicitly");
+  assert.match(app, /verifyLinuxZip\(zip,\{download:false\}\)/,
+    "background Linux verification must keep the verified ZIP in the UI and never trigger a second automatic download");
+  assert.match(html, /id="do-all"[^>]*>Make Mask</,
+    "the explicit action must remain visible");
 });
 
 test("quick Spine bridge health checks fail fast so browser file fallback is reachable", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /requestBridge\("ping",\{\},auto\?1200:2500\)/);
-  assert.match(app, /quickPickerArmed\s*=\s*true;\s*\$\("project-files"\)\.click\(\)/);
+  assert.match(app, /\$\("quick-choose-project"\)\.addEventListener\("click",\s*\(\)\s*=>\s*\{[\s\S]*?\$\("project-files"\)\.click\(\)/,
+    "the visible project chooser must open the multi-file picker directly after the explicit user click");
 });
 
 
