@@ -3,9 +3,33 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, applyColorSelection } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
+
+
+test('resolves wildcard Spine texture paths such as fr* to one imported region image', () => {
+  const files = ['body.png', 'fr_head.png', 'eyes.png'];
+  assert.equal(findSpineTextureIndex({ path: 'images/fr*', attachment: 'fr*' }, files), 1);
+});
+
+test('prefers an exact texture filename over a broader wildcard match', () => {
+  const files = ['fr.png', 'fr_head.png'];
+  assert.equal(findSpineTextureIndex({ path: 'fr', attachment: 'fr*' }, files), 0);
+});
+
+test('rejects an ambiguous wildcard texture path instead of choosing the wrong artwork', () => {
+  const files = ['fr_head.png', 'fr_hand.png'];
+  assert.throws(
+    () => findSpineTextureIndex({ path: 'fr*', attachment: 'fr*' }, files),
+    /matches multiple imported textures/i
+  );
+});
+
+test('matches texture filenames case-insensitively after normalizing folder separators', () => {
+  const files = ['FR_Head.PNG'];
+  assert.equal(findSpineTextureIndex({ path: 'images\\\\fr_head.png', attachment: 'fr_head' }, files), 0);
+});
 
 test('normalizes absolute Spine texture paths for portable project ZIPs without mutating source JSON', () => {
   const original = {
