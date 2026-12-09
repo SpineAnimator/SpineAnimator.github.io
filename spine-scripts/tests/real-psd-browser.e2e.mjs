@@ -631,6 +631,90 @@ try {
       } catch {
         rawCompositeRgbDecodeParity.decodeErrorCount++;
       }
+      const rawCompositeOfficialParity = {
+        available: false, decodeErrorCount: 0, comparedPixels: 0,
+        alphaMismatchPixels: 0,
+        channelMismatchPixels: { red: 0, green: 0, blue: 0 },
+        maxChannelDelta: { red: 0, green: 0, blue: 0 },
+        whiteMatteRoundTrip: {
+          comparedPixels: 0, channelMismatchPixels: { red: 0, green: 0, blue: 0 },
+          maxChannelDelta: { red: 0, green: 0, blue: 0 }
+        }
+      };
+      try {
+        const parser = window.agPsd || window['ag-psd'];
+        const official = parser?.getCompositeImageData?.(rawChannelPsd);
+        const mergedPixels = psd.imageData?.data;
+        if (!official?.data || official.width !== psd.width || official.height !== psd.height ||
+            !mergedPixels || mergedPixels.length !== official.data.length) {
+          throw new Error('official ag-psd getCompositeImageData is unavailable or returned unexpected dimensions');
+        }
+        rawCompositeOfficialParity.available = true;
+        const rawComposite = rawChannelPsd.rawCompositeData;
+        const compression = rawComposite?.length >= 2 ? (rawComposite[0] << 8) | rawComposite[1] : -1;
+        const pixelCount = psd.width * psd.height;
+        const rawPlanes = [];
+        if (compression === 0) {
+          for (let channelIndex = 0; channelIndex < 3; channelIndex++) {
+            const offset = 2 + pixelCount * channelIndex;
+            rawPlanes.push(rawComposite.subarray(offset, offset + pixelCount));
+          }
+        } else if (compression === 1) {
+          const channels = Number(rawChannelPsd.channels);
+          const rowTableEnd = 2 + channels * psd.height * rowCountBytes;
+          const rowLengths = new Uint32Array(channels * psd.height);
+          let tableOffset = 2;
+          for (let i = 0; i < rowLengths.length; i++) {
+            rowLengths[i] = rowCountBytes === 2
+              ? ((rawComposite[tableOffset] << 8) | rawComposite[tableOffset + 1])
+              : ((rawComposite[tableOffset] * 0x1000000) + (rawComposite[tableOffset + 1] << 16) +
+                  (rawComposite[tableOffset + 2] << 8) + rawComposite[tableOffset + 3]) >>> 0;
+            tableOffset += rowCountBytes;
+          }
+          let payloadOffset = rowTableEnd;
+          for (let channelIndex = 0; channelIndex < channels; channelIndex++) {
+            let payloadLength = 0;
+            for (let y = 0; y < psd.height; y++) payloadLength += rowLengths[channelIndex * psd.height + y];
+            if (channelIndex < 3) {
+              const tableStart = 2 + channelIndex * psd.height * rowCountBytes;
+              const tableEnd = tableStart + psd.height * rowCountBytes;
+              const payload = new Uint8Array(psd.height * rowCountBytes + payloadLength);
+              payload.set(rawComposite.subarray(tableStart, tableEnd), 0);
+              payload.set(rawComposite.subarray(payloadOffset, payloadOffset + payloadLength), psd.height * rowCountBytes);
+              rawPlanes.push(decodeRawAlphaChannel({ compression: 1, data: payload }, psd.width, psd.height));
+            }
+            payloadOffset += payloadLength;
+          }
+        }
+        if (rawPlanes.length !== 3) throw new Error('raw RGB channel planes could not be reconstructed');
+        const names = ['red', 'green', 'blue'];
+        for (let pixel = 0; pixel < pixelCount; pixel++) {
+          rawCompositeOfficialParity.comparedPixels++;
+          const alpha = official.data[pixel * 4 + 3];
+          const a = alpha / 255;
+          const officialAlphaDelta = Math.abs(alpha - mergedPixels[pixel * 4 + 3]);
+          if (officialAlphaDelta) rawCompositeOfficialParity.alphaMismatchPixels++;
+          for (let channelIndex = 0; channelIndex < 3; channelIndex++) {
+            const key = names[channelIndex];
+            const delta = Math.abs(official.data[pixel * 4 + channelIndex] -
+              mergedPixels[pixel * 4 + channelIndex]);
+            if (delta) rawCompositeOfficialParity.channelMismatchPixels[key]++;
+            if (delta > rawCompositeOfficialParity.maxChannelDelta[key])
+              rawCompositeOfficialParity.maxChannelDelta[key] = delta;
+            if (alpha > 0 && alpha < 255) {
+              const expectedMatted = Math.max(0, Math.min(255,
+                Math.round(official.data[pixel * 4 + channelIndex] * a + 255 * (1 - a))));
+              const matteDelta = Math.abs(rawPlanes[channelIndex][pixel] - expectedMatted);
+              rawCompositeOfficialParity.whiteMatteRoundTrip.comparedPixels++;
+              if (matteDelta) rawCompositeOfficialParity.whiteMatteRoundTrip.channelMismatchPixels[key]++;
+              if (matteDelta > rawCompositeOfficialParity.whiteMatteRoundTrip.maxChannelDelta[key])
+                rawCompositeOfficialParity.whiteMatteRoundTrip.maxChannelDelta[key] = matteDelta;
+            }
+          }
+        }
+      } catch {
+        rawCompositeOfficialParity.decodeErrorCount++;
+      }
       const canvasModePsd = readPsd(args[0], { skipThumbnail: true });
       const bufferView = args[0] instanceof ArrayBuffer
         ? new DataView(args[0])
@@ -893,6 +977,7 @@ try {
           rawRgbDecodeParity,
           rawLayerGeometryParity,
           rawCompositeRgbDecodeParity,
+          rawCompositeOfficialParity,
           rawCompositeAlphaDecodeParity
         },
         summary,
