@@ -131,6 +131,7 @@ test('rejects unsupported vector-mask geometry rather than exporting unmasked pi
 test('root PSD export passes vector-mask path and density into the rasterizer before diagnostics', () => {
   assert.match(source, /vectorMask:\s*layer\.vectorMask/);
   assert.match(source, /vectorMaskOffset:\s*layer\.vectorMaskOffset/);
-  assert.match(source, /vectorMaskDensity:\s*layer\.vectorMaskDensity/);
+  assert.match(source, /vectorMaskDensity:\s*layer\.mask\?\.vectorMaskDensity\s*\?\?\s*layer\.vectorMaskDensity/);
+  assert.match(source, /vectorMaskFeather:\s*layer\.mask\?\.vectorMaskFeather\s*\?\?\s*layer\.vectorMaskFeather/);
   assert.match(source, /key === 'vectorMask'[\s\S]{0,180}effectResult\.applied\.includes\('vectorMask'\)/);
 });
