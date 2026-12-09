@@ -107,6 +107,19 @@ test('effect renderer reports unsupported effect types without discarding suppor
   assert.equal(result.data[3],255);
 });
 
+test('solid-color stroke supports ag-psd RGBA colors and applies color alpha',()=>{
+  const result=rasterizeLayerEffects({...pixel(),effects:{stroke:[{
+    enabled:true,size:{units:'Pixels',value:2},position:'outside',fillType:'color',
+    color:{r:255,g:0,b:0,a:128},opacity:1,blendMode:'normal'
+  }]}});
+  assert.deepEqual(result.applied,['stroke']);
+  assert.deepEqual(result.unsupported,[]);
+  const sourceX=3,sourceY=3;
+  const adjacent=((sourceY*result.width)+(sourceX-1))*4;
+  assert.equal(result.data[adjacent],255);
+  assert.equal(result.data[adjacent+3],128);
+});
+
 test('solid-color outside stroke expands bounds and preserves source pixels',()=>{
   const result=rasterizeLayerEffects({...pixel(),effects:{stroke:[{
     enabled:true,size:{units:'Pixels',value:1},position:'outside',fillType:'color',
