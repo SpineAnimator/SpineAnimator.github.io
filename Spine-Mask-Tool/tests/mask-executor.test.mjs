@@ -508,3 +508,32 @@ test('automatically smooths pixel-staircase mask contours without losing coverag
   assert.equal(unchanged.stats.smoothingRequested, false);
   assert.equal(unchanged.stats.smoothingApplied, false);
 });
+
+
+test('replaces a single stale generated mask when the user selects a different Spine target', () => {
+  const skeleton = {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'auto_mask_body', bone: 'root', attachment: 'clip' },
+      { name: 'body', bone: 'root', attachment: 'body' },
+      { name: 'eyes', bone: 'root', attachment: 'eyes' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      auto_mask_body: { clip: { type: 'clipping', end: 'body', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      body: { body: { type: 'region', path: 'body', width: 20, height: 20 } },
+      eyes: { eyes: { type: 'region', path: 'eyes', width: 10, height: 10 } }
+    }}],
+    animations: { idle: { drawOrder: [{ time: 0, offsets: [{ slot: 'body', offset: 1 }] }] } }
+  };
+  const before = JSON.stringify(skeleton);
+  const target = availableRegions(skeleton).find(region => region.slot === 'eyes');
+  const output = exportJson(skeleton, target, [[0,0],[10,0],[10,10],[0,10]], 10, 10);
+  assert.equal(JSON.stringify(skeleton), before, 'source Spine project must remain unchanged');
+  assert.deepEqual(output.json.slots.map(slot => slot.name),
+    ['auto_mask_eyes', 'body', 'eyes']);
+  assert.equal(output.json.skins[0].attachments.auto_mask_body, undefined);
+  assert.equal(output.json.skins[0].attachments.auto_mask_eyes.clip.end, 'eyes');
+  assert.ok(output.json.skins[0].attachments.body.body, 'original body attachment was removed');
+  assert.ok(output.json.animations.idle, 'original animation was removed');
+});
