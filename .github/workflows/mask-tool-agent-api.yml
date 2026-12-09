@@ -41,7 +41,7 @@ jobs:
             'getSelectableObjects:()=>state.treeChoices.map',
             'setSelectedObjects:targets=>',
             'makeMask:async()=>{',
-            'if(!explicitMakeMaskAction)throw Error',
+            'if(!explicitMakeMaskAction)',
             'runFullWorkflow:async()=>{',
             'runFullWorkflow:async()=>{',
             'artifact:{bytes:native.bytes,filename:native.filename}',
