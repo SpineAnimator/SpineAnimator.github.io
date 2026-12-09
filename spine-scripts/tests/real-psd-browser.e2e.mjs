@@ -1280,9 +1280,14 @@ try {
       'ImageData failures must identify the exact source buffer, dimensions, and channel count');
   }
   console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
+  const alphaMetadata = state.layerTreeDiagnostic?.compositeAlphaSemantics ?? null;
+  assert.ok(alphaMetadata?.rawAudit, 'metadata-only PSD parse must expose raw composite alpha flags');
+  assert.equal(alphaMetadata.rawAudit.channels, 4, 'real PSD fixture must retain its four-channel header');
+  console.log('PSD_REAL_FIXTURE_ALPHA_METADATA', JSON.stringify(alphaMetadata));
   console.log('PSD_REAL_FIXTURE_CHANNEL_SEMANTICS', JSON.stringify({
     header: state.layerTreeDiagnostic?.header ?? null,
     compositePixelData: state.layerTreeDiagnostic?.compositePixelData ?? null,
+    compositeAlphaSemantics: alphaMetadata,
     audit: state.compositeAudit
   }));
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
