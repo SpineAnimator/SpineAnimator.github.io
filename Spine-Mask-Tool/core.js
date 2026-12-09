@@ -974,9 +974,17 @@ function removeGeneratedMasks(data) {
         throw Error("A generated-mask slot contains non-clipping or user attachments; refusing unsafe cleanup.");
       const end = String(entry.clip.end || "");
       const targetIndex = slots.findIndex(candidate => candidate.name === end);
-      const expectedBase = "auto_mask_" + end.replace(/[^a-zA-Z0-9_]/g, "_");
+      // The slot name records the intended target even when a previous export
+      // accidentally changed clip.end to a different valid slot (legacy
+      // hotspot repair). Verify the suffix against an actual non-generated
+      // project slot, not against the possibly corrupted clip.end value.
       const generatedNameMatches = slot.name === "auto_mask_multi" ||
-        slot.name === expectedBase || slot.name.startsWith(expectedBase + "_");
+        slots.some(candidate => {
+          if (!candidate?.name || candidate.name === slot.name ||
+              candidate.name.startsWith("auto_mask_")) return false;
+          const base = "auto_mask_" + candidate.name.replace(/[^a-zA-Z0-9_]/g, "_");
+          return slot.name === base || slot.name.startsWith(base + "_");
+        });
       if (!end || targetIndex <= index || !generatedNameMatches)
         throw Error("A generated-mask attachment does not match a later target slot; refusing unsafe cleanup.");
       if (endName !== null && endName !== end)
