@@ -255,7 +255,10 @@ export function imageMask(image, options = {}) {
   // vertices. This is a configurable agent-side concurrency assumption,
   // never a manual slider and never a guaranteed device-independent FPS.
   const simultaneous = Math.max(1, Math.min(120, Math.round(Number(options.concurrentSkeletons ?? 30) || 30)));
-  const vertexBudget = Math.min(320, Math.max(80, Math.floor(7200 / simultaneous)));
+  const requestedVertexBudget = Number(options.vertexBudget);
+  const vertexBudget = Number.isFinite(requestedVertexBudget) && requestedVertexBudget > 0
+    ? Math.max(3, Math.min(240, Math.floor(requestedVertexBudget)))
+    : Math.min(320, Math.max(80, Math.floor(7200 / simultaneous)));
   let optimized = reduceContourVertices(polygon, visibleAlpha, holeSeeds, d, w, h, vertexBudget, highlight.applied);
   const smoothingRequested = options.smoothContour !== false;
   let smoothingApplied = false, smoothingDisplacementPixels = 0, smoothingReason = smoothingRequested ? "quality_gate" : "disabled";
@@ -1036,6 +1039,122 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
   return {json,clippingSlot:maskName,firstSlot,lastSlot,clipBone};
 }
 
+
+// Export independent clipping attachments for independently selected Spine slots.
+// Every clip ends at exactly one target slot: clips never overlap a draw-order range,
+// so Spine's intersection semantics cannot accidentally intersect unrelated masks.
+export function exportLocalEditorSlotMasks(original, masks) {
+  if (!original || !Array.isArray(masks) || !masks.length)
+    throw Error("A Spine project and at least one slot mask are required.");
+  const json = normalizeSpineImagePath(original);
+  const slots = json.slots || [];
+  const bones = json.bones || [];
+  const boneNames = new Set(bones.map(bone => bone.name));
+  if (!slots.length) throw Error("Skeleton has no slots.");
+  if (slots.some(slot => slot.name?.startsWith("auto_mask_")))
+    throw Error("Remove previously generated masks and export again from the original Spine project.");
+  const skins = Array.isArray(json.skins)
+    ? json.skins
+    : Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+  if (!skins.length) throw Error("Project has no skins.");
+  const bySlot = new Map();
+  const seen = new Set();
+  let totalVertices = 0;
+  for (const mask of masks) {
+    const slotName = String(mask?.slot || "");
+    const skinName = String(mask?.skin || "default");
+    const slot = slots.find(item => item.name === slotName);
+    const skin = skins.find(item => item.name === skinName);
+    if (!slot) throw Error("A selected slot no longer exists: " + slotName);
+    if (!skin) throw Error("Selected skin does not exist: " + skinName);
+    if (!mask.attachment || !skin.attachments?.[slotName]?.[mask.attachment])
+      throw Error("Selected attachment is missing from skin " + skinName + ": " + slotName);
+    if (!Array.isArray(mask.points) || mask.points.length < 3 || mask.points.length > 240)
+      throw Error("Each slot mask must contain 3–240 clipping vertices.");
+    const key = slotName + "\u0000" + skinName;
+    if (seen.has(key)) throw Error("Duplicate mask for slot and skin: " + slotName + "/" + skinName);
+    seen.add(key);
+    const clipBone = String(mask.clipBone || "");
+    if (!boneNames.has(clipBone)) throw Error("Clipping bone is missing: " + clipBone);
+    let bone = bones.find(item => item.name === slot.bone), ancestor = false;
+    while (bone) {
+      if (bone.name === clipBone) { ancestor = true; break; }
+      bone = bone.parent ? bones.find(item => item.name === bone.parent) : null;
+    }
+    if (!ancestor) throw Error("The clipping bone must be an ancestor of target slot " + slotName + ".");
+    if (mask.points.some(point => !Array.isArray(point) || point.length !== 2 ||
+        !Number.isFinite(point[0]) || !Number.isFinite(point[1])))
+      throw Error("Clipping vertices must be finite coordinate pairs.");
+    const weighted = mask.weightedVertices ?? null;
+    let encoded;
+    if (weighted !== null) {
+      if (!Array.isArray(weighted) || weighted.length !== mask.points.length)
+        throw Error("Weighted vertices must match the polygon vertex count.");
+      encoded = weighted.flatMap(vertex => {
+        const influences = vertex?.influences;
+        if (!Array.isArray(influences) || influences.length < 1 || influences.length > 4)
+          throw Error("Each weighted vertex must have 1–4 bone influences.");
+        let sum = 0;
+        const values = influences.flatMap(influence => {
+          if (!Number.isInteger(influence.boneIndex) || influence.boneIndex < 0 ||
+              influence.boneIndex >= bones.length || !Number.isFinite(influence.x) ||
+              !Number.isFinite(influence.y) || !Number.isFinite(influence.weight) ||
+              influence.weight <= 0 || influence.weight > 1)
+            throw Error("Invalid weighted clipping vertex influence.");
+          sum += influence.weight;
+          return [influence.boneIndex, round(influence.x), round(influence.y), round(influence.weight)];
+        });
+        if (Math.abs(sum - 1) > 0.001) throw Error("Clipping vertex bone weights must sum to 1.");
+        return [influences.length, ...values];
+      });
+    } else encoded = mask.points.flatMap(([x, y]) => [round(x), round(y)]);
+    totalVertices += mask.points.length;
+    if (totalVertices > 240)
+      throw Error("Combined mobile clipping budget exceeded: selected slots may use at most 240 vertices total.");
+    if (!bySlot.has(slotName)) bySlot.set(slotName, { slot, clipBone, skins: new Map() });
+    const group = bySlot.get(slotName);
+    if (group.clipBone !== clipBone)
+      throw Error("All skin variants of one slot must use the same clipping bone.");
+    group.skins.set(skinName, {
+      type: "clipping", end: slotName, vertexCount: mask.points.length, vertices: encoded
+    });
+  }
+  const insertions = [...bySlot.entries()].map(([slotName, group]) => ({
+    slotName, ...group, originalIndex: slots.findIndex(slot => slot.name === slotName)
+  })).sort((a, b) => b.originalIndex - a.originalIndex);
+  const clippingSlots = {};
+  for (const insertion of insertions) {
+    const { slotName, slot, clipBone, skins: clips, originalIndex } = insertion;
+    let name = "auto_mask_" + slotName.replace(/[^a-zA-Z0-9_]/g, "_"), suffix = 2;
+    while (json.slots.some(item => item.name === name)) name = "auto_mask_" +
+      slotName.replace(/[^a-zA-Z0-9_]/g, "_") + "_" + suffix++;
+    const previousSlots = json.slots.slice();
+    json.slots.splice(originalIndex, 0, { name, bone: clipBone, attachment: "clip" });
+    for (const animation of Object.values(json.animations || {})) {
+      for (const frame of animation.drawOrder || animation.draworder || []) {
+        for (const offset of frame.offsets || []) {
+          const from = previousSlots.findIndex(item => item.name === offset.slot);
+          if (from < 0) continue;
+          const destination = from + offset.offset;
+          const mappedFrom = from >= originalIndex ? from + 1 : from;
+          const mappedDestination = destination >= originalIndex ? destination + 1 : destination;
+          offset.offset = mappedDestination - mappedFrom;
+        }
+      }
+    }
+    for (const skin of skins) {
+      const clip = clips.get(skin.name);
+      if (!clip) continue;
+      skin.attachments ||= {};
+      skin.attachments[name] = { clip: JSON.parse(JSON.stringify(clip)) };
+    }
+    clippingSlots[slotName] = name;
+  }
+  if (!Array.isArray(json.skins)) {
+    for (const skin of skins) json.skins[skin.name] = skin.attachments;
+  }
+  return { json, clippingSlots, selectedSlots: [...bySlot.keys()], totalVertices };
+}
 
 // Merge a new clipping+overlay pair into an EXISTING Spine skeleton.
 // The original target region, animation, mesh data and draw order are retained.
