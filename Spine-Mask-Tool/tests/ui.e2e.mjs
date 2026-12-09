@@ -281,6 +281,7 @@ try {
   const scene=page.locator('#scene-preview');
   assert.equal(await scene.isVisible(),true,
     'a loaded Spine project must show the full assembled scene');
+  await scene.scrollIntoViewIfNeeded();
   const sceneBounds=await scene.evaluate(el=>{
     const r=el.getBoundingClientRect(),fit=Math.min(r.width/el.width,r.height/el.height);
     const width=el.width*fit,height=el.height*fit;
