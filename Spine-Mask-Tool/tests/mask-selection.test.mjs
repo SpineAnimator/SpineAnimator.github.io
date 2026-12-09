@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const source = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
-const { getUnambiguousRegionIndex } = await import(
+const { getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } = await import(
   "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 );
 
@@ -139,4 +139,80 @@ test("multi-slot selection generates independent per-skin clipping attachments u
     "the exporter must reject aggregate geometry above 240 vertices");
   assert.match(html, /Each selected slot receives its own <strong>clipping<\/strong> attachment/,
     "the UI must describe per-slot clipping semantics");
+});
+
+
+test("parses Spine atlas region metadata including page, rotation and trim", () => {
+  const atlas = parseSpineAtlas(\`TOTAL_WIN.png
+size: 1024, 1024
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+fr
+  rotate: false
+  xy: 12, 34
+  size: 80, 40
+  orig: 84, 48
+  offset: 2, 3
+\`);
+  assert.equal(atlas.pages.length, 1);
+  assert.equal(atlas.pages[0].name, "TOTAL_WIN.png");
+  assert.equal(atlas.regions[0].name, "fr");
+  assert.deepEqual(
+    [atlas.regions[0].x, atlas.regions[0].y, atlas.regions[0].width,
+      atlas.regions[0].height, atlas.regions[0].originalWidth,
+      atlas.regions[0].originalHeight, atlas.regions[0].offsetX, atlas.regions[0].offsetY],
+    [12, 34, 80, 40, 84, 48, 2, 3]
+  );
+});
+
+test("resolves btn_again/fr to the exact atlas path before same-basename regions", () => {
+  const parsed = parseSpineAtlas(\`TOTAL_WIN.png
+size: 1024, 1024
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+total win/editable/btn_again/fr
+  xy: 12, 34
+  size: 80, 40
+fr
+  xy: 200, 200
+  size: 30, 30
+\`);
+  const atlas = { file: { name: "total win.atlas" }, parsed };
+  const match = findAtlasRegion([atlas], {
+    path: "total win/editable/btn_again/fr", attachment: "fr"
+  });
+  assert.equal(match.region.name, "total win/editable/btn_again/fr");
+  assert.equal(match.region.page.name, "TOTAL_WIN.png");
+});
+
+test("rejects ambiguous atlas basename matches rather than cropping the wrong texture", () => {
+  const parsed = parseSpineAtlas(\`TOTAL_WIN.png
+size: 1024, 1024
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+first/fr
+  xy: 1, 2
+  size: 8, 9
+second/fr
+  xy: 20, 2
+  size: 8, 9
+\`);
+  assert.throws(() => findAtlasRegion([{ parsed }], {
+    path: "total win/editable/btn_again/fr", attachment: "fr"
+  }), /Ambiguous Spine atlas region/);
+});
+
+test("live Make Mask path imports and extracts atlas-backed textures with an updated Bridge capability", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(app, /parseSpineAtlas\\(await file\\.text\\(\\)\\)/);
+  assert.match(app, /findAtlasRegion\\(state\\.atlases,\\s*c\\)/);
+  assert.match(app, /context\\.drawImage\\(pageImage/);
+  assert.match(app, /atlas-region-page-textures/);
+  assert.match(app, /state\\.atlases\\s*=\\s*\\[\\]/);
+  assert.match(app, /images\\/\\+name/);
+  assert.match(html, /app\\.js\\?v=atlas-region-textures-20261209/);
 });
