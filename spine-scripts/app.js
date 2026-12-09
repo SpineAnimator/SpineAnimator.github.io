@@ -167,7 +167,19 @@
     }});
     try{
       window.ImageData=auditedImageData;
-      return parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
+      const psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
+      if(window.__SA_DEBUG_PSD__===true){
+        // Metadata-only pass exposes the signed layer-count global-alpha flag.
+        // The useImageData pass does not retain rawCompositeDataInfo.
+        const rawAudit=parser.readPsd(buffer,{skipThumbnail:true,skipLayerImageData:true,skipCompositeImageData:true});
+        window.__saPsdRawCompositeMetadata={
+          rawCompositeDataInfo:rawAudit.rawCompositeDataInfo||null,
+          channels:rawAudit.channels??null,
+          alphaChannelNames:Array.isArray(rawAudit.imageResources?.alphaChannelNames)?rawAudit.imageResources.alphaChannelNames:[],
+          width:rawAudit.width??null,height:rawAudit.height??null
+        };
+      }
+      return psd;
     }catch(error){
       const header=parsePsdHeader(buffer);
       if(constructorFailure){
@@ -250,11 +262,12 @@
       compositePixelData:{type:psd.imageData?.data?.constructor?.name||null,
         semantics:pixelDataSemantics(psd.imageData?.data),length:psd.imageData?.data?.length??null},
       compositeAlphaSemantics:{
-        rawGlobalAlpha:psd.rawCompositeDataInfo?.globalAlpha??null,
-        signedLayerCountNegative:psd.rawCompositeDataInfo?.globalAlpha===true,
+        rawGlobalAlpha:window.__saPsdRawCompositeMetadata?.rawCompositeDataInfo?.globalAlpha??null,
+        signedLayerCountNegative:window.__saPsdRawCompositeMetadata?.rawCompositeDataInfo?.globalAlpha===true,
         alphaChannelNames:Array.isArray(psd.imageResources?.alphaChannelNames)?psd.imageResources.alphaChannelNames:[],
         globalLayerMaskPresent:!!psd.globalLayerMaskInfo,
-        mergedTransparencyChannelExpected:psd.rawCompositeDataInfo?.globalAlpha===true
+        mergedTransparencyChannelExpected:window.__saPsdRawCompositeMetadata?.rawCompositeDataInfo?.globalAlpha===true,
+        rawAudit:window.__saPsdRawCompositeMetadata||null
       },
       layerCount:diagnosticLayers.length,truncated:diagnosticLayers.length>=1000,
       layers:diagnosticLayers
