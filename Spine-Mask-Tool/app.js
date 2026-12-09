@@ -1934,9 +1934,12 @@ async function connectEditor(auto=false,choose=false,expectedProjectName=""){
       reflectBridgeInstall();
     }
     if(!auto){
-      const guidance=expectedProjectName
-        ?" A browser upload cannot read the .spine file's sibling textures; install/update Bridge and choose the same saved project, or export JSON with its atlas and page PNGs."
-        :" Install/update Bridge, or open exported JSON with its atlas and page PNGs.";
+      const updateRequired=/outdated|update required|missing bridge capability/i.test(message);
+      const guidance=updateRequired
+        ?" Quit every Spine Mask + Resize browser window completely (Cmd+Q on macOS; closing a tab or reloading is not enough), run the latest Bridge installer again, then reopen the Spine Mask Tool app. The Update Bridge link above downloads the installer for this computer."
+        :expectedProjectName
+          ?" A browser upload cannot read the .spine file's sibling textures; use the Update Bridge link, then choose the same saved project, or export JSON with its atlas and page PNGs."
+          :" Use the Update Bridge link, or open exported JSON with its atlas and page PNGs.";
       bridgeStatus("Spine project import failed: "+message+"."+guidance,true);
       status("Spine project import failed: "+message+"."+guidance,true);
       $("bridge-setup").open=true;
