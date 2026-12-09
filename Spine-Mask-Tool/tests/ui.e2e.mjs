@@ -145,6 +145,8 @@ const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disab
 try {
   const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:1000}});
   const errors=[];
+  let downloadCount=0;
+  page.on('download',()=>downloadCount++);
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
@@ -155,7 +157,7 @@ try {
     const api=window.SpineMaskAgentControl;
     return !!api && [
       'getHighlightEdges','setHighlightEdges','loadFiles','getSelectableObjects',
-      'setSelectedObjects','runFullWorkflow','generate','verifyLinuxCI',
+      'setSelectedObjects','makeMask','runFullWorkflow','generate','verifyLinuxCI',
       'getLinuxStatus','getStatus'
     ].every(name=>typeof api[name]==='function');
   });
@@ -182,12 +184,25 @@ try {
 
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
 
-  // One unambiguous attachment is preselected, and the real Make Mask action
-  // must produce a valid ZIP preserving the Spine animation and texture.
+  // Importing a one-region Spine project must not select, generate, download,
+  // or open a mask. The artist chooses the attachment and presses Make Mask.
   await importFixture(page,['body'],colorFixturePng);
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),3,
-    'single attachment, its slot, and its bone must be checked');
-  assert.match(await page.locator('#do-all').textContent(),/Make Mask · 1/);
+  const singleTree=page.locator('#selection-tree input[type="checkbox"]');
+  assert.equal(await singleTree.count(),3);
+  assert.equal(await singleTree.evaluateAll(boxes=>boxes.filter(box=>box.checked).length),0,
+    'Spine import must leave all layers unselected until the artist chooses one');
+  assert.equal(await page.locator('#do-all').isDisabled(),true,
+    'Make Mask remains disabled until a layer or color selection exists');
+  await page.waitForTimeout(1500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'waiting after import must not automatically generate a mask');
+  assert.equal(downloadCount,0,'import must not produce an automatic project ZIP');
+  await singleTree.nth(2).check();
+  await page.waitForTimeout(1500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'selecting a layer must not automatically generate or open a mask');
+  assert.equal(downloadCount,0,'layer selection must not trigger a download');
+  assert.equal(await page.locator('#do-all').isEnabled(),true);
 
   // Canvas eyedropper: ordinary click includes, Alt/Option-click subtracts.
   const previewDiagnostic=await page.locator('#preview').evaluate(el=>{
@@ -221,12 +236,10 @@ try {
   await pick(.30);
   await pick(.70);
   await pick(.30,true);
-  console.log('MASK_PREVIEW_E2E_AFTER_PICK',JSON.stringify(await page.evaluate(()=>({
-    sourceName:document.querySelector('#source-name')?.textContent,
-    status:document.querySelector('#status')?.textContent,
-    colors:window.SpineMaskAgentControl.getColorSelections()
-  }))));
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'sampling include/exclude colors must not generate or open a mask');
+  assert.equal(downloadCount,0,'color sampling must not trigger project export');
   assert.deepEqual(colors.map(rule=>rule.mode),['include','include','exclude']);
   assert.deepEqual(colors[0].color,[220,20,20]);
   assert.deepEqual(colors[1].color,[20,20,220]);
@@ -265,29 +278,32 @@ try {
     sceneBounds.left+sceneBounds.width*fraction,
     sceneBounds.top+sceneBounds.height*.5
   );
+  assert.equal(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).length),0,
+    'multi-region import must not guess which Spine attachment to mask');
   await clickScene(.48);
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
     'clicking artwork in the assembled scene must select its Spine layer');
-  await page.waitForTimeout(500);
-  let autoStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
-  assert.equal(autoStatus.ready,false,
-    'mask generation must wait so the user can add a second object');
-  assert.equal(autoStatus.selectionPending,true,
-    'the selection debounce must stay pending during the selection window');
+  let manualStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(manualStatus.ready,false);
+  assert.equal(manualStatus.selectionPending,false,
+    'scene selection must not schedule delayed mask generation');
+  await page.waitForTimeout(1500);
+  manualStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(manualStatus.ready,false,
+    'waiting after scene selection must not generate or open the mask');
+  assert.equal(downloadCount,0);
   await page.locator('#selection-tree input[type="checkbox"]').nth(4).check();
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
     'the side layer tree must add a second object to the scene selection');
-  await page.waitForTimeout(500);
-  autoStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
-  assert.equal(autoStatus.ready,false,
-    'adding a layer must restart the selection delay');
-  assert.equal(autoStatus.selectionPending,true);
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
-  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
-    .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
-    'one automatically generated mask must include both scene and tree selections');
+  await page.waitForTimeout(1500);
+  manualStatus=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
+  assert.equal(manualStatus.ready,false,
+    'adding another layer still requires the explicit Make Mask action');
+  assert.equal(manualStatus.selectionPending,false);
+  assert.equal(downloadCount,0,'selecting multiple layers must not trigger export');
   const imageChoices=page.locator('#preview-image-choices button');
   assert.equal(await imageChoices.count(),2,
     'every imported texture must have a visible thumbnail for color sampling');
@@ -316,9 +332,11 @@ try {
   assert.equal(await parentBone.evaluate(el=>el.indeterminate),true,
     'a parent bone must show partial selection when only one child attachment remains selected');
   await secondAttachment.check();
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
   assert.equal(await parentBone.isChecked(),true,
     'restoring the second attachment must restore the fully selected parent bone');
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'restoring hierarchy selection must not generate a mask');
+  assert.equal(downloadCount,0);
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
 
@@ -333,7 +351,6 @@ try {
   assert.equal(await chooseFiles.textContent(),'Choose project files',
     'unavailable Native Messaging bridge must expose a user-gesture file-picker fallback');
   const chooserPromise=page.waitForEvent('filechooser',{timeout:15000});
-  const fallbackDownloadPromise=page.waitForEvent('download',{timeout:45000});
   await chooseFiles.click();
   const chooser=await chooserPromise;
   assert.equal(chooser.isMultiple(),true,'one-button fallback must accept a full Spine project bundle');
@@ -341,8 +358,17 @@ try {
     {name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skeleton(['body'])))},
     {name:'body.png',mimeType:'image/png',buffer:png()}
   ]);
-  const fallbackDownload=await fallbackDownloadPromise;
-  const fallback=await verifyZip(fallbackDownload,outDir);
+  await page.waitForFunction(()=>document.querySelectorAll('#selection-tree input[type="checkbox"]').length===3);
+  await page.waitForTimeout(1500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'choosing fallback project files must not automatically make a mask');
+  assert.equal(downloadCount,0,'project-picker completion must not auto-export a ZIP');
+  const fallbackTree=page.locator('#selection-tree input[type="checkbox"]');
+  assert.equal(await fallbackTree.evaluateAll(boxes=>boxes.filter(box=>box.checked).length),0);
+  await fallbackTree.nth(2).check();
+  await page.waitForTimeout(1500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false);
+  const fallback=await makeZip(page,outDir);
   assert.equal(fallback.exported.skeleton.spine,'4.3.26');
   assert.equal(fallback.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
