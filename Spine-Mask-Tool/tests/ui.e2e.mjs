@@ -251,16 +251,12 @@ try {
   const sceneSamples=await unifiedScene.evaluate(el=>{
     const context=el.getContext('2d',{willReadFrequently:true});
     const pixels=context.getImageData(0,0,el.width,el.height).data;
-    const rect=el.getBoundingClientRect(),fit=Math.min(rect.width/el.width,rect.height/el.height);
-    const drawWidth=el.width*fit,drawHeight=el.height*fit;
-    const left=rect.left+(rect.width-drawWidth)/2,top=rect.top+(rect.height-drawHeight)/2;
     const pointFor=wanted=>{
       for(let y=0;y<el.height;y++)for(let x=0;x<el.width;x++){
         const p=(y*el.width+x)*4;
         if(pixels[p+3]>200&&Math.abs(pixels[p]-wanted[0])<5&&
           Math.abs(pixels[p+1]-wanted[1])<5&&Math.abs(pixels[p+2]-wanted[2])<5){
-          return {x,y,clientX:left+(x+.5)*fit,clientY:top+(y+.5)*fit,
-            color:Array.from(pixels.subarray(p,p+4))};
+          return {x,y,color:Array.from(pixels.subarray(p,p+4))};
         }
       }
       return null;
@@ -269,11 +265,23 @@ try {
   });
   assert.ok(sceneSamples.red&&sceneSamples.blue,
     'the full-scene canvas must contain both sampleable source colors: '+JSON.stringify(sceneSamples));
-  await page.mouse.click(sceneSamples.red.clientX,sceneSamples.red.clientY);
-  await page.mouse.click(sceneSamples.blue.clientX,sceneSamples.blue.clientY);
-  await page.keyboard.down('Alt');
-  try { await page.mouse.click(sceneSamples.red.clientX,sceneSamples.red.clientY); }
-  finally { await page.keyboard.up('Alt'); }
+  const clickScenePixel = async(point,altKey=false) => {
+    // Re-read the rendered canvas rectangle for every click: adding a color
+    // chip can move the preview vertically after the first sample rerender.
+    const client = await unifiedScene.evaluate((el,pixel) => {
+      const rect=el.getBoundingClientRect();
+      const fit=Math.min(rect.width/el.width,rect.height/el.height);
+      const drawWidth=el.width*fit,drawHeight=el.height*fit;
+      return {
+        x:rect.left+(rect.width-drawWidth)/2+(pixel.x+.5)*fit,
+        y:rect.top+(rect.height-drawHeight)/2+(pixel.y+.5)*fit
+      };
+    },point);
+    await page.mouse.click(client.x,client.y,altKey?{modifiers:['Alt']}:undefined);
+  };
+  await clickScenePixel(sceneSamples.red);
+  await clickScenePixel(sceneSamples.blue);
+  await clickScenePixel(sceneSamples.red,true);
   const colors=await page.evaluate(()=>window.SpineMaskAgentControl.getColorSelections());
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'sampling include/exclude colors must not generate or open a mask');
