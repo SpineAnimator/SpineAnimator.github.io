@@ -21,8 +21,8 @@
     const {width,height}=input;
     const data=new Uint8ClampedArray(input.data);
     const relative=mask.positionRelativeToLayer===true;
-    const left=relative?layerBounds.x:(Number.isFinite(mask.left)?mask.left:Number.isFinite(mask.bounds?.left)?mask.bounds.left:0);
-    const top=relative?layerBounds.y:(Number.isFinite(mask.top)?mask.top:Number.isFinite(mask.bounds?.top)?mask.bounds.top:0);
+    const left=relative?layerBounds.x+(Number.isFinite(mask.left)?mask.left:0):(Number.isFinite(mask.left)?mask.left:Number.isFinite(mask.bounds?.left)?mask.bounds.left:0);
+    const top=relative?layerBounds.y+(Number.isFinite(mask.top)?mask.top:0):(Number.isFinite(mask.top)?mask.top:Number.isFinite(mask.bounds?.top)?mask.bounds.top:0);
     const defaultAlpha=(Number.isFinite(mask.defaultColor)?mask.defaultColor:0)/255;
     const density=Number.isFinite(mask.userMaskDensity)?mask.userMaskDensity/255:
       Number.isFinite(mask.density)?mask.density/255:1;
