@@ -151,6 +151,13 @@ try {
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
+  const combinedInstructions = 'Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.';
+  assert.equal(await page.locator('#scene-instructions').textContent(), combinedInstructions,
+    'the layer and color-sampling instructions must be combined above the Full Spine scene');
+  assert.equal(await page.locator('.scene-caption').count(), 1,
+    'the full-scene and color-sampling instructions must occupy one caption');
+  assert.equal(await page.locator('#color-pick-help').textContent(), 'No color samples selected.',
+    'the idle color helper must not repeat the combined instructions');
 
   // The quick workflow must not remove the advanced Agents interface or its
   // stable automation contract. Exercise both mode transitions in Chromium.
@@ -415,6 +422,24 @@ try {
   assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
     'restoring hierarchy selection must not generate a mask');
   assert.equal(downloadCount,0);
+  const unauthorizedAgentCalls = await page.evaluate(async () => {
+    const methods = ['makeMask', 'runFullWorkflow', 'generate'];
+    const outcomes = [];
+    for (const method of methods) {
+      try {
+        await window.SpineMaskAgentControl[method]();
+        outcomes.push({method, blocked:false});
+      } catch (error) {
+        outcomes.push({method, blocked:true, message:String(error.message)});
+      }
+    }
+    return outcomes;
+  });
+  assert.ok(unauthorizedAgentCalls.every(item => item.blocked),
+    'direct Agent API calls must not generate or open Spine without the explicit button: '+JSON.stringify(unauthorizedAgentCalls));
+  await page.waitForTimeout(500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready, false);
+  assert.equal(downloadCount, 0, 'unauthorized Agent calls must not export a project ZIP');
   await page.locator('#agent-toggle').click();
   const multi=await makeZip(page,outDir,'#generate');
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
