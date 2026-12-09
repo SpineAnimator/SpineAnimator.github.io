@@ -8,6 +8,8 @@ on:
       - index.html
       - app.js
       - layer-effects.js
+      - source-composition.js
+      - animation-coverage.js
       - planner-client.js
       - README.md
       - robots.txt
@@ -21,8 +23,12 @@ on:
       - 'spine-scripts/**'
       - 'robots.txt'
       - 'sitemap.xml'
-      - 'planner-client.js'
+      - 'index.html'
+      - 'app.js'
       - 'layer-effects.js'
+      - 'source-composition.js'
+      - 'animation-coverage.js'
+      - 'planner-client.js'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
