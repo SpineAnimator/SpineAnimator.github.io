@@ -161,11 +161,14 @@
     // Capture source metadata before canvas conversion or layer rendering can fail.
     // Pixel buffers are deliberately excluded: this is a structural diagnostic only.
     const diagnosticLayers=[];
-    const collectDiagnosticLayers=(container,depth=0,path=[])=>{
+    const collectDiagnosticLayers=(container,depth=0,path=[],parentOpacity=1)=>{
       for(const layer of container?.children||[]){
         if(diagnosticLayers.length>=1000)break;
         const image=layer.imageData||layer.canvas||null;
         const effects=layer.effects&&typeof layer.effects==='object'?layer.effects:null;
+        const rawOpacity=layer.opacity===undefined?1:Number(layer.opacity);
+        const localOpacity=Math.max(0,Math.min(1,rawOpacity>1?rawOpacity/255:rawOpacity));
+        const effectiveOpacity=parentOpacity*localOpacity;
         const masks={
           layer:!!(layer.mask||layer.layerMask),
           user:!!layer.userMask,real:!!layer.realMask,
@@ -180,7 +183,8 @@
             right:Number.isFinite(layer.right)?layer.right:null,bottom:Number.isFinite(layer.bottom)?layer.bottom:null},
           imageData:image?{width:Number.isFinite(image.width)?image.width:null,height:Number.isFinite(image.height)?image.height:null,
             dataType:image.data?.constructor?.name||null,dataLength:Number.isFinite(image.data?.length)?image.data.length:null}:null,
-          opacity:layer.opacity??null,fillOpacity:layer.fillOpacity??null,
+          opacity:layer.opacity??null,localOpacity,effectiveOpacity,parentOpacity,
+          fillOpacity:layer.fillOpacity??null,
           blendMode:layer.blendMode??'normal',clipping:layer.clipping===true,
           knockout:layer.knockout??null,masks,
           effects:effects?Object.keys(effects):[],
@@ -189,7 +193,7 @@
             sectionDivider:layer.sectionDivider?.key??null,background:!!layer.isBackground}
         };
         diagnosticLayers.push(entry);
-        if(Array.isArray(layer.children))collectDiagnosticLayers(layer,depth+1,[...path,entry.name||('Layer '+entry.index)]);
+        if(Array.isArray(layer.children))collectDiagnosticLayers(layer,depth+1,[...path,entry.name||('Layer '+entry.index)],effectiveOpacity);
       }
     };
     collectDiagnosticLayers(psd);
