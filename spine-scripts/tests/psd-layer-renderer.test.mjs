@@ -136,3 +136,33 @@ test('vector mask non-combine boolean operations fail closed',()=>{
     else globalThis.document=previousDocument;
   }
 });
+
+test('vector mask applies each subpath fill rule independently before combining coverage',()=>{
+  const previousDocument=globalThis.document;
+  const fillRules=[],coverages=[64,128];let canvasIndex=0;
+  globalThis.document={createElement(){
+    const current=canvasIndex++;
+    const context={
+      beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},
+      fill(rule){fillRules.push(rule);},
+      getImageData(_x,_y,width,height){
+        const data=new Uint8ClampedArray(width*height*4);
+        for(let p=3;p<data.length;p+=4)data[p]=coverages[current];
+        return {data};
+      }
+    };
+    return {width:0,height:0,getContext(){return context;}};
+  }};
+  try{
+    const source={width:1,height:1,data:new Uint8ClampedArray([20,30,40,255])};
+    const paths=['even-odd','non-zero'].map(fillRule=>({open:false,fillRule,operation:'combine',knots:[
+      {points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}
+    ]}));
+    const result=applyVectorMask(source,{paths},{width:1,height:1},{x:0,y:0});
+    assert.deepEqual(fillRules,['evenodd','nonzero']);
+    assert.equal(result.data[3],160);
+  }finally{
+    if(previousDocument===undefined)delete globalThis.document;
+    else globalThis.document=previousDocument;
+  }
+});
