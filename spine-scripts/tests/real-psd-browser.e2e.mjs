@@ -134,18 +134,36 @@ try {
       };
       const alphaChannelNames = Array.isArray(psd.imageResources?.alphaChannelNames)
         ? psd.imageResources.alphaChannelNames : [];
-      const transparencyNames = new Set([
-        'transparency', 'прозорість', 'прозрачность', 'transparence',
-        'transparencia', 'transparenz', 'trasparenza', 'transparência'
-      ]);
       const firstAlphaChannelName = typeof alphaChannelNames[0] === 'string'
         ? alphaChannelNames[0].normalize('NFKC').trim().toLocaleLowerCase()
         : '';
-      // Photoshop localizes the merged-transparency channel name in some PSDs.
-      // ag-psd documents alphaChannelNames as saved alpha/spot channels, with
-      // merged transparency represented as the first channel in some documents.
+      // The signed layer count is the PSD-format signal for merged transparency.
+      // alphaChannelNames describes saved alpha/spot channels and is not authoritative.
+      const expectedColorChannels = psd.colorMode === 3 ? 3 : null;
       const firstAlphaChannelIsTransparency =
-        transparencyNames.has(firstAlphaChannelName) && psdHeader.globalAlphaFlag === true;
+        psdHeader.signedLayerCount < 0 &&
+        Number.isInteger(expectedColorChannels) &&
+        Number.isInteger(psd.channels) && psd.channels > expectedColorChannels;
+      const alphaProbe = { x: 269, y: 642 };
+      const alphaProbeLayers = (psd.children || []).map((layer, index) => {
+        const image = layer.imageData;
+        const sx = alphaProbe.x - (Number.isFinite(layer.left) ? layer.left : 0);
+        const sy = alphaProbe.y - (Number.isFinite(layer.top) ? layer.top : 0);
+        const inside = image?.data && sx >= 0 && sy >= 0 && sx < image.width && sy < image.height;
+        const effects = layer.effects || {};
+        const effectSummary = Object.fromEntries(Object.entries(effects).map(([key, value]) => [
+          key, Array.isArray(value) ? value.map(item => ({ enabled: item?.enabled, opacity: item?.opacity, size: item?.size, distance: item?.distance })) :
+            value && typeof value === 'object' ? { enabled: value.enabled, opacity: value.opacity, size: value.size, distance: value.distance } : Boolean(value)
+        ]));
+        return {
+          index, name: typeof layer.name === 'string' ? layer.name : null,
+          hidden: layer.hidden === true, blendMode: layer.blendMode || 'normal',
+          opacity: Number.isFinite(layer.opacity) ? layer.opacity : 1,
+          transparencyProtected: layer.transparencyProtected === true,
+          probeAlpha: inside ? image.data[(sy * image.width + sx) * 4 + 3] : 0,
+          effectKeys: Object.keys(effects), effects: effectSummary
+        };
+      });
       const manualAlpha = new Uint8ClampedArray(psd.width * psd.height);
       const compositeAlphaLayers = layers => {
         for (const layer of layers || []) {
@@ -1123,9 +1141,13 @@ try {
             firstAlphaChannelName,
             firstAlphaChannelIsTransparency,
             firstAlphaChannelClassification: firstAlphaChannelIsTransparency
-              ? 'localized-name-and-global-alpha-flag' : 'not-confirmed',
+              ? 'negative-layer-count-and-extra-composite-channel' : 'no-merged-transparency-signal',
+            expectedColorChannels,
             alphaIdentifiers: Array.isArray(psd.imageResources?.alphaIdentifiers)
               ? psd.imageResources.alphaIdentifiers : [],
+            expectedColorChannels,
+            alphaProbe,
+            alphaProbeLayers,
             headerGlobalAlphaFlag: psdHeader.globalAlphaFlag,
             signedLayerCount: psdHeader.signedLayerCount,
             headerVersion: psdHeader.version
@@ -1586,8 +1608,8 @@ try {
   assert.equal(state.dropShadowDiagnostic.document.compositeChannels.firstAlphaChannelIsTransparency, true,
     'pinned PSD merged transparency must be recognized using its localized channel name');
   assert.equal(state.dropShadowDiagnostic.document.compositeChannels.firstAlphaChannelClassification,
-    'localized-name-and-global-alpha-flag',
-    'transparency classification must require both a recognized localized name and the PSD global-alpha flag');
+    'negative-layer-count-and-extra-composite-channel',
+    'merged transparency must be classified from the signed layer count and color-channel count, not the saved alpha-channel name');
   assert.equal(state.dropShadowDiagnostic?.document?.compositeDecodeParity?.alphaMismatchPixels, 0,
     'ag-psd ImageData and Canvas composite decode paths must preserve alpha identically');
   assert.equal(state.dropShadowDiagnostic?.document?.layerCompositeDecodeParity?.comparedLayerCount, 38,
