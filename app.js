@@ -515,16 +515,33 @@
           data: context.getImageData(0, 0, canvas.width, canvas.height).data,
           effects: layer.effects
         });
-        context.putImageData(new ImageData(effectResult.data, canvas.width, canvas.height), 0, 0);
+        const effectWidth = Number(effectResult.width), effectHeight = Number(effectResult.height);
+        const effectData = effectResult.data;
+        if (!Number.isInteger(effectWidth) || !Number.isInteger(effectHeight) ||
+            effectWidth < 1 || effectHeight < 1 || effectWidth * effectHeight > 25000000 ||
+            !effectData || effectData.length !== effectWidth * effectHeight * 4) {
+          throw Error('PSD layer effect returned an invalid RGBA buffer (' +
+            effectWidth + '×' + effectHeight + ', ' + (effectData?.length || 0) + ' bytes)');
+        }
+        const renderedCanvas = document.createElement('canvas');
+        renderedCanvas.width = effectWidth;
+        renderedCanvas.height = effectHeight;
+        renderedCanvas.getContext('2d').putImageData(
+          new ImageData(new Uint8ClampedArray(effectData), effectWidth, effectHeight), 0, 0);
         let id = String(layer.name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
         const base = id; let suffix = 1;
         while (names.has(id)) id = base + '_' + suffix++;
         names.add(id);
-        const bounds = { x: Number(layer.left || 0), y: Number(layer.top || 0), width: canvas.width, height: canvas.height };
-        layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
+        const offset = effectResult.offset || { x: 0, y: 0 };
+        const bounds = {
+          x: Number(layer.left || 0) + Number(offset.x || 0),
+          y: Number(layer.top || 0) + Number(offset.y || 0),
+          width: effectWidth, height: effectHeight
+        };
+        layers.push({ id, image: renderedCanvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
         const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
-        renderLayers.push({ canvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
+        renderLayers.push({ canvas: renderedCanvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied, masks, renderingBaked: effects.length === 0 && masks.length === 0 } });
       }
     }
     walk(psd);
