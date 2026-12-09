@@ -89,8 +89,8 @@ function skeleton(names) {
     skeleton:{spine:'4.3.26',images:'./images/'},
     bones:[{name:'root'}],
     slots:names.map(name=>({name,bone:'root',attachment:name})),
-    skins:[{name:'default',attachments:Object.fromEntries(names.map(name=>[name,{
-      [name]:{type:'region',path:name,width:48,height:48,x:0,y:0}
+    skins:[{name:'default',attachments:Object.fromEntries(names.map((name,index)=>[name,{
+      [name]:{type:'region',path:name,width:48,height:48,x:index===0?-30:30,y:0}
     }]))}],
     animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
   };
@@ -224,6 +224,32 @@ try {
   await page.reload({waitUntil:'domcontentloaded'});
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
   await importFixture(page,['body','eyes']);
+  const scene=page.locator('#scene-preview');
+  assert.equal(await scene.isVisible(),true,
+    'a loaded Spine project must show the full assembled scene');
+  const sceneBounds=await scene.evaluate(el=>{
+    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
+    const w=el.width*s,h=el.height*s;
+    return {x:r.left+(r.width-w)/2,y:r.top+(r.height-h)/2,w,h};
+  });
+  assert.ok(await scene.evaluate(el=>{
+    const d=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+    for(let i=3;i<d.length;i+=4)if(d[i])return true;
+    return false;
+  }), 'the assembled scene canvas must contain rendered project textures');
+  const clickScene=async fraction=>scene.click({position:{
+    x:sceneBounds.w*fraction,y:sceneBounds.h*.5
+  }});
+  await clickScene(.25);
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready);
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).map(x=>x.slot)),['body'],
+    'clicking the left artwork in the scene must select its Spine layer');
+  await clickScene(.75);
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready);
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).map(x=>x.slot)),['eyes'],
+    'clicking another artwork in the scene must switch the active mask target');
   const imageChoices=page.locator('#preview-image-choices button');
   assert.equal(await imageChoices.count(),2,
     'every imported texture must have a visible thumbnail for color sampling');
@@ -231,12 +257,13 @@ try {
     'texture thumbnails must remain visible in Simple mode');
   assert.match(await imageChoices.nth(0).textContent(),/body\.png/);
   assert.match(await imageChoices.nth(1).textContent(),/eyes\.png/);
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),0,
-    'ambiguous multi-attachment project must start with no selection');
-  assert.equal(await page.locator('#do-all').textContent(),'Make Mask');
-  await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
   assert.equal(await page.locator('#selection-tree input[type="checkbox"]:checked').count(),2,
-    'explicit attachment and its slot must be checked');
+    'scene selection must synchronize its attachment and slot checkboxes in the layer tree');
+  await page.locator('#selection-tree input[type="checkbox"]').nth(2).check();
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready);
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
+    'checking a layer in the side tree must automatically generate a mask for the selected scene items');
   assert.match(await page.locator('#source-name').textContent(),/body\.png/,
     'selecting a Spine attachment must load its matching picture into the color preview');
   assert.ok(await page.locator('#preview').evaluate(el=>el.getContext('2d').getImageData(24,24,1,1).data[3]>0),
