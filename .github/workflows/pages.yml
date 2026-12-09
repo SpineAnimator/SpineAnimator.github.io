@@ -909,9 +909,22 @@ jobs:
             assert.equal(await page.locator('#download-json').isDisabled(),true);
             assert.match(await page.locator('#status').textContent(),/Select one or more layers or sample colors/,
               'the UI must explain the manual selection requirement');
-            await page.locator('#image-source').selectOption({label:'real.png'});
-            const attachmentTarget=page.locator('#selection-tree input[type="checkbox"]').nth(2);
+            // The hierarchy is visible in Simple mode; choose the exact layer there,
+            // then return to Agent mode to bind its source texture explicitly.
+            if(await page.evaluate(()=>document.body.classList.contains('agent-mode'))){
+              await page.locator('#agent-toggle').click();
+              await page.waitForFunction(()=>!document.body.classList.contains('agent-mode'));
+            }
+            const attachmentTarget=page.locator('#selection-tree label.tree-row')
+              .filter({hasText:'word'}).locator('input');
+            assert.equal(await attachmentTarget.count(),1,
+              'The exact word attachment must be available in the visible hierarchy');
             await attachmentTarget.check();
+            if(!await page.evaluate(()=>document.body.classList.contains('agent-mode'))){
+              await page.locator('#agent-toggle').click();
+              await page.waitForFunction(()=>document.body.classList.contains('agent-mode'));
+            }
+            await page.locator('#image-source').selectOption({label:'real.png'});
             await page.waitForFunction(()=>!document.querySelector('#generate')?.disabled);
             assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
               .filter(item=>item.selected).map(item=>item.slot)),['logo'],
