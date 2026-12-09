@@ -524,7 +524,7 @@
         if (alpha > 1) alpha /= 255;
         alpha = Math.max(0, Math.min(1, alpha * opacity));
         if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
-        const original = canvasOf(layer.imageData || layer.canvas || layer, 'layer \' + String(layer.name || 'unnamed') + '\'');
+        const original = canvasOf(layer.imageData || layer.canvas || layer, 'layer "' + String(layer.name || 'unnamed') + '"');
         if (!original) continue;
         const canvas = document.createElement('canvas');
         canvas.width = original.width; canvas.height = original.height;
