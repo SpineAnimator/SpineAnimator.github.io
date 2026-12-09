@@ -109,12 +109,16 @@
     return out;
   }
   function distanceTransform1D(values,length,output,vertices,boundaries){
+    let first=-1;
+    for(let i=0;i<length;i++)if(Number.isFinite(values[i])&&values[i]<1e19){first=i;break;}
+    if(first<0){for(let i=0;i<length;i++)output[i]=1e20;return;}
     let k=0;
-    vertices[0]=0;boundaries[0]=-Infinity;boundaries[1]=Infinity;
-    for(let q=1;q<length;q++){
+    vertices[0]=first;boundaries[0]=-Infinity;boundaries[1]=Infinity;
+    for(let q=first+1;q<length;q++){
+      if(!Number.isFinite(values[q])||values[q]>=1e19)continue;
       let v=vertices[k];
       let intersection=((values[q]+q*q)-(values[v]+v*v))/(2*q-2*v);
-      while(intersection<=boundaries[k]){
+      while(k>0&&intersection<=boundaries[k]){
         k--;v=vertices[k];
         intersection=((values[q]+q*q)-(values[v]+v*v))/(2*q-2*v);
       }
