@@ -1649,6 +1649,9 @@ try {
     assert.equal(diagnostic.leaves.length, 38, 'diagnostic must identify all visible source layers');
     assert.ok(diagnostic.comparison?.forward && diagnostic.comparison?.reverse,
       'diagnostic must compare both plausible source-layer orders');
+    assert.ok(diagnostic.ablation?.noEffects && diagnostic.ablation?.noSmartObjects &&
+      diagnostic.ablation?.noOutOfBounds && diagnostic.ablation?.noEffectsNoSmartObjects,
+      'diagnostic must compare isolated layer-effect, Smart Object and out-of-bounds ablations');
     assert.ok(diagnostic.leaves.every(layer => layer.path?.length &&
       layer.sourceBounds && Number.isFinite(layer.sourceBounds.x) &&
       Number.isFinite(layer.sourceBounds.y) && Number.isFinite(layer.sourceBounds.width) &&
@@ -1665,6 +1668,7 @@ try {
       bestOrder: diagnostic.comparison.bestOrder,
       forward: diagnostic.comparison.forward,
       reverse: diagnostic.comparison.reverse,
+      ablation: diagnostic.ablation,
       layers: diagnostic.leaves.map(layer => ({
         id: layer.id, name: layer.name, path: layer.path,
         sourceBounds: layer.sourceBounds, sourceOpacity: layer.sourceOpacity,
