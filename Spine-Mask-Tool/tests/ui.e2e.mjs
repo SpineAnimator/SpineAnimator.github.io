@@ -99,7 +99,7 @@ async function importAtlasFixture(page) {
   "filter: Linear,Linear","repeat: none","fr",
   "  rotate: false","  xy: 0, 0","  size: 48, 48",
   "  orig: 48, 48","  offset: 0, 0",""
- ].join("\\n");
+ ].join("\n");
  await page.locator("#project-files").setInputFiles([
   {name:"total-win.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(atlasSkeleton()))},
   {name:"TOTAL_WIN.png",mimeType:"image/png",buffer:colorFixturePng()},
@@ -117,7 +117,7 @@ async function importAtlasFixture(page) {
 async function saveAtlasZip(download,outDir) {
  const path=resolve(outDir,download.suggestedFilename());
  await download.saveAs(path);
- const entries=execFileSync("unzip",["-Z1",path],{encoding:"utf8"}).trim().split(/\\r?\\n/);
+ const entries=execFileSync("unzip",["-Z1",path],{encoding:"utf8"}).trim().split(/\r?\n/);
  const jsonName=entries.find(name=>name.endsWith("-mask.json"));
  assert.ok(jsonName,"atlas ZIP must contain modified Spine JSON");
  const exported=JSON.parse(execFileSync("unzip",["-p",path,jsonName],{encoding:"utf8"}));
