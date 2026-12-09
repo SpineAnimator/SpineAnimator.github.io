@@ -372,6 +372,20 @@ try {
     'adding another layer still requires the explicit Make Mask action');
   assert.equal(manualStatus.selectionPending,false);
   assert.equal(downloadCount,0,'selecting multiple layers must not trigger export');
+  const apiTriggerResults=await page.evaluate(async()=>{
+    const results=[];
+    for(const name of ['makeMask','runFullWorkflow']){
+      try{await window.SpineMaskAgentControl[name]();results.push({name,blocked:false});}
+      catch(error){results.push({name,blocked:true,message:String(error.message)});}
+    }
+    return results;
+  });
+  assert.ok(apiTriggerResults.every(result=>result.blocked),
+    'agent API must not generate or open a mask without an explicit Make Mask button click: '+JSON.stringify(apiTriggerResults));
+  await page.waitForTimeout(500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'calling agent workflow APIs directly must not create a mask');
+  assert.equal(downloadCount,0,'agent API calls without the explicit button must not export a ZIP');
   const imageChoices=page.locator('#preview-image-choices button');
   assert.equal(await imageChoices.count(),2,
     'every imported texture must have a visible thumbnail for color sampling');
