@@ -318,9 +318,9 @@
     const hiMode=effect.highlightBlendMode||'screen',shMode=effect.shadowBlendMode||'multiply';
     if(!['normal','screen'].includes(hiMode)||!['normal','multiply'].includes(shMode))
       throw new Error('bevel blend modes must be screen/normal for highlight and multiply/normal for shadow');
-    const inside=new Uint8Array(width*height),alpha=new Float32Array(width*height);
-    for(let i=0;i<inside.length;i++){alpha[i]=data[i*4+3]/255;inside[i]=alpha[i]>=0.5?1:0;}
-    const distanceMap=distanceTransform2D(inside,width,height);
+    const outside=new Uint8Array(width*height),alpha=new Float32Array(width*height);
+    for(let i=0;i<outside.length;i++){alpha[i]=data[i*4+3]/255;outside[i]=alpha[i]<0.5?1:0;}
+    const distanceMap=distanceTransform2D(outside,width,height);
     const lightAngle=angle*Math.PI/180,alt=altitude*Math.PI/180;
     let lx=Math.cos(lightAngle)*Math.cos(alt),ly=-Math.sin(lightAngle)*Math.cos(alt),lz=Math.sin(alt);
     if(direction==='down'){lx=-lx;ly=-ly;lz=-lz;}
