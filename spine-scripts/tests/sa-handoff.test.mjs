@@ -73,7 +73,42 @@ test('SA source envelope rejects source-layer maps above the server contract lim
 });
 
 
-const { rasterizeLayerEffects } = layerEffects;
+const { rasterizeLayerEffects, applyLayerMasks } = layerEffects;
+function maskPixels(width,height,values){
+ const data=new Uint8ClampedArray(width*height*4);
+ values.forEach((value,index)=>data.set([value,value,value,255],index*4));
+ return {width,height,data};
+}
+test('bitmap masks preserve RGBA and apply document-space offsets plus default color',()=>{
+ const source=shadowFixture(2,1,[[0,0,[200,100,50,255]],[1,0,[20,40,60,255]]]);
+ const result=applyLayerMasks(source,2,1,{layerLeft:10,layerTop:20,masks:[{
+  name:'mask',mask:{left:10,top:20,defaultColor:0,imageData:maskPixels(1,1,[128])}
+ }]});
+ assert.deepEqual(result.applied,['mask']);
+ assert.deepEqual(result.unsupported,[]);
+ assert.deepEqual(Array.from(result.data),[200,100,50,128,20,40,60,0]);
+});
+test('bitmap masks support layer-relative coordinates and normalized density',()=>{
+ const source=shadowFixture(2,1,[[0,0,[10,20,30,255]],[1,0,[40,50,60,255]]]);
+ const result=applyLayerMasks(source,2,1,{layerLeft:100,layerTop:200,masks:[{
+  name:'relative',mask:{left:1,top:0,positionRelativeToLayer:true,defaultColor:255,userMaskDensity:0.5,imageData:maskPixels(1,1,[0])}
+ }]});
+ assert.deepEqual(result.applied,['relative']);
+ assert.deepEqual(result.unsupported,[]);
+ assert.deepEqual(Array.from(result.data),[10,20,30,255,40,50,60,128]);
+});
+test('disabled bitmap masks are ignored and unsupported feathered masks fail closed',()=>{
+ const source=shadowFixture(1,1,[[0,0,[1,2,3,255]]]);
+ const disabled=applyLayerMasks(source,1,1,{masks:[{name:'disabled',mask:{disabled:true}}]});
+ assert.deepEqual(Array.from(disabled.data),Array.from(source));
+ assert.deepEqual(disabled.unsupported,[]);
+ const feathered=applyLayerMasks(source,1,1,{masks:[{
+  name:'soft',mask:{userMaskFeather:2,imageData:maskPixels(1,1,[128])}
+ }]});
+ assert.deepEqual(feathered.applied,[]);
+ assert.deepEqual(feathered.unsupported,['soft: feathered bitmap masks are not supported']);
+ assert.deepEqual(Array.from(feathered.data),Array.from(source));
+});
 function shadowFixture(width,height,pixels){
  const data=new Uint8ClampedArray(width*height*4);
  for(const [x,y,color] of pixels)data.set(color,(y*width+x)*4);
