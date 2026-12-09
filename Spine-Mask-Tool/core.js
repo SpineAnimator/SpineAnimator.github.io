@@ -65,7 +65,8 @@ export function imageMask(image, options = {}) {
   if (!w || !h || total > 2400000) throw Error("Image too large (max 2.4 million analysis pixels).");
   const alpha = Math.min(254, Math.max(0, Number(options.alpha ?? 24)));
   const tolerance = Math.max(1, Number(options.tolerance ?? 48));
-  const minArea = Math.max(1, Math.round(Number(options.minArea ?? 3)));
+  const requestedMinArea = Number(options.minArea ?? 8);
+  const minArea = Number.isFinite(requestedMinArea) ? Math.max(1, Math.round(requestedMinArea)) : 8;
   const bridgeWidth = Math.max(1, Math.min(5, Number(options.bridgeWidth ?? 1)));
   const d = image.data, mask = new Uint8Array(total);
   let transparent = false;
@@ -125,7 +126,7 @@ export function imageMask(image, options = {}) {
     visibleAlpha[i] = highlight.applied ? Math.round(baseAlpha * highlight.weights[i] / 255) : baseAlpha;
   }
   if (!comps.length) throw Error("No opaque artwork found. Adjust alpha/background threshold.");
-  if (comps.length > 150) throw Error("Too many disconnected shapes (over 150). Increase minimum area.");
+  if (comps.length > 150) throw Error("Too many disconnected shapes (over 150 remain after filtering components smaller than " + minArea + " pixels). Remove isolated noise or increase minimum area.");
   let bridges = 0;
   // Build a minimum-cost connected tree across the foreground islands.
   if (comps.length > 1) {
