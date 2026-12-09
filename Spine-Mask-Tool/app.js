@@ -69,7 +69,7 @@ function setTargets() {
   imagePicker.replaceChildren();
   imagePicker.add(new Option("Choose an image...", ""));
   for (let i = 0; i < state.images.length; i++) imagePicker.add(new Option(state.images[i].file.name, String(i)));
-  $("image-row").hidden = state.images.length === 0;
+  $("image-row").hidden = true;
   targetInput.replaceChildren();
   if (choices.length > 1)
     targetInput.add(new Option("Choose exact target region for color mask...", ""));
@@ -80,7 +80,7 @@ function setTargets() {
     targetInput.append(opt);
   }
   state.choices = choices;
-  $("target-row").hidden = choices.length === 0;
+  $("target-row").hidden = true;
   if (state.json && choices.length === 0)
     status("Skeleton loaded, but no region attachments found. Provide a region attachment in Spine.", true);
   renderSelectionTree();
@@ -989,8 +989,9 @@ function renderColorSelections() {
     button.dataset.colorIndex = String(index);
     button.style.setProperty("--sample-color", "rgb(" + rule.color.join(",") + ")");
     const sign = rule.mode === "exclude" ? "−" : "+";
-    button.textContent = sign + " #" + colorHex(rule.color) + " ×";
-    button.title = "Remove this " + rule.mode + " color sample";
+    const targetLabel = rule.target?.slot ? " · " + rule.target.slot : "";
+    button.textContent = sign + " #" + colorHex(rule.color) + targetLabel + " ×";
+    button.title = "Remove this " + rule.mode + " color sample" + (rule.target?.slot ? " on " + rule.target.slot + "/" + rule.target.attachment : "");
     root.append(button);
   });
   $("clear-color-picks").disabled = state.colorSelections.length === 0;
@@ -1088,7 +1089,6 @@ function handlePreviewColorPick(event) {
 }
 sceneCanvas.addEventListener("click",handleSceneColorPick);
 canvas.addEventListener("click",handlePreviewColorPick);
-canvas.addEventListener("click", handlePreviewColorPick);
 canvas.addEventListener("contextmenu", event => {
   if (event.altKey) event.preventDefault();
 });
