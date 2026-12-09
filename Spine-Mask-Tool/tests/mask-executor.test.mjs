@@ -224,6 +224,32 @@ test('falls back to the full alpha silhouette when light-edge geometry fragments
 });
 
 
+
+test('does not discard explicit eyedropper colors when light-edge geometry fragments', () => {
+  const width = 220, height = 160;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x0, y0, w, h, rgba) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      data.set(rgba, (y * width + x) * 4);
+    }
+  };
+  paint(10, 10, 200, 140, [30, 25, 20, 255]);
+  paint(15, 15, 30, 30, [120, 100, 70, 255]);
+  for (let row = 0, dots = 0; row < 14 && dots < 151; row++) {
+    for (let column = 0; column < 11 && dots < 151; column++, dots++) {
+      paint(70 + column * 12, 30 + row * 8, 5, 5, [255, 255, 255, 255]);
+    }
+  }
+  assert.throws(
+    () => imageMask({ width, height, data }, {
+      highlightFaces: true,
+      colorSelections: [{ mode: 'include', color: [255, 255, 255], tolerance: 0 }]
+    }),
+    /Too many disconnected shapes/,
+    'the optimizer must fail closed instead of restoring colors excluded by the eyedropper'
+  );
+});
+
 test('auto-selects a region only when the imported Spine project has exactly one unambiguous attachment', () => {
   assert.equal(getUnambiguousRegionIndex([]), -1);
   assert.equal(getUnambiguousRegionIndex([{ slot: 'body', attachment: 'body', path: 'body' }]), 0);
