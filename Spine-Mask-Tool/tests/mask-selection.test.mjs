@@ -50,6 +50,15 @@ test("mask creation and Spine opening require an explicit Make Mask or Agent API
     "the explicit action must remain visible");
 });
 
+test("cache-busts the current mask core and app module after geometry fixes", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(app, /from "\.\/core\.js\?v=mask-alpha-filter-20261209-2"/,
+    "the app must request a fresh core module after the component-filter fix");
+  assert.match(html, /src="app\.js\?v=mask-alpha-filter-20261209-2"/,
+    "the page must request a fresh app module so the new core URL is used");
+});
+
 test("quick Spine bridge health checks fail fast so browser file fallback is reachable", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /requestBridge\("ping",\{\},auto\?1200:2500\)/);
