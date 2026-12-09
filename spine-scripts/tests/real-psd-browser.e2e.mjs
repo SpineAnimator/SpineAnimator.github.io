@@ -1213,6 +1213,7 @@ try {
     compositeAudit: window.__saPsdAudit || null,
     unsupported: window.__saPsdUnsupported || [],
     imageDataFailure: window.__saPsdImageDataFailure || null,
+    imageDataSourceFailure: window.__saPsdImageDataSourceFailure || null,
     imageDataConstructorAudit: window.__saImageDataConstructorAudit || []
   }));
   const layerTreeMarker = 'Layer-tree diagnostic: ';
@@ -1242,10 +1243,10 @@ try {
     console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
-    console.log('PSD_IMAGEDATA_BUFFER_DIAGNOSTIC', JSON.stringify({failure:state.imageDataFailure,constructorAudit:state.imageDataConstructorAudit}));
+    console.log('PSD_IMAGEDATA_BUFFER_DIAGNOSTIC', JSON.stringify({failure:state.imageDataFailure,sourceFailure:state.imageDataSourceFailure,constructorAudit:state.imageDataConstructorAudit}));
   if (/ImageData/.test(state.status)) {
-    assert.ok(state.imageDataFailure?.invalidBuffer || state.imageDataConstructorAudit.length > 0,
-      'ImageData parsing failures must identify the exact mismatched pixel buffer and PSD header');
+    assert.ok(state.imageDataFailure?.invalidBuffer || state.imageDataSourceFailure || state.imageDataConstructorAudit.length > 0,
+      'ImageData failures must identify the exact source buffer, dimensions, and channel count');
   }
   console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
