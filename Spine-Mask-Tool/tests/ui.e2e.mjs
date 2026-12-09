@@ -81,6 +81,48 @@ async function importFixture(page){
   return colored>500;
  });
 }
+
+function atlasSkeleton() {
+ return {
+  skeleton:{spine:"4.3.26",images:"./images/"},
+  bones:[{name:"root"}],
+  slots:[{name:"btn_again",bone:"root",attachment:"fr"}],
+  skins:[{name:"default",attachments:{
+   btn_again:{fr:{type:"region",path:"total win/editable/btn_again/fr",width:48,height:48}}
+  }}],
+  animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
+ };
+}
+async function importAtlasFixture(page) {
+ const atlas=[
+  "TOTAL_WIN.png","size: 48, 48","format: RGBA8888",
+  "filter: Linear,Linear","repeat: none","fr",
+  "  rotate: false","  xy: 0, 0","  size: 48, 48",
+  "  orig: 48, 48","  offset: 0, 0",""
+ ].join("\\n");
+ await page.locator("#project-files").setInputFiles([
+  {name:"total-win.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(atlasSkeleton()))},
+  {name:"TOTAL_WIN.png",mimeType:"image/png",buffer:colorFixturePng()},
+  {name:"total win.atlas",mimeType:"text/plain",buffer:Buffer.from(atlas)}
+ ]);
+ await page.waitForFunction(()=>{
+  const canvas=document.querySelector("#scene-preview");
+  if(!canvas)return false;
+  const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+  let colored=0;
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i]>100||pixels[i+2]>100)colored++;
+  return colored>200;
+ });
+}
+async function saveAtlasZip(download,outDir) {
+ const path=resolve(outDir,download.suggestedFilename());
+ await download.saveAs(path);
+ const entries=execFileSync("unzip",["-Z1",path],{encoding:"utf8"}).trim().split(/\\r?\\n/);
+ const jsonName=entries.find(name=>name.endsWith("-mask.json"));
+ assert.ok(jsonName,"atlas ZIP must contain modified Spine JSON");
+ const exported=JSON.parse(execFileSync("unzip",["-p",path,jsonName],{encoding:"utf8"}));
+ return {path,entries,exported};
+}
 async function findSceneColorPoints(page){
  return page.evaluate(()=>{
   const canvas=document.querySelector("#scene-preview");
@@ -178,6 +220,29 @@ try{
  assert.ok(generated.result?.connectedBridgeCount>=1,"selected slot shapes must be connected by invisible bridges");
  assert.equal(generated.result?.slotMaskCount,1,"adjacent selected slots must use one shared clip");
  assert.match(await page.locator("#summary").textContent(),/ONE CONNECTED MASK/);
+
+ // Atlas regression: the nested Spine path exists only as region "fr" in the
+ // packed TOTAL_WIN.png page. Preview, color selection and ZIP export must work.
+ await page.reload({waitUntil:"domcontentloaded"});
+ await importAtlasFixture(page);
+ let atlasPicks=await findSceneColorPoints(page);
+ assert.ok(atlasPicks.red&&atlasPicks.blue,"packed atlas artwork must render in the full-scene preview");
+ const atlasScene=page.locator("#scene-preview");
+ await atlasScene.click({position:atlasPicks.blue});
+ await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
+ atlasPicks=await findSceneColorPoints(page);
+ await atlasScene.click({position:atlasPicks.red});
+ await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===2);
+ const atlasOutDir=await mkdtemp(resolve(tmpdir(),"spine-mask-atlas-"));
+ const atlasDownloadPromise=page.waitForEvent("download",{timeout:30000});
+ await page.locator("#do-all").click();
+ const atlasDownload=await atlasDownloadPromise;
+ const atlasZip=await saveAtlasZip(atlasDownload,atlasOutDir);
+ assert.ok(atlasZip.entries.includes("images/TOTAL_WIN.png"),"packed page PNG must be preserved in the ZIP");
+ assert.ok(atlasZip.entries.includes("images/total win.atlas"),"atlas metadata must be preserved in the ZIP");
+ assert.equal(atlasZip.exported.skins[0].attachments.btn_again.fr.path,"fr",
+  "exported attachment path must target the packed atlas region name");
+ assert.equal(atlasZip.exported.slots.find(slot=>slot.attachment==="clip")?.attachment,"clip");
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({
   workflow:"scene-eyedropper-two-slots-one-connected-mask",
