@@ -26,10 +26,10 @@ test('disabled Photoshop effects do not alter source pixels or report unsupporte
 
 test('effect renderer reports unsupported effect types without discarding supported output',()=>{
   const result=rasterizeLayerEffects({...pixel(),effects:{
-    stroke:[{enabled:true}],solidFill:{enabled:true,color:{r:200,g:100,b:50},opacity:1}
+    innerShadow:[{enabled:true}],solidFill:{enabled:true,color:{r:200,g:100,b:50},opacity:1}
   }});
   assert.deepEqual(result.applied,['solidFill']);
-  assert.ok(result.unsupported.some(item=>item.startsWith('stroke')));
+  assert.ok(result.unsupported.some(item=>item.startsWith('innerShadow')));
   assert.equal(result.data.length,4);
   assert.equal(result.data[3],255);
 });
