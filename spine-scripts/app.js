@@ -148,7 +148,7 @@
         header,
         error:String(error?.message||error),
         errorName:error?.name||null,
-        stack:(error?.stack||'').split('\\n').slice(0,12)
+        stack:(error?.stack||'').split('\n').slice(0,12)
       };
       throw error;
     }finally{window.ImageData=NativeImageData;}
