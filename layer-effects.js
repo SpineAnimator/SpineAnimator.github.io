@@ -347,8 +347,10 @@
     if((effect.fillType||'color')!=='color')throw new Error('only solid-color stroke fill is supported');
     if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('stroke blend mode '+effect.blendMode+' is not supported');
     if(!Number.isFinite(opacity)||opacity<0||opacity>1)throw new Error('stroke opacity must be within 0..1');
-    if(!color||![color.r,color.g,color.b].every(Number.isFinite)||color.a!==undefined)
-      throw new Error('stroke currently requires an opaque RGB color');
+    if(!color||![color.r,color.g,color.b].every(channel=>Number.isFinite(channel)&&channel>=0&&channel<=255)||
+      (color.a!==undefined&&(!Number.isFinite(color.a)||color.a<0||color.a>255)))
+      throw new Error('stroke requires RGB channels and optional RGBA alpha within 0..255');
+    const colorAlpha=color.a===undefined?1:color.a/255;
     const pad=Math.ceil(position==='inside'?1:position==='center'?size/2+1:size+1);
     const outWidth=width+pad*2,outHeight=height+pad*2;
     if(outWidth*outHeight>25000000)throw new Error('stroke-expanded layer exceeds 25 megapixels');
@@ -373,7 +375,7 @@
         if(sourceAlpha===0)coverage=clamp(half+0.5-dSource);
         else coverage=clamp(half+0.5-dTransparent)*sourceAlpha;
       }
-      const sa=coverage*opacity;
+      const sa=coverage*opacity*colorAlpha;
       if(sa<=0)continue;
       const p=i*4,da=expanded[p+3]/255,oa=sa+da*(1-sa);
       if(oa<=0)continue;
