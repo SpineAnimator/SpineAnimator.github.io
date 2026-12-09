@@ -197,6 +197,44 @@
     for(let i=0;i<result.length;i++)result[i]=Math.max(mask[i],grown[i]);
     return result;
   }
+  function applyInnerShadows(data,width,height,effects,scale,globalAngle){
+    const result=new Uint8ClampedArray(data);
+    for(const effect of effects){
+      const size=unitPixels(effect.size,'innerShadow.size',scale,0);
+      const distance=unitPixels(effect.distance,'innerShadow.distance',scale,0);
+      const choke=unitPixels(effect.choke,'innerShadow.choke',1,0);
+      const localAngle=finite(effect.angle,NaN);
+      const angle=effect.useGlobalLight===true&&Number.isFinite(globalAngle)?globalAngle:localAngle;
+      const opacity=finite(effect.opacity,1),color=effect.color;
+      if(!Number.isFinite(angle)||size<0||size>512||distance<0||!Number.isFinite(choke)||opacity<0||opacity>1||
+        !color||![color.r,color.g,color.b].every(Number.isFinite))
+        throw new Error('innerShadow requires a valid angle, pixel size/distance, 0..1 opacity and RGB color');
+      if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('innerShadow blend mode '+effect.blendMode+' is not supported');
+      if(effect.contour||effect.antialiased===false)throw new Error('innerShadow contour and disabled antialiasing are not supported');
+      const length=width*height,inverse=new Float32Array(length);
+      for(let i=0;i<length;i++)inverse[i]=1-result[i*4+3]/255;
+      const spread=Math.max(0,Math.min(100,choke));
+      const grown=spreadAlpha(inverse,width,height,Math.min(512,size*spread/100));
+      const blurRadius=Math.max(0,size-size*spread/100),sigma=blurRadius*0.45;
+      const blurred=gaussianBlur(grown,width,height,sigma,blurRadius);
+      const radians=angle*Math.PI/180,dx=-Math.cos(radians)*distance,dy=Math.sin(radians)*distance;
+      const cr=clamp(color.r/255),cg=clamp(color.g/255),cb=clamp(color.b/255);
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+        const sx=x-dx,sy=y-dy,x0=Math.floor(sx),y0=Math.floor(sy),fx=sx-x0,fy=sy-y0;
+        let shadow=0;
+        for(const [ox,oy,w] of [[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]){
+          const xx=x0+ox,yy=y0+oy;
+          if(w>0&&xx>=0&&yy>=0&&xx<width&&yy<height)shadow+=blurred[yy*width+xx]*w;
+        }
+        const p=(y*width+x)*4,sa=clamp(shadow*opacity)*result[p+3]/255;
+        if(sa<=0)continue;
+        result[p]=Math.round(cr*sa*255+result[p]*(1-sa));
+        result[p+1]=Math.round(cg*sa*255+result[p+1]*(1-sa));
+        result[p+2]=Math.round(cb*sa*255+result[p+2]*(1-sa));
+      }
+    }
+    return {data:result,width,height,offset:{x:0,y:0}};
+  }
   function applyDropShadows(data,width,height,effects,scale,globalAngle){
     const specs=[];
     for(const effect of effects){
@@ -346,7 +384,7 @@
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
       throw new TypeError('Layer pixel buffer dimensions are invalid');
     let data=new Uint8ClampedArray(input.data),outWidth=width,outHeight=height,offset={x:0,y:0};
-    const applied=[],unsupported=[],shadows=[],strokes=[];
+    const applied=[],unsupported=[],shadows=[],innerShadows=[],strokes=[];
     if(!effects||effects.disabled===true)return {data,width:outWidth,height:outHeight,offset,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
@@ -356,6 +394,7 @@
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
         if(key==='dropShadow'){shadows.push(effect);continue;}
+        if(key==='innerShadow'){innerShadows.push(effect);continue;}
         if(key==='stroke'){strokes.push({effect,index:i});continue;}
         try{applyOverlay(data,outWidth,outHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
@@ -372,6 +411,15 @@
           if(!applied.includes('stroke'))applied.push('stroke');
         }catch(error){unsupported.push('stroke['+entry.index+']: '+String(error.message||error));}
       }
+    }
+    if(innerShadows.length){
+      try{
+        const resolutionScale=finite(input.resolutionScale,1);
+        const effectScale=finite(effects.scale,resolutionScale);
+        if(!(effectScale>0))throw new Error('innerShadow resolution scale must be positive');
+        const result=applyInnerShadows(data,outWidth,outHeight,innerShadows,effectScale,input.globalAngle);
+        data=result.data;applied.push('innerShadow');
+      }catch(error){unsupported.push('innerShadow: '+String(error.message||error));}
     }
     if(shadows.length){
       try{
