@@ -53,3 +53,19 @@ test("canvas eyedropper adds colors normally and subtracts them with Option/Alt"
   assert.match(app, /function imagePixelAt\(source, x, y\)/);
   assert.match(app, /getColorSelections:/);
 });
+
+test("Full Preview samples the assembled Spine scene and the reference canvas cannot intercept Make Mask", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /<button id="scene-color-pick"[^>]*>Pick colors on Full Preview/);
+  assert.match(html, /Selected texture preview \(reference only\)/);
+  assert.match(html, /\.image-preview-stage[^}]*pointer-events:\\s*none|\.image-preview-stage[^}]*pointer-events:none/);
+  assert.match(app, /sceneCanvas\.addEventListener\("click",\s*selectSceneObject\)/);
+  assert.match(app, /if\(state\.sceneColorPickMode\)\s*\{\s*handleSceneColorPick\(event\);\s*return;\s*\}/);
+  assert.match(app, /function handleSceneColorPick\(event\)/);
+  assert.match(app, /function applyColorSample\(sample,event\)/);
+  assert.doesNotMatch(app, /canvas\.addEventListener\("click",\s*handlePreviewColorPick\)/,
+    "the texture reference canvas must not intercept color selection or other UI clicks");
+  assert.match(app, /makeMask:async\(\)=>doEverything\(\)/,
+    "the explicit Make Mask action must remain exposed through the Agent API");
+});
