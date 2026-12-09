@@ -236,7 +236,7 @@ export function imageMask(image, options = {}) {
       if (attempt === 0) holeSeeds.push(hole.pixels[Math.floor(hole.pixels.length / 2)]);
       const cut = safeSlit(hole, mask, outer, w, h);
       if (!cut) continue;
-      paintLine(mask, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
+      paintSlit(mask, w, h, cut);
       slits++; progress++;
     }
     if (!progress) throw Error("Cannot safely join inner letter contours. Adjust settings.");
@@ -649,10 +649,10 @@ function paintLine(mask, w, h, x1, y1, x2, y2, value, width) {
     }
   }
 }
-function safeSlit(hole, mask, outside, w, h) {
+export function safeSlit(hole, mask, outside, w, h) {
   const candidates = [], seen = new Set();
-  // Straight shortest cuts can sever narrow bridges. Check each candidate
-  // on a temporary mask and accept only cuts preserving a connected foreground.
+  // First try cheap cardinal cuts. Every candidate is validated against
+  // foreground connectivity before it can be used.
   for (const p of samples(hole.border, 650)) {
     const x = p % w, y = (p / w) | 0;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -679,7 +679,76 @@ function safeSlit(hole, mask, outside, w, h) {
     paintLine(trial, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
     if (regions(trial, w, h, 1).length === 1) return cut;
   }
+
+  // A straight ray is not always available: counters can sit behind curved
+  // letter strokes or other enclosed cavities. Search a 4-connected route
+  // through the foreground instead. A route is accepted only if removing it
+  // leaves the entire foreground connected, so narrow glyph joins are not cut.
+  const total = w * h;
+  const previous = new Int32Array(total);
+  previous.fill(-1);
+  const queue = new Int32Array(total);
+  let head = 0, tail = 0;
+  for (const p of samples(hole.border, 2048)) {
+    const x = p % w, y = (p / w) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || xx >= w || yy < 0 || yy >= h) continue;
+      const index = yy * w + xx;
+      if (mask[index] && previous[index] === -1) {
+        previous[index] = -2;
+        queue[tail++] = index;
+      }
+    }
+  }
+  let visited = 0, testedGoals = 0;
+  const visitLimit = Math.min(total, 400000);
+  const goalLimit = 96;
+  while (head < tail && visited < visitLimit && testedGoals < goalLimit) {
+    const current = queue[head++];
+    visited++;
+    const x = current % w, y = (current / w) | 0;
+    let reachesOutside = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && xx < w && yy >= 0 && yy < h && outside[yy * w + xx]) {
+        reachesOutside = true;
+        break;
+      }
+    }
+    if (reachesOutside) {
+      const path = [];
+      for (let at = current; at >= 0; at = previous[at]) path.push(at);
+      const trial = new Uint8Array(mask);
+      for (const pixel of path) trial[pixel] = 0;
+      testedGoals++;
+      if (regions(trial, w, h, 1).length === 1) {
+        const first = path[path.length - 1], last = path[0];
+        return {
+          x1: first % w, y1: (first / w) | 0,
+          x2: last % w, y2: (last / w) | 0,
+          solid: path.length, path
+        };
+      }
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || xx >= w || yy < 0 || yy >= h) continue;
+      const next = yy * w + xx;
+      if (mask[next] && previous[next] === -1) {
+        previous[next] = current;
+        queue[tail++] = next;
+      }
+    }
+  }
   return null;
+}
+function paintSlit(mask, w, h, cut) {
+  if (Array.isArray(cut.path)) {
+    for (const pixel of cut.path) mask[pixel] = 0;
+    return;
+  }
+  paintLine(mask, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
 }
 function traceBoundary(mask, w, h) {
   const edges = [], starts = new Map();
