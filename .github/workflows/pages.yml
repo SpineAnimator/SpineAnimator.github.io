@@ -1327,6 +1327,7 @@ jobs:
             const pageBuildRequests=[];
             buildRequestsByPage.set(page,pageBuildRequests);
             await page.addInitScript(()=>{
+              window.__SA_DEBUG_PSD__=true;
               window.__saEventLog=[];
               const log=(where,event)=>window.__saEventLog.push(where+':'+event.type+':'+
                 (event.target?.tagName||'')+'#'+(event.target?.id||''));
@@ -1657,7 +1658,8 @@ jobs:
                 previewVisible:!!document.getElementById('source-preview') &&
                   !document.getElementById('source-preview').hidden,
                 disabled:!!document.getElementById('generate')?.disabled,
-                events:window.__saEventLog || []
+                events:window.__saEventLog || [],
+                psdDiagnostics:window.__SA_PSD_DIAGNOSTICS__ || null
               }));
               record('ai-timeout-flow-timeout',{diagnostic,sourceRequests,planRequests,
                 pageErrors:errors,console:consoleMessages,failedRequests,cause:error.message});
