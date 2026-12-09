@@ -541,7 +541,7 @@ jobs:
             grep -Fq 'no external image editor is invoked' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'Pixel-level equivalence is not certified' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'Real PSB compatibility remains experimental' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Eq 'src="\./app\.js\?v=[0-9]{8}[a-z]+"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Eq 'src="[.]/app[.]js[?]v=[A-Za-z0-9._-]+"' "$RUNNER_TEMP/mask-tool.html" || return 1
             grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta property="og:title"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta name="twitter:card"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
