@@ -486,7 +486,22 @@
       throw Error('Invalid PSD header');
     const parser = window.agPsd || window['ag-psd'];
     if (!parser?.readPsd) throw Error('PSD parser failed to load');
-    const psd = parser.readPsd(buffer, { useImageData: true, skipThumbnail: true });
+    let psd;
+    try {
+      psd = parser.readPsd(buffer, { useImageData: true, skipThumbnail: true });
+    } catch (error) {
+      // Some PSD channel/layer bounds combinations make ag-psd's ImageData
+      // constructor reject a row-stride mismatch before the app can inspect it.
+      // Retry only this known decoder failure through ag-psd's Canvas path.
+      if (!/ImageData.*multiple of.*width/i.test(String(error?.message || error))) throw error;
+      try {
+        psd = parser.readPsd(buffer, { skipThumbnail: true });
+      } catch (fallbackError) {
+        throw Error('PSD pixel decoder failed in both ImageData and Canvas modes. ImageData: ' +
+          String(error?.message || error).slice(0, 180) + '; Canvas fallback: ' +
+          String(fallbackError?.message || fallbackError).slice(0, 180));
+      }
+    }
     if (!(psd.width > 0 && psd.height > 0) || psd.width * psd.height > 25000000)
       throw Error('Unsupported PSD dimensions');
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
