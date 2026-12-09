@@ -30,7 +30,7 @@ function crc32(buffer) {
   }
   return (crc ^ 0xffffffff) >>> 0;
 }
-function png(width=48,height=48) {
+function png(width=48,height=48,color=[240,180,90]) {
   const raw = Buffer.alloc(height * (1 + width * 4));
   for (let y=0; y<height; y++) {
     const row = y * (1 + width * 4);
@@ -38,7 +38,7 @@ function png(width=48,height=48) {
     for (let x=0; x<width; x++) {
       const p = row + 1 + x * 4;
       if (x >= 8 && x < width-8 && y >= 8 && y < height-8) {
-        raw[p] = 240; raw[p+1] = 180; raw[p+2] = 90; raw[p+3] = 255;
+        raw[p] = color[0]; raw[p+1] = color[1]; raw[p+2] = color[2]; raw[p+3] = 255;
       }
     }
   }
@@ -271,7 +271,9 @@ try {
   // attachment must then allow the same Make Mask -> ZIP workflow.
   await page.reload({waitUntil:'domcontentloaded'});
   await page.evaluate(() => window.SpineMaskAgentControl.setHighlightEdges(false));
-  await importFixture(page,['body','eyes']);
+  let textureIndex=0;
+  const texturePalette=[[230,35,35],[35,70,230]];
+  await importFixture(page,['body','eyes'],()=>png(48,48,texturePalette[textureIndex++]));
   const scene=page.locator('#scene-preview');
   assert.equal(await scene.isVisible(),true,
     'a loaded Spine project must show the full assembled scene');
@@ -318,14 +320,21 @@ try {
     'both attachments and slots plus their parent bone must be checked in the layer tree');
   assert.match(await page.locator('#source-name').textContent(),/body\.png/,
     'selecting a Spine attachment must load its matching picture into the color preview');
-  assert.ok(await page.locator('#preview').evaluate(el=>el.getContext('2d').getImageData(24,24,1,1).data[3]>0),
-    'the selected texture must be visibly rendered before color picking');
+  const previewPixel=()=>page.locator('#preview').evaluate(el=>
+    Array.from(el.getContext('2d').getImageData(24,24,1,1).data).slice(0,3));
+  assert.deepEqual(await previewPixel(),texturePalette[0],
+    'the body thumbnail must initially render the body PNG pixels');
   await imageChoices.nth(1).click();
   assert.match(await page.locator('#source-name').textContent(),/eyes\.png/,
     'clicking a texture thumbnail must switch the color-sampling picture');
   assert.equal(await imageChoices.nth(1).getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await previewPixel(),texturePalette[1],
+    'switching to eyes must replace the preview pixels with the eyes PNG, not only update its label');
   await imageChoices.nth(0).click();
   assert.match(await page.locator('#source-name').textContent(),/body\.png/);
+  assert.equal(await imageChoices.nth(0).getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await previewPixel(),texturePalette[0],
+    'switching back to body must restore its original PNG pixels');
   const treeChecks=page.locator('#selection-tree input[type="checkbox"]');
   const parentBone=treeChecks.nth(0), secondAttachment=treeChecks.nth(4);
   assert.equal(await parentBone.isChecked(),true,
