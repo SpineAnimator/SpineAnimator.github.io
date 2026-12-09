@@ -45,7 +45,7 @@ test('every constructed ImageData passes the exact RGBA byte-length contract', (
   assert.match(app, /actualLength!==expectedLength/);
   assert.match(app, /console\.error\('\[PSD ImageData construction failed\]',diagnostic\)/);
   assert.match(app, /throw new RangeError\('PSD ImageData construction failed at '\+stage/);
-  assert.match(app, /return new ImageData\(data,width,height\)/);
+  assert.match(app, /return new ImageData\(validateImageDataBuffer\(data,width,height,stage\),width,height\)/);
   assert.doesNotMatch(app, /new ImageData\((?!data,width,height)/);
 });
 
