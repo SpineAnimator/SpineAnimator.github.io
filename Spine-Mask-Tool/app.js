@@ -929,7 +929,7 @@ $("project-files").addEventListener("change", async e => {
 $("project-folder").addEventListener("change",e=>{void importProjectFiles(e.target.files,true);});
 targetInput.addEventListener("change", () => {selectSource();status("Target region selected. Press Make Mask to generate.");});
 $("image-source").addEventListener("change", () => {selectSource(true);status("Preview texture selected. Sample colors if needed, then press Make Mask.");});
-$("generate").addEventListener("click", () => void window.SpineMaskAgentControl.makeMask());
+$("generate").addEventListener("click", () => void doEverything());
 
 // Reuse the validated generator and preserved-project ZIP exporter. Never
 // replace the original upload or silently choose an ambiguous Spine region.
@@ -1056,7 +1056,7 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
   }finally{linuxVerifyBusy=false;control.disabled=false;}
 }
 $("linux-verify").addEventListener("click",()=>void verifyLinuxZip());
-$("do-all").addEventListener("click", () => void window.SpineMaskAgentControl.makeMask());
+$("do-all").addEventListener("click", () => void doEverything());
 $("quick-from-spine").addEventListener("click", () => {
   simpleBridgeRequested = true;
   $("quick-bridge-status").hidden = false;
