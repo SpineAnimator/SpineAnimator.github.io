@@ -150,3 +150,13 @@ test('FRGB bevel highlight and shadow colors are accepted',()=>{
   const result=rasterizeLayerEffects({width,height,data,effects:{bevel:{enabled:true,size:{units:'Pixels',value:2},angle:135,altitude:45,strength:100,style:'inner bevel',technique:'smooth',direction:'up',highlightColor:{fr:1,fg:1,fb:1},shadowColor:{fr:0,fg:0,fb:0},highlightOpacity:0.8,shadowOpacity:0.8}}});
   assert.deepEqual(result.applied,['bevel']);assert.deepEqual(result.unsupported,[]);
 });
+
+
+test('bevel rejects unsupported highlight and shadow blend modes',()=>{
+  for(const field of ['highlightBlendMode','shadowBlendMode']){
+    const result=rasterizeLayerEffects({...pixel(),effects:{bevel:{enabled:true,size:{units:'Pixels',value:2},angle:135,altitude:45,style:'inner bevel',technique:'smooth',[field]:'multiply'}}});
+    assert.ok(result.unsupported.some(item=>item.startsWith('bevel:')&&item.includes('blend modes')));
+    assert.deepEqual([...result.data],[40,80,120,255]);
+    assert.deepEqual(result.applied,[]);
+  }
+});
