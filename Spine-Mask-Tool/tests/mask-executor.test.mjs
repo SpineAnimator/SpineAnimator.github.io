@@ -442,3 +442,81 @@ test('automatically smooths pixel-staircase mask contours without losing coverag
   assert.equal(unchanged.stats.smoothingRequested, false);
   assert.equal(unchanged.stats.smoothingApplied, false);
 });
+
+
+test('replaces multiple stale tool-generated clipping slots while preserving user slots and animation draw order', () => {
+  const skeleton = {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'auto_mask_old_a', bone: 'root', attachment: 'clip' },
+      { name: 'body', bone: 'root', attachment: 'body' },
+      { name: 'auto_mask_old_b', bone: 'root', attachment: 'clip' },
+      { name: 'eyes', bone: 'root', attachment: 'eyes' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      auto_mask_old_a: { clip: { type: 'clipping', end: 'body', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      body: { body: { type: 'region', path: 'body', width: 20, height: 10 } },
+      auto_mask_old_b: { clip: { type: 'clipping', end: 'eyes', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      eyes: { eyes: { type: 'region', path: 'eyes', width: 20, height: 10 } }
+    }}],
+    animations: { idle: { drawOrder: [{ time: 0, offsets: [
+      { slot: 'body', offset: 1 }, { slot: 'eyes', offset: -1 }
+    ] }] } }
+  };
+  const target = availableRegions(skeleton).find(item => item.slot === 'body');
+  const output = exportLocalEditorMask(skeleton, target,
+    [[0,0],[20,0],[20,10],[0,10]], 20, 10);
+  const names = output.json.slots.map(slot => slot.name);
+  assert.equal(names.filter(name => name.startsWith('auto_mask_')).length, 1,
+    'exactly one fresh tool-owned mask slot must remain');
+  assert.ok(!names.includes('auto_mask_old_a'));
+  assert.ok(!names.includes('auto_mask_old_b'));
+  assert.equal(names[0], output.clippingSlot);
+  assert.ok(names.includes('body') && names.includes('eyes'),
+    'all original artwork slots must remain');
+  const attachments = output.json.skins[0].attachments;
+  assert.ok(!attachments.auto_mask_old_a && !attachments.auto_mask_old_b,
+    'stale clipping attachments must be removed from every skin');
+  assert.equal(attachments[output.clippingSlot].clip.end, 'body');
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.ok(offsets.every(offset => names.includes(offset.slot)),
+    'draw-order animation offsets must never reference deleted mask slots');
+  assert.ok(output.json.animations.idle, 'original animation must survive');
+});
+
+test('multi-layer export cleans multiple stale generated masks before inserting one new mask', () => {
+  const skeleton = {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'auto_mask_old_a', bone: 'root', attachment: 'clip' },
+      { name: 'body', bone: 'root', attachment: 'body' },
+      { name: 'auto_mask_old_b', bone: 'root', attachment: 'clip' },
+      { name: 'eyes', bone: 'root', attachment: 'eyes' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      auto_mask_old_a: { clip: { type: 'clipping', end: 'body', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      body: { body: { type: 'region', path: 'body', width: 20, height: 10 } },
+      auto_mask_old_b: { clip: { type: 'clipping', end: 'eyes', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      eyes: { eyes: { type: 'region', path: 'eyes', width: 20, height: 10 } }
+    }}],
+    animations: { idle: { drawOrder: [{ time: 0, offsets: [
+      { slot: 'body', offset: 1 }, { slot: 'eyes', offset: -1 }
+    ] }] } }
+  };
+  const output = exportLocalEditorMultiMask(
+    skeleton, ['body', 'eyes'],
+    [[-10,-5],[10,-5],[10,5],[-10,5]], 'root', 'body', 'eyes', null
+  );
+  const names = output.json.slots.map(slot => slot.name);
+  assert.equal(names.filter(name => name.startsWith('auto_mask_')).length, 1);
+  assert.ok(!names.includes('auto_mask_old_a') && !names.includes('auto_mask_old_b'));
+  assert.equal(names[0], 'auto_mask_multi');
+  assert.ok(names.includes('body') && names.includes('eyes'));
+  const attachments = output.json.skins[0].attachments;
+  assert.ok(!attachments.auto_mask_old_a && !attachments.auto_mask_old_b);
+  assert.equal(attachments.auto_mask_multi.clip.end, 'eyes');
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.ok(offsets.every(offset => names.includes(offset.slot)));
+});
