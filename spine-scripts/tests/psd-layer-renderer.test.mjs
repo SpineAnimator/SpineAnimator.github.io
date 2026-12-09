@@ -42,6 +42,8 @@ test('vector mask Bézier coordinates remain document pixels, including values b
     bezierCurveTo(...values){calls.push(['bezierCurveTo',...values]);},
     closePath(){calls.push(['closePath']);},
     fill(rule){calls.push(['fill',rule]);},
+    fillRect(...values){calls.push(['fillRect',...values]);},
+    drawImage(...values){calls.push(['drawImage',this.globalCompositeOperation,...values]);},
     getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4).map((value,index)=>index%4===3?255:0)};}
   };
   globalThis.document={createElement(){return {width:0,height:0,getContext(){return context;}};}};
@@ -103,8 +105,8 @@ test('feathered raster masks fail closed instead of silently dropping feather',(
 test('vector mask initial all-pixels fill is respected',()=>{
   const previousDocument=globalThis.document;
   const context={
-    beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(){},
-    getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4)};}
+    beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(){},fillRect(){},drawImage(){},
+    getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4).map((value,index)=>index%4===3?255:0)};}
   };
   globalThis.document={createElement(){return {width:0,height:0,getContext(){return context;}};}};
   try{
@@ -121,16 +123,28 @@ test('vector mask initial all-pixels fill is respected',()=>{
   }
 });
 
-test('vector mask non-combine boolean operations fail closed',()=>{
+test('vector mask boolean path operations map to Photoshop compositing operators',()=>{
   const previousDocument=globalThis.document;
-  globalThis.document={createElement(){throw new Error('canvas should not be reached');}};
+  const operations=[];
+  globalThis.document={createElement(){
+    const context={
+      beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(){},fillRect(){},
+      drawImage(){operations.push(this.globalCompositeOperation);},
+      getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4).map((value,index)=>index%4===3?255:0)};}
+    };
+    return {width:0,height:0,getContext(){return context;}};
+  }};
   try{
     const source={width:1,height:1,data:new Uint8ClampedArray([1,2,3,200])};
-    const result=rasterizeLayerSource({...source,layer:{vectorMask:{paths:[{
-      operation:'subtract',knots:[{points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}]
-    }]}},bounds:{x:0,y:0},documentSize:{width:1,height:1}});
-    assert.ok(result.unsupported.some(reason=>reason.includes('boolean path operations')));
-    assert.deepEqual([...result.data],[1,2,3,200]);
+    const paths=['combine','subtract','intersect','exclude'].map(operation=>({
+      operation,open:false,fillRule:'non-zero',knots:[
+        {points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}
+      ]
+    }));
+    const result=rasterizeLayerSource({...source,layer:{vectorMask:{paths}},bounds:{x:0,y:0},documentSize:{width:1,height:1}});
+    assert.deepEqual(operations,['source-over','destination-out','destination-in','xor']);
+    assert.deepEqual(result.unsupported,[]);
+    assert.deepEqual(result.applied,['vectorMask']);
   }finally{
     if(previousDocument===undefined)delete globalThis.document;
     else globalThis.document=previousDocument;
