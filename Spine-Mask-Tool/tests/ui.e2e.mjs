@@ -103,6 +103,15 @@ async function importFixture(page,names,texture=png) {
   await page.locator('#project-files').setInputFiles(files);
   await page.waitForFunction(n => document.querySelectorAll('#selection-tree input[type="checkbox"]').length === 1 + 2*n,
     names.length);
+  await page.waitForFunction(() => {
+    const source=document.querySelector('#source-name')?.textContent||'';
+    if(source!=='No image supplied')return true;
+    const scene=document.querySelector('#scene-preview');
+    if(!scene||!scene.width||!scene.height)return false;
+    const pixels=scene.getContext('2d').getImageData(0,0,scene.width,scene.height).data;
+    for(let i=3;i<pixels.length;i+=4)if(pixels[i])return true;
+    return false;
+  });
 }
 async function verifyZip(download,outDir) {
   const path=resolve(outDir,download.suggestedFilename());
@@ -227,29 +236,28 @@ try {
   const scene=page.locator('#scene-preview');
   assert.equal(await scene.isVisible(),true,
     'a loaded Spine project must show the full assembled scene');
-  const sceneBounds=await scene.evaluate(el=>{
-    const r=el.getBoundingClientRect(),s=Math.min(r.width/el.width,r.height/el.height);
-    const w=el.width*s,h=el.height*s;
-    return {x:r.left+(r.width-w)/2,y:r.top+(r.height-h)/2,w,h};
-  });
-  assert.ok(await scene.evaluate(el=>{
-    const d=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
-    for(let i=3;i<d.length;i+=4)if(d[i])return true;
-    return false;
-  }), 'the assembled scene canvas must contain rendered project textures');
+  const sceneSize=await scene.evaluate(el=>({width:el.width,height:el.height}));
   const clickScene=async fraction=>scene.click({position:{
-    x:sceneBounds.w*fraction,y:sceneBounds.h*.5
+    x:sceneSize.width*fraction,y:sceneSize.height*.5
   }});
   await clickScene(.25);
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready);
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
     .filter(x=>x.selected).map(x=>x.slot)),['body'],
     'clicking the left artwork in the scene must select its Spine layer');
+  await page.waitForTimeout(500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'mask generation must wait so the user can add a second object');
   await clickScene(.75);
-  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready);
   assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
-    .filter(x=>x.selected).map(x=>x.slot)),['eyes'],
-    'clicking another artwork in the scene must switch the active mask target');
+    .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
+    'clicking another scene object must add it to the selection');
+  await page.waitForTimeout(500);
+  assert.equal((await page.evaluate(()=>window.SpineMaskAgentControl.getStatus())).ready,false,
+    'the second click must restart the selection delay');
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
+  assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
+    .filter(x=>x.selected).map(x=>x.slot)),['body','eyes'],
+    'one automatic mask must include both scene selections');
   const imageChoices=page.locator('#preview-image-choices button');
   assert.equal(await imageChoices.count(),2,
     'every imported texture must have a visible thumbnail for color sampling');
