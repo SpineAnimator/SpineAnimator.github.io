@@ -1116,31 +1116,12 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       return matched.map(entry=>({choiceIndex:entry.choiceIndex,slot:entry.choice.slot,
         attachment:entry.choice.attachment,skin:entry.choice.skin,path:entry.choice.path}));
     },
-    makeMask:async()=>doEverything(),
-    runFullWorkflow:async()=>{
-      if(!state.json)throw Error("A Spine JSON skeleton with region images is required for automated masking.");
-      const hasLayerSelection=state.selectedChoiceIndexes.size>0;
-      const hasColorOnlySelection=!!state.source&&state.colorSelections.length>0&&!!selectedRegion();
-      if(!hasLayerSelection&&!hasColorOnlySelection)
-        throw Error("Select Spine layer(s) or sample colors before making a mask.");
-      if(hasLayerSelection)await generateSelectedObjects();
-      else await generate();
-      if(!state.result?.json)throw Error("Mask generation did not produce a Spine JSON result.");
-      if(state.bridge){
-        const opened=await writeToEditor(++bridgeWriteEpoch);
-        if(!opened)return {status:"failed",error:$("bridge-status").textContent||"Spine Editor did not confirm opening."};
-      }
-      const prepared=await buildPreservedSpineProjectZip();
-      const native=await verifyLinuxZip(prepared,{download:false});
-      if(native.status!=="ready"||!(native.bytes instanceof Uint8Array))
-        return {status:"failed",error:native.error||"Native Spine Editor verification did not complete.",
-          mask:{result:state.result.mask.stats,linux:state.linuxCI||{status:"failed"}}};
-      return {status:"ready",artifact:{bytes:native.bytes,filename:native.filename},
-        mask:{result:state.result.mask.stats,linux:{status:"ready",id:native.jobId,bytes:native.bytes.length,
-          inputSha256:native.inputSha256,outputSha256:native.outputSha256,receipt:native.receipt,
-          verifiedBy:native.verifiedBy}}};
-    },
-    generate:()=>doEverything(),
+    // Generation and editor writes are intentionally UI-gesture-only.
+    // Agents may prepare selections and inspect state, but cannot open a mask
+    // in Spine until the user explicitly presses Make Mask / Generate mask.
+    makeMask:async()=>{throw Error("Press Make Mask to generate and open the selected mask in Spine.");},
+    runFullWorkflow:async()=>{throw Error("Press Make Mask to run the agent workflow and open the mask in Spine.");},
+    generate:async()=>{throw Error("Press Make Mask to generate the selected mask.");},
     verifyLinuxCI:()=>verifyLinuxZip(),
     getLinuxStatus:()=>state.linuxCI||{status:"idle"},
     getStatus:()=>({ready:!!state.result,selectionPending:false,
