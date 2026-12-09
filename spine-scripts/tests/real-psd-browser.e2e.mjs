@@ -93,7 +93,22 @@ try {
           } : null,
           globalAngle: psd.imageResources.globalAngle ?? null,
           globalAltitude: psd.imageResources.globalAltitude ?? null,
-          alphaChannelNames: psd.imageResources.alphaChannelNames ?? null
+          alphaChannelNames: psd.imageResources.alphaChannelNames ?? null,
+          alphaIdentifiers: psd.imageResources.alphaIdentifiers ?? null,
+          alphaChannelDisplayInfo: Array.isArray(psd.imageResources.alphaChannelDisplayInfo)
+            ? psd.imageResources.alphaChannelDisplayInfo.map(item => ({
+                kind: item.kind ?? null,
+                opacity: Number.isFinite(item.opacity) ? item.opacity : null,
+                color: item.color ? {
+                  r: item.color.r ?? null, g: item.color.g ?? null, b: item.color.b ?? null,
+                  a: item.color.a ?? null
+                } : null,
+                rawColor: item.rawColor ? {
+                  colorSpace: item.rawColor.colorSpace ?? null,
+                  values: Array.isArray(item.rawColor.values) ? item.rawColor.values : null
+                } : null
+              }))
+            : null
         } : null
       };
       const manualAlpha = new Uint8ClampedArray(psd.width * psd.height);
