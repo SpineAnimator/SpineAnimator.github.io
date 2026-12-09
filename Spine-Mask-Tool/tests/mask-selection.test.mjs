@@ -173,7 +173,7 @@ test("exported Spine JSON points packed attachments at their resolved atlas regi
   const start = source.indexOf("function normalizeWildcardTexturePaths");
   const end = source.indexOf("function colorRulesForChoice", start);
   const normalizer = source.slice(start, end);
-  assert.match(normalizer, /findAtlasRegion\\(state\\.atlases,choice\\)/);
-  assert.match(normalizer, /region\\.path=asset\\.region\\?\\.name\\|\\|basename\\(asset\\.file\\.name\\)/);
-  assert.match(normalizer, /if\\(!hasWildcard&&!atlasMatch\\)continue/);
+  assert.ok(normalizer.includes("findAtlasRegion(state.atlases,choice)"));
+  assert.ok(normalizer.includes("region.path=asset.region?.name||basename(asset.file.name)"));
+  assert.ok(normalizer.includes("if(!hasWildcard&&!atlasMatch)continue"));
 });
