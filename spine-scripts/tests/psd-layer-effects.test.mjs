@@ -7,12 +7,37 @@ const {rasterizeLayerEffects}=require('../../layer-effects.js');
 
 function pixel(){return {width:1,height:1,data:new Uint8ClampedArray([40,80,120,255])};}
 
-test('stroke, innerShadow and bevel stay fail-closed until their rasterizers are implemented',()=>{
-  for(const key of ['innerShadow','bevel']){
-    const result=rasterizeLayerEffects({...pixel(),effects:{[key]:[{enabled:true}]}});
-    assert.deepEqual([...result.data],[40,80,120,255],key+' must not silently alter source pixels');
-    assert.ok(result.unsupported.some(item=>item.startsWith(key)),key+' must be reported as unsupported');
+test('bevel stays fail-closed until its rasterizer is implemented',()=>{
+  const result=rasterizeLayerEffects({...pixel(),effects:{bevel:{enabled:true}}});
+  assert.deepEqual([...result.data],[40,80,120,255]);
+  assert.ok(result.unsupported.some(item=>item.startsWith('bevel')));
+});
+
+test('standard inner shadow darkens the inside edge and preserves alpha',()=>{
+  const width=7,height=7,data=new Uint8ClampedArray(width*height*4);
+  for(let y=1;y<6;y++)for(let x=1;x<6;x++){
+    const p=(y*width+x)*4;data[p]=200;data[p+1]=180;data[p+2]=160;data[p+3]=255;
   }
+  const result=rasterizeLayerEffects({width,height,data,effects:{innerShadow:[{
+    enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:0},
+    angle:0,choke:{units:'Pixels',value:0},opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'
+  }]}});
+  assert.deepEqual(result.applied,['innerShadow']);
+  assert.deepEqual(result.unsupported,[]);
+  const edge=(1*width+1)*4,center=(3*width+3)*4;
+  assert.ok(result.data[edge]<200,'inside edge should be darkened');
+  assert.ok(result.data[center]>result.data[edge],'shadow should fall off toward the interior');
+  assert.equal(result.data[edge+3],255);
+  assert.equal(result.data[center+3],255);
+});
+
+test('unsupported inner-shadow blend modes fail closed',()=>{
+  const result=rasterizeLayerEffects({...pixel(),effects:{innerShadow:[{
+    enabled:true,size:{units:'Pixels',value:2},distance:{units:'Pixels',value:1},
+    angle:45,opacity:1,color:{r:0,g:0,b:0},blendMode:'multiply'
+  }]}});
+  assert.ok(result.unsupported.some(item=>item.startsWith('innerShadow:')));
+  assert.deepEqual([...result.data],[40,80,120,255]);
 });
 
 test('disabled Photoshop effects do not alter source pixels or report unsupported work',()=>{
