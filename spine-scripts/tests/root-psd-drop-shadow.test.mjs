@@ -66,6 +66,25 @@ test('root PSD parser retries Canvas decoding when ag-psd ImageData construction
   );
 });
 
+
+test('Spine Scripts retries Canvas decoding only for the known ImageData row-stride exception', () => {
+  assert.match(
+    spineSource,
+    /let psd;\s*try\s*\{\s*psd\s*=\s*parser\.readPsd\(buffer,\s*\{\s*skipThumbnail:\s*true,\s*useImageData:\s*true\s*\}\s*\)\s*;?\s*\}\s*catch\s*\(error\)/,
+    'Spine Scripts parser must isolate the ImageData decoder failure'
+  );
+  assert.match(
+    spineSource,
+    /if\s*\(!\/ImageData.*multiple of.*width\/i\.test\(String\(error\?\.message\s*\|\|\s*error\)\)\)throw error/,
+    'Spine Scripts must rethrow unrelated parser errors'
+  );
+  assert.match(
+    spineSource,
+    /parser\.readPsd\(buffer,\s*\{\s*skipThumbnail:\s*true\s*\}\s*\)/,
+    'Spine Scripts must retry through Canvas decoding without useImageData'
+  );
+});
+
 test('Spine Scripts validates all RGBA buffers before constructing ImageData', () => {
   assert.match(spineSource, /image\.data\.length!==expected/);
   assert.match(spineSource, /new ImageData\(new Uint8ClampedArray\(image\.data\),image\.width,image\.height\)/);
