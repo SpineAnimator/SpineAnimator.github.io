@@ -94,7 +94,7 @@ try {
       window.__saPsdProvenance = {
         width: psd.width, height: psd.height,
         colorMode: psd.colorMode ?? null, bitsPerChannel: psd.bitsPerChannel ?? null,
-        channels: psd.channels ?? null,
+        channels: psd.channels ?? null, backgroundColor: psd.backgroundColor ?? null,
         compositorUsed: psd.compositorUsed ? {
           engine: psd.compositorUsed.engine ?? null,
           version: psd.compositorUsed.version ?? null,
@@ -145,6 +145,8 @@ try {
         Number.isInteger(expectedColorChannels) &&
         Number.isInteger(psd.channels) && psd.channels > expectedColorChannels;
       const alphaProbe = { x: 269, y: 642 };
+      const alphaProbeMerged = psd.imageData?.data
+        ? psd.imageData.data[(alphaProbe.y * psd.width + alphaProbe.x) * 4 + 3] : null;
       const alphaProbeLayers = (psd.children || []).map((layer, index) => {
         const image = layer.imageData;
         const sx = alphaProbe.x - (Number.isFinite(layer.left) ? layer.left : 0);
@@ -413,6 +415,27 @@ try {
         if (delta > 0) manualAlphaMismatchPixels++;
         if (delta > 1) manualAlphaMismatchOver1Pixels++;
       }
+      const unrepresentedCompositeAlphaAudit = (() => {
+        if (!mergedAlpha || mergedAlpha.length !== manualAlpha.length * 4) return null;
+        let pixelsWithNoLayerAlpha = 0, opaqueCompositeOverLowLayerAlpha = 0;
+        let maxPositiveDelta = 0, bounds = null;
+        const samples = [];
+        for (let pixel = 0; pixel < manualAlpha.length; pixel++) {
+          const x = pixel % psd.width, y = Math.floor(pixel / psd.width);
+          const actual = mergedAlpha[pixel * 4 + 3], stacked = manualAlpha[pixel];
+          if (stacked === 0 && actual > 0) pixelsWithNoLayerAlpha++;
+          if (stacked <= 16 && actual >= 250) {
+            opaqueCompositeOverLowLayerAlpha++;
+            bounds = bounds ? {
+              left: Math.min(bounds.left, x), top: Math.min(bounds.top, y),
+              right: Math.max(bounds.right, x), bottom: Math.max(bounds.bottom, y)
+            } : { left: x, top: y, right: x, bottom: y };
+            if (samples.length < 8) samples.push({ x, y, mergedAlpha: actual, layerStackAlpha: stacked });
+          }
+          if (actual > stacked) maxPositiveDelta = Math.max(maxPositiveDelta, actual - stacked);
+        }
+        return { pixelsWithNoLayerAlpha, opaqueCompositeOverLowLayerAlpha, maxPositiveDelta, bounds, samples };
+      })();
       // Scan for a small global placement offset between the layer-stack alpha and the merged composite.
       // Use one fixed interior crop for every candidate so edge clipping cannot make a shifted result look better.
       const alphaTranslationScan = (() => {
@@ -1132,6 +1155,7 @@ try {
             maxAlphaDelta: alphaDeltaMax,
             translationScan: alphaTranslationScan,
             mismatchDetail: manualAlphaMismatchDetail,
+            unrepresentedCompositeAlpha: unrepresentedCompositeAlphaAudit,
             withLayerEffects: effectAwareAlphaAudit
           },
           compositeChannels: {
@@ -1146,7 +1170,7 @@ try {
             alphaIdentifiers: Array.isArray(psd.imageResources?.alphaIdentifiers)
               ? psd.imageResources.alphaIdentifiers : [],
             expectedColorChannels,
-            alphaProbe,
+            alphaProbe: { ...alphaProbe, mergedCompositeAlpha: alphaProbeMerged },
             alphaProbeLayers,
             headerGlobalAlphaFlag: psdHeader.globalAlphaFlag,
             signedLayerCount: psdHeader.signedLayerCount,
