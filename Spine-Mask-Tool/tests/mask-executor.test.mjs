@@ -777,3 +777,95 @@ test('routes a letter counter around enclosed cavities when no straight slit is 
   assert.equal(queue.length, opened.reduce((sum, value) => sum + value, 0),
     'opening the counter must not disconnect the foreground ring');
 });
+
+function staleGeneratedProject() {
+  return {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'auto_mask_old_a', bone: 'root', attachment: 'clip' },
+      { name: 'body', bone: 'root', attachment: 'body' },
+      { name: 'auto_mask_old_b', bone: 'root', attachment: 'clip' },
+      { name: 'eyes', bone: 'root', attachment: 'eyes' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      auto_mask_old_a: { clip: { type: 'clipping', end: 'body', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      body: { body: { type: 'region', path: 'body', width: 20, height: 10 } },
+      auto_mask_old_b: { clip: { type: 'clipping', end: 'eyes', vertexCount: 3, vertices: [0,0,1,0,0,1] } },
+      eyes: { eyes: { type: 'region', path: 'eyes', width: 20, height: 10 } }
+    }}],
+    animations: { idle: { drawOrder: [{ time: 0, offsets: [
+      { slot: 'body', offset: 1 }, { slot: 'eyes', offset: -1 }
+    ] }] } }
+  };
+}
+
+test('re-exporting one selected slot replaces multiple stale generated clips and remaps animation offsets', () => {
+  const skeleton = staleGeneratedProject();
+  const before = JSON.stringify(skeleton);
+  const target = availableRegions(skeleton).find(item => item.slot === 'body');
+  const output = exportLocalEditorMask(skeleton, target, [[0,0],[20,0],[20,10],[0,10]], 20, 10);
+  const names = output.json.slots.map(slot => slot.name);
+  assert.equal(names.filter(name => name.startsWith('auto_mask_')).length, 1);
+  assert.ok(!names.includes('auto_mask_old_a') && !names.includes('auto_mask_old_b'));
+  assert.ok(names.includes('body') && names.includes('eyes'));
+  const attachments = output.json.skins[0].attachments;
+  assert.equal(attachments.auto_mask_old_a, undefined);
+  assert.equal(attachments.auto_mask_old_b, undefined);
+  assert.equal(attachments[output.clippingSlot].clip.end, 'body');
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.ok(offsets.every(offset => names.includes(offset.slot)));
+  assert.equal(JSON.stringify(skeleton), before, 'source Spine JSON must remain unchanged');
+});
+
+test('re-exporting a range mask replaces multiple stale generated clips safely', () => {
+  const skeleton = staleGeneratedProject();
+  const before = JSON.stringify(skeleton);
+  const output = exportLocalEditorMultiMask(
+    skeleton, ['body', 'eyes'], [[-10,-5],[10,-5],[10,5],[-10,5]],
+    'root', 'body', 'eyes', null
+  );
+  const names = output.json.slots.map(slot => slot.name);
+  assert.equal(names.filter(name => name.startsWith('auto_mask_')).length, 1);
+  assert.ok(!names.includes('auto_mask_old_a') && !names.includes('auto_mask_old_b'));
+  assert.equal(output.clippingSlot, 'auto_mask_multi');
+  assert.equal(output.json.skins[0].attachments.auto_mask_multi.clip.end, 'eyes');
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.ok(offsets.every(offset => names.includes(offset.slot)));
+  assert.equal(JSON.stringify(skeleton), before, 'source Spine JSON must remain unchanged');
+});
+
+test('independent per-slot export replaces multiple stale masks under one shared mobile budget', () => {
+  const skeleton = staleGeneratedProject();
+  const before = JSON.stringify(skeleton);
+  const points = [[0,0],[20,0],[20,10],[0,10]];
+  const output = exportLocalEditorSlotMasks(skeleton, [
+    { slot:'body', skin:'default', attachment:'body', clipBone:'root', points },
+    { slot:'eyes', skin:'default', attachment:'eyes', clipBone:'root', points }
+  ]);
+  const names = output.json.slots.map(slot => slot.name);
+  assert.deepEqual(names, ['auto_mask_body','body','auto_mask_eyes','eyes']);
+  assert.equal(output.totalVertices, 8);
+  const attachments = output.json.skins[0].attachments;
+  assert.equal(attachments.auto_mask_old_a, undefined);
+  assert.equal(attachments.auto_mask_old_b, undefined);
+  assert.equal(attachments.auto_mask_body.clip.end, 'body');
+  assert.equal(attachments.auto_mask_eyes.clip.end, 'eyes');
+  const offsets = output.json.animations.idle.drawOrder[0].offsets;
+  assert.ok(offsets.every(offset => names.includes(offset.slot)));
+  assert.equal(JSON.stringify(skeleton), before, 'source Spine JSON must remain unchanged');
+});
+
+test('ambiguous auto_mask user slot is rejected without deleting project data', () => {
+  const skeleton = staleGeneratedProject();
+  skeleton.slots.push({ name:'auto_mask_user_note', bone:'root', attachment:'note' });
+  skeleton.skins[0].attachments.auto_mask_user_note = {
+    note: { type:'region', path:'note', width:4, height:4 }
+  };
+  const before = JSON.stringify(skeleton);
+  const points = [[0,0],[20,0],[20,10],[0,10]];
+  assert.throws(() => exportLocalEditorSlotMasks(skeleton, [
+    { slot:'body', skin:'default', attachment:'body', clipBone:'root', points }
+  ]), /not a clipping attachment|unsafe cleanup|cannot safely/i);
+  assert.equal(JSON.stringify(skeleton), before, 'ambiguous project data must remain untouched');
+});
