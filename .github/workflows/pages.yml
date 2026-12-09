@@ -7,6 +7,7 @@ on:
       - spine-scripts/**
       - index.html
       - app.js
+      - layer-effects.js
       - planner-client.js
       - README.md
       - robots.txt
@@ -21,6 +22,7 @@ on:
       - 'robots.txt'
       - 'sitemap.xml'
       - 'planner-client.js'
+      - 'layer-effects.js'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
