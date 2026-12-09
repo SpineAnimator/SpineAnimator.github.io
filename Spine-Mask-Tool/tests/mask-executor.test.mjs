@@ -470,6 +470,12 @@ test('automatically filters tiny disconnected alpha speckles while preserving su
     'minimum area must increase automatically for fragmented source alpha');
   assert.ok(result.stats.minimumAreaFiltered >= 151,
     'all detached speckles must be counted as filtered components');
+  assert.equal(result.stats.automaticMinimumAreaApplied, true,
+    'the mask must report that its bounded automatic cleanup was used');
+  assert.equal(result.stats.minimumAreaFilteredPixels, 151 * 4,
+    'pixel diagnostics must account for exactly the discarded speckle pixels');
+  assert.equal(result.stats.automaticMinimumAreaDiscardedPixels, 151 * 4,
+    'the automatic discard budget must report the exact amount removed');
   assert.equal(result.visibleAlpha[150 * width + 150], 255,
     'the substantial artwork must remain in the mask');
   assert.equal(result.visibleAlpha[5 * width + 5], 0,
