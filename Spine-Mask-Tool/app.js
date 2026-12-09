@@ -538,6 +538,7 @@ async function generateSelectedObjects(){
   slot:item.slot,skin:item.skin,attachment:item.attachment,
   clipBone:item.clipBone,points:item.points
  })));
+ normalizeWildcardTexturePaths(output.json,entries);
  const first=generated[0],stats={
   ...first.mask.stats,
   vertices:totalVertices,
