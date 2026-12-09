@@ -82,6 +82,10 @@ test("one full Spine scene viewport supports layer selection and Option/Alt colo
     "the unified canvas must route normal clicks by mode and always support Alt/Option exclusion");
   assert.match(app, /\$\("scene-select-mode"\)\.addEventListener/);
   assert.match(app, /\$\("scene-color-mode"\)\.addEventListener/);
+  assert.match(app, /layerButton\?\.setAttribute\("aria-pressed",String\(selecting\)\)/,
+    "the active layer mode must expose its pressed state accessibly");
+  assert.match(app, /colorButton\?\.setAttribute\("aria-pressed",String\(!selecting\)\)/,
+    "the active color mode must expose its pressed state accessibly");
   assert.match(app, /colorSelections:\s*state\.colorSelections/);
   assert.match(app, /function imagePixelAt\(source, x, y\)/);
   assert.match(app, /getColorSelections:/);
