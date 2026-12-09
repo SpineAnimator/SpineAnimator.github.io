@@ -307,8 +307,18 @@ try {
   assert.equal(await imageChoices.nth(1).getAttribute('aria-pressed'),'true');
   await imageChoices.nth(0).click();
   assert.match(await page.locator('#source-name').textContent(),/body\.png/);
-  assert.equal(await page.locator('#selection-tree input[type="checkbox"]').nth(0).evaluate(el=>el.indeterminate),true,
-    'parent bone must show a partial selection when only one of its two attachments is selected');
+  const treeChecks=page.locator('#selection-tree input[type="checkbox"]');
+  const parentBone=treeChecks.nth(0), secondAttachment=treeChecks.nth(4);
+  assert.equal(await parentBone.isChecked(),true,
+    'a parent bone with all child attachments selected must be fully checked');
+  assert.equal(await parentBone.evaluate(el=>el.indeterminate),false);
+  await secondAttachment.uncheck();
+  assert.equal(await parentBone.evaluate(el=>el.indeterminate),true,
+    'a parent bone must show partial selection when only one child attachment remains selected');
+  await secondAttachment.check();
+  await page.waitForFunction(()=>window.SpineMaskAgentControl.getStatus().ready,{timeout:10000});
+  assert.equal(await parentBone.isChecked(),true,
+    'restoring the second attachment must restore the fully selected parent bone');
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
 
