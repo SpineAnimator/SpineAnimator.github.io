@@ -508,8 +508,12 @@ function handleSceneColorPick(event){
  const point=scenePointFromEvent(event),hit=sceneHitAt(point);
  state.lastScenePickDiagnostic={
   received:true,canvasPoint:point||null,
-  scene:state.scene?{minX:state.scene.minX,maxY:state.scene.maxY,scale:state.scene.scale,
-   offsetX:state.scene.offsetX,offsetY:state.scene.offsetY}:null,
+  canvasSize:[sceneCanvas.width,sceneCanvas.height],
+  scene:state.scene?{minX:state.scene.minX,maxY:state.scene.maxY,minY:state.scene.minY,
+   maxX:state.scene.maxX,scale:state.scene.scale,offsetX:state.scene.offsetX,
+   offsetY:state.scene.offsetY,width:state.scene.width,height:state.scene.height,
+   items:(state.scene.items||[]).map(item=>({slot:item.slot?.name,attachment:item.entry?.choice?.attachment,
+    matrix:item.matrix,inverse:item.inverse,corners:item.corners}))}:null,
   checks:hit?.checks||[],
   hit:hit?.item?{slot:hit.item.slot?.name||null,attachment:hit.item.entry?.choice?.attachment||null,
    x:hit.x,y:hit.y,color:imagePixelAt(hit.item.im,hit.x,hit.y).color}:null
