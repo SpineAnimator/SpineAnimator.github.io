@@ -82,6 +82,14 @@ canvas { display:block; width:100%; height:100%; object-fit:contain; }
 .color-pick-chip.exclude::after { content:"−"; color:#ff9b9b; position:absolute; left:8px; top:3px; line-height:12px; font-weight:700; }
 #clear-color-picks { min-height:26px; padding:3px 8px; font-size:10px; }
 #preview { cursor:crosshair; touch-action:pan-y; }
+.preview-image-picker { display:flex; flex:0 0 auto; flex-direction:column; gap:6px; min-width:0; }
+.preview-image-picker-label { color:var(--muted); font-size:11px; line-height:1.35; }
+.preview-image-choices { display:flex; align-items:stretch; gap:7px; min-width:0; max-width:100%; overflow-x:auto; padding:1px 1px 5px; scrollbar-color:#555 #111; }
+.preview-image-choice { flex:0 0 88px; min-width:0; display:flex; flex-direction:column; align-items:stretch; gap:4px; padding:4px; border:1px solid #383838; background:#090909; color:#ddd; text-align:left; }
+.preview-image-choice[aria-pressed="true"] { border-color:#35c995; box-shadow:inset 0 0 0 1px #35c995; }
+.preview-image-choice img { display:block; width:100%; height:52px; object-fit:contain; background-color:#181818; background-image:linear-gradient(45deg,#242424 25%,transparent 25%),linear-gradient(-45deg,#242424 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#242424 75%),linear-gradient(-45deg,transparent 75%,#242424 75%); background-size:12px 12px; background-position:0 0,0 6px,6px -6px,-6px 0; }
+.preview-image-choice span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px; line-height:1.3; }
+.preview-image-empty { color:var(--muted); font-size:11px; padding:5px 0; }
 .preview-meta { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; min-height:23px; }
 .source { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
 .summary { font-size:13px; color:var(--text); font-weight:500; }
@@ -234,6 +242,12 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <input id="files" type="file" accept=".json,.spine,.skel,.zip,.atlas,.png,.webp,.jpg,.jpeg,image/*" multiple aria-label="Choose skeleton and images">
       </label>
       <div class="stage"><canvas id="preview" width="600" height="400" title="Click a color to include it. Hold Option/Alt and click to exclude it." aria-label="Source artwork preview and color selection. Click to include a sampled color; hold Option or Alt and click to exclude it. Included areas are green and excluded areas are red."></canvas></div>
+      <div class="preview-image-picker" id="preview-image-picker" aria-label="Choose an image for color sampling">
+        <span class="preview-image-picker-label">Choose a picture to sample its colors:</span>
+        <div id="preview-image-choices" class="preview-image-choices" aria-live="polite">
+          <span class="preview-image-empty">Open a Spine project with region images to see previews here.</span>
+        </div>
+      </div>
       <div class="color-pick-panel" aria-label="Eyedropper color selection">
         <span id="color-pick-help" class="color-pick-help">Click a color to include it; hold Option/Alt and click to subtract it.</span>
         <div id="color-picks" class="color-picks" role="list" aria-live="polite"></div>
@@ -317,6 +331,6 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
   <div class="status-line"><p id="status" class="status" role="status" aria-live="polite"></p><a id="linux-result-link" hidden download="spine-mask-linux-native.zip">Download Linux ZIP</a></div>
 </main>
 
-<script type="module" src="./app.js?v=canvas-eyedropper-alt-20261209"></script>
+<script type="module" src="./app.js?v=mask-color-thumbnails-20261209"></script>
 </body>
 </html>
