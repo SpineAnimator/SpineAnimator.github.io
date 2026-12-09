@@ -563,7 +563,9 @@
     if (!best.equivalent) {
       const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
       const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
-      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%).' + detail + ' Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
+      const forwardStats = 'forward mean ' + (forward.meanAbsoluteError * 100).toFixed(2) + '%, changed ' + (forward.changedPixelRatio * 100).toFixed(2) + '%';
+      const reverseStats = 'reverse mean ' + (reverse.meanAbsoluteError * 100).toFixed(2) + '%, changed ' + (reverse.changedPixelRatio * 100).toFixed(2) + '%';
+      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (best mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%; ' + forwardStats + '; ' + reverseStats + ').' + detail + ' Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
     }
     return { width: psd.width, height: psd.height, composite, layers };
   }
