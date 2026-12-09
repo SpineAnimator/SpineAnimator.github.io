@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, exportLocalEditorSlotMasks, normalizeSpineImagePath, getUnambiguousRegionIndex, applyColorSelection, findSpineTextureIndex } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -615,5 +615,128 @@ test('automatically raises minimum area for color-sampled speckles while preserv
     'the substantial selected region must remain in the clipping mask');
   assert.equal(result.visibleAlpha[5 * width + 5], 0,
     'a disconnected speckle below the increased minimum area must be removed');
+  assert.equal(result.stats.mobileQualityPassed, true);
+});
+
+test('exports independent masks immediately before each selected slot and preserves draw-order animation', () => {
+  const skeleton = {
+    skeleton: { spine: '4.3.26', images: '/artist/project/images/' },
+    bones: [{ name: 'root' }, { name: 'body-bone', parent: 'root' }, { name: 'eyes-bone', parent: 'root' }],
+    slots: [
+      { name: 'body', bone: 'body-bone', attachment: 'body' },
+      { name: 'eyes', bone: 'eyes-bone', attachment: 'eyes' },
+      { name: 'foreground', bone: 'root', attachment: 'foreground' }
+    ],
+    skins: [{
+      name: 'default',
+      attachments: {
+        body: { body: { type: 'region', path: 'body' } },
+        eyes: { eyes: { type: 'region', path: 'eyes' } },
+        foreground: { foreground: { type: 'region', path: 'foreground' } }
+      }
+    }],
+    animations: {
+      idle: { drawOrder: [{ time: 0, offsets: [{ slot: 'body', offset: 2 }] }] }
+    }
+  };
+  const before = JSON.stringify(skeleton);
+  const output = exportLocalEditorSlotMasks(skeleton, [
+    { slot: 'body', skin: 'default', attachment: 'body', clipBone: 'body-bone',
+      points: [[0, 0], [10, 0], [10, 10], [0, 10]] },
+    { slot: 'eyes', skin: 'default', attachment: 'eyes', clipBone: 'eyes-bone',
+      points: [[20, 20], [30, 20], [30, 30], [20, 30]] }
+  ]);
+  assert.equal(JSON.stringify(skeleton), before, 'source skeleton was mutated');
+  assert.deepEqual(output.selectedSlots, ['body', 'eyes']);
+  assert.equal(output.totalVertices, 8);
+  assert.equal(output.json.slots.findIndex(slot => slot.name === output.clippingSlots.body) + 1,
+    output.json.slots.findIndex(slot => slot.name === 'body'),
+    'body clip must affect only the body slot');
+  assert.equal(output.json.slots.findIndex(slot => slot.name === output.clippingSlots.eyes) + 1,
+    output.json.slots.findIndex(slot => slot.name === 'eyes'),
+    'eyes clip must affect only the eyes slot');
+  assert.equal(output.json.skins[0].attachments[output.clippingSlots.body].clip.end, 'body');
+  assert.equal(output.json.skins[0].attachments[output.clippingSlots.eyes].clip.end, 'eyes');
+  assert.equal(output.json.skins[0].attachments[output.clippingSlots.body].clip.vertexCount, 4);
+  assert.equal(output.json.skins[0].attachments[output.clippingSlots.eyes].clip.vertexCount, 4);
+
+  const originalOrder = skeleton.slots.map(slot => slot.name);
+  const frame = output.json.animations.idle.drawOrder[0];
+  const actualOrder = output.json.slots.map(slot => slot.name);
+  for (const offset of frame.offsets) {
+    const from = actualOrder.indexOf(offset.slot);
+    const [moved] = actualOrder.splice(from, 1);
+    actualOrder.splice(from + offset.offset, 0, moved);
+  }
+  assert.deepEqual(actualOrder.filter(name => !name.startsWith('auto_mask_')),
+    ['eyes', 'foreground', 'body'],
+    'draw-order animation must preserve the original animated order after removing helper clip slots');
+  assert.deepEqual(originalOrder, ['body', 'eyes', 'foreground']);
+});
+
+test('keeps color exclusions and transparent holes when exporting separate slot masks', () => {
+  const width = 40, height = 24;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x0, y0, x1, y1, rgba) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++)
+      data.set(rgba, (y * width + x) * 4);
+  };
+  paint(2, 2, 18, 22, [220, 20, 20, 255]);
+  paint(22, 2, 38, 22, [20, 20, 220, 255]);
+  for (let y = 8; y < 16; y++) for (let x = 7; x < 13; x++)
+    data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
+  const mask = imageMask({ width, height, data }, {
+    colorSelections: [{ mode: 'include', color: [220, 20, 20], tolerance: 0 }]
+  });
+  assert.equal(mask.visibleAlpha[5 * width + 5], 255, 'included red artwork must remain');
+  assert.equal(mask.visibleAlpha[5 * width + 25], 0, 'unselected blue artwork must stay excluded');
+  assert.equal(mask.visibleAlpha[10 * width + 9], 0, 'transparent counter must remain open');
+
+  const skeleton = {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [{ name: 'body', bone: 'root', attachment: 'body' }],
+    skins: [{ name: 'default', attachments: {
+      body: { body: { type: 'region', path: 'body' } }
+    } }]
+  };
+  const exported = exportLocalEditorSlotMasks(skeleton, [{
+    slot: 'body', skin: 'default', attachment: 'body', clipBone: 'root',
+    points: mask.points
+  }]);
+  assert.equal(exported.json.skins[0].attachments[exported.clippingSlots.body].clip.end, 'body');
+});
+
+test('enforces one aggregate 240-vertex budget across all selected slots', () => {
+  const skeleton = {
+    skeleton: { spine: '4.3.26' },
+    bones: [{ name: 'root' }],
+    slots: [
+      { name: 'a', bone: 'root', attachment: 'a' },
+      { name: 'b', bone: 'root', attachment: 'b' }
+    ],
+    skins: [{ name: 'default', attachments: {
+      a: { a: { type: 'region', path: 'a' } },
+      b: { b: { type: 'region', path: 'b' } }
+    } }]
+  };
+  const polygon = Array.from({ length: 121 }, (_, index) => [
+    Math.cos(index * Math.PI * 2 / 121) * 10,
+    Math.sin(index * Math.PI * 2 / 121) * 10
+  ]);
+  assert.throws(() => exportLocalEditorSlotMasks(skeleton, [
+    { slot: 'a', skin: 'default', attachment: 'a', clipBone: 'root', points: polygon },
+    { slot: 'b', skin: 'default', attachment: 'b', clipBone: 'root', points: polygon }
+  ]), /Combined mobile clipping budget/);
+});
+
+test('allows per-slot contour optimization to use its allocated share of the mobile budget', () => {
+  const width = 80, height = 50;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 5; y < 45; y++) for (let x = 5; x < 75; x++)
+    data[(y * width + x) * 4 + 3] = 255;
+  const result = imageMask({ width, height, data }, { vertexBudget: 80 });
+  assert.ok(result.points.length <= 80);
+  assert.equal(result.stats.mobileVertexBudget, 80);
   assert.equal(result.stats.mobileQualityPassed, true);
 });
