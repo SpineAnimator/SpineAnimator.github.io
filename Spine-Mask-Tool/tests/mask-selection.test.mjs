@@ -80,6 +80,10 @@ test("one full Spine scene viewport supports layer selection and Option/Alt colo
     "include/exclude feedback must be rendered directly on the full scene");
   assert.match(app, /function sceneHitAt\(point\)/,
     "both interaction modes must resolve the clicked scene object and texture pixel");
+  assert.match(app, /const drawOrder=\[\.\.\.scene\.items\]\.sort\(\(a,b\)=>a\.slotIndex-b\.slotIndex\)/,
+    "scene hit-testing must use the same slotIndex order as the canvas renderer");
+  assert.match(app, /for\(let index=drawOrder\.length-1;index>=0;index--\)/,
+    "the topmost rendered attachment must receive the color sample before underlying layers");
   assert.match(app, /function addSceneColorSample\(hit,event\)/);
   assert.match(app, /const mode=event\.altKey\?"exclude":"include"/,
     "Alt/Option-click must exclude the sampled color");
