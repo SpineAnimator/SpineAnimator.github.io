@@ -345,6 +345,33 @@ try {
   const fallback=await verifyZip(fallbackDownload,outDir);
   assert.equal(fallback.exported.skeleton.spine,'4.3.26');
   assert.equal(fallback.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
+  // The full Agents editor must keep its primary action clickable in a
+  // compact desktop viewport, even while the color-sampling canvas is present.
+  const compactPage=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});
+  const compactErrors=[];
+  compactPage.on('pageerror',error=>compactErrors.push(String(error)));
+  await compactPage.goto('http://127.0.0.1:4173/Spine-Mask-Tool/',{waitUntil:'domcontentloaded'});
+  await compactPage.locator('#agent-toggle').click();
+  await compactPage.waitForFunction(()=>document.body.classList.contains('agent-mode'));
+  await compactPage.locator('#files').setInputFiles([
+    {name:'compact.png',mimeType:'image/png',buffer:png()}
+  ]);
+  await compactPage.waitForFunction(()=>document.querySelector('#source-name')?.textContent.includes('compact.png'));
+  await compactPage.waitForFunction(()=>!document.querySelector('#generate')?.disabled);
+  const compactHit=await compactPage.locator('#generate').evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const target=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+    return {targetId:target?.id||null,targetClass:target?.className?.baseVal||target?.className||null,
+      targetIsButton:target===el||el.contains(target),buttonRect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}};
+  });
+  assert.equal(compactHit.targetIsButton,true,
+    'compact Agents layout must not let a preview canvas intercept Make Mask: '+JSON.stringify(compactHit));
+  await compactPage.locator('#generate').click();
+  await compactPage.waitForFunction(()=>document.querySelector('#summary')?.textContent.startsWith('ONE CLIPPING MASK'),
+    {timeout:30000});
+  assert.deepEqual(compactErrors,[],'compact Agents viewport must remain free of browser runtime errors');
+  await compactPage.close();
+
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
   console.log('SPINE_MASK_TOOL_CHROMIUM_E2E_PASS',JSON.stringify({
     single:{selected:1,zipEntries:single.entries.length},
