@@ -236,7 +236,11 @@ export function imageMask(image, options = {}) {
       if (attempt === 0) holeSeeds.push(hole.pixels[Math.floor(hole.pixels.length / 2)]);
       const cut = safeSlit(hole, mask, outer, w, h);
       if (!cut) continue;
-      paintLine(mask, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
+      if (cut.path) {
+        for (const pixel of cut.path) mask[pixel] = 0;
+      } else {
+        paintLine(mask, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
+      }
       slits++; progress++;
     }
     if (!progress) throw Error("Cannot safely join inner letter contours. Adjust settings.");
@@ -651,8 +655,8 @@ function paintLine(mask, w, h, x1, y1, x2, y2, value, width) {
 }
 export function safeSlit(hole, mask, outside, w, h) {
   const candidates = [], seen = new Set();
-  // Straight shortest cuts can sever narrow bridges. Check each candidate
-  // on a temporary mask and accept only cuts preserving a connected foreground.
+  // Straight shortest cuts stay the fast path. A temporary mask verifies that
+  // neither a straight nor a curved cut severs the visible foreground.
   for (const p of samples(hole.border, 650)) {
     const x = p % w, y = (p / w) | 0;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -678,6 +682,70 @@ export function safeSlit(hole, mask, outside, w, h) {
     const trial = new Uint8Array(mask);
     paintLine(trial, w, h, cut.x1, cut.y1, cut.x2, cut.y2, 0, 1);
     if (regions(trial, w, h, 1).length === 1) return cut;
+  }
+
+  // No cardinal ray reaches the exterior. Use a bounded multi-source BFS
+  // through foreground pixels to find a curved slit from the hole boundary
+  // to the existing exterior. The route is accepted only when erasing it
+  // leaves one connected foreground component.
+  const total = w * h;
+  const maxVisited = Math.min(total, 150000);
+  const previous = new Int32Array(total);
+  previous.fill(-2);
+  const queue = new Int32Array(maxVisited);
+  let head = 0, tail = 0;
+
+  const addSeed = (p) => {
+    if (p < 0 || p >= total || !mask[p] || previous[p] !== -2 || tail >= maxVisited) return;
+    previous[p] = -1;
+    queue[tail++] = p;
+  };
+  for (const p of samples(hole.border, 650)) {
+    if (mask[p]) {
+      addSeed(p);
+      continue;
+    }
+    const x = p % w, y = (p / w) | 0;
+    if (x) addSeed(p - 1);
+    if (x + 1 < w) addSeed(p + 1);
+    if (y) addSeed(p - w);
+    if (y + 1 < h) addSeed(p + w);
+  }
+  if (!tail) return null;
+
+  const candidatesToCheck = 24;
+  let checked = 0;
+  while (head < tail && checked < candidatesToCheck) {
+    const p = queue[head++];
+    const x = p % w, y = (p / w) | 0;
+    const neighbors = [
+      x ? p - 1 : -1,
+      x + 1 < w ? p + 1 : -1,
+      y ? p - w : -1,
+      y + 1 < h ? p + w : -1
+    ];
+    const reachesOutside = neighbors.some(next => next >= 0 && outside[next]);
+    if (reachesOutside) {
+      const path = [];
+      for (let at = p; at >= 0; at = previous[at]) path.push(at);
+      path.reverse();
+      const trial = new Uint8Array(mask);
+      for (const pixel of path) trial[pixel] = 0;
+      checked++;
+      if (regions(trial, w, h, 1).length === 1) {
+        const first = path[0], last = path[path.length - 1];
+        return {
+          x1: first % w, y1: (first / w) | 0,
+          x2: last % w, y2: (last / w) | 0,
+          solid: path.length, path
+        };
+      }
+    }
+    for (const next of neighbors) {
+      if (next < 0 || !mask[next] || previous[next] !== -2 || tail >= maxVisited) continue;
+      previous[next] = p;
+      queue[tail++] = next;
+    }
   }
   return null;
 }
