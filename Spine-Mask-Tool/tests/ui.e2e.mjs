@@ -102,7 +102,9 @@ async function findSceneColorPoints(page){
    if(red&&blue)break;
   }
   const pos=point=>({x:offsetX+point.x*fit,y:offsetY+point.y*fit});
-  return {red:red&&pos(red),blue:blue&&pos(blue)};
+  return {red:red&&pos(red),blue:blue&&pos(blue),
+   raw:{red,blue,rect:{width:rect.width,height:rect.height},canvas:{width:canvas.width,height:canvas.height},
+    fit,offsetX,offsetY,drawWidth,drawHeight}};
  });
 }
 async function saveZip(download,outDir){
