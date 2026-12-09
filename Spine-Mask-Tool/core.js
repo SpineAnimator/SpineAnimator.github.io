@@ -311,6 +311,9 @@ export function imageMask(image, options = {}) {
       verticesBeforeOptimization: optimized.before,
       vertexReductionPercent: Math.round(100 * (1 - polygon.length / optimized.before)),
       adaptiveSimplificationEpsilon: optimized.adaptiveSimplificationEpsilon || 0,
+      optimizationTimeLimitMs: optimized.optimizationTimeLimitMs,
+      optimizationElapsedMs: optimized.optimizationElapsedMs,
+      optimizationTimedOut: optimized.optimizationTimedOut,
       contourDriftPixels: optimized.drift, optimizationAccepted: optimized.accepted,
       darkLeakPixels: optimized.dark, darkLeakPercent: optimized.darkPercent,
       missingLightPixels: optimized.missing, missingLightPercent: optimized.missingPercent,
@@ -343,7 +346,7 @@ function contourPixels(points,w,h){
   }
   return out;
 }
-function optimizeMobilePolygon(base,visibleAlpha,holeSeeds,rgba,w,h,limit,darkWeight,protectHighlights){
+function optimizeMobilePolygon(base,visibleAlpha,holeSeeds,rgba,w,h,limit,darkWeight,protectHighlights,timeLimitMs){
   const n=base.length,prev=new Int32Array(n),next=new Int32Array(n);
   const alive=new Uint8Array(n).fill(1),versions=new Uint32Array(n);
   for(let i=0;i<n;i++){prev[i]=(i+n-1)%n;next[i]=(i+1)%n;}
@@ -438,7 +441,7 @@ function optimizeMobilePolygon(base,visibleAlpha,holeSeeds,rgba,w,h,limit,darkWe
   }
   for(let i=0;i<n;i++)push(candidate(i));
   const started=Date.now();
-  while(count>limit&&heap.length&&Date.now()-started<2500){
+  while(count>limit&&heap.length&&Date.now()-started<timeLimitMs){
     const item=pop();
     if(!item||!alive[item.i]||versions[item.i]!==item.version)continue;
     const fresh=candidate(item.i);
@@ -461,7 +464,9 @@ function optimizeMobilePolygon(base,visibleAlpha,holeSeeds,rgba,w,h,limit,darkWe
       pos=next[pos];
     }while(pos!==start&&polygon.length<=n);
   }
-  return polygon;
+  const elapsedMs=Date.now()-started;
+  return {points:polygon,elapsedMs,
+    timedOut:count>limit&&heap.length>0&&elapsedMs>=timeLimitMs};
 }
 function evaluateMobileMask(polygon,baseline,visibleAlpha,holeSeeds,rgba,w,h,budget,protectHighlights){
   if(polygon.length>budget||polygon.length<3||intersects(polygon)||
@@ -487,6 +492,10 @@ function evaluateMobileMask(polygon,baseline,visibleAlpha,holeSeeds,rgba,w,h,bud
 function reduceContourVertices(base,alpha,holeSeeds,rgba,w,h,budget,protectHighlights){
   const before=base.length;
   const initial=contourPixels(base,w,h);
+  // Complex source contours require more optimization time, but the one-shot
+  // operation remains bounded to eight seconds on the UI thread.
+  const timeLimitMs=Math.min(8000,Math.max(2500,Math.ceil(before*1.5)));
+  const optimizationStarted=Date.now();
   if(before>budget){
     // Try progressively coarser RDP contours before vertex-by-vertex removal.
     // Each candidate must pass the same raster parity, light-face, hole and
@@ -497,7 +506,10 @@ function reduceContourVertices(base,alpha,holeSeeds,rgba,w,h,budget,protectHighl
       const evaluation=evaluateMobileMask(candidate,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
       if(evaluation)return {
         ...evaluation,before,accepted:true,qualityPassed:true,
-        adaptiveSimplificationEpsilon:epsilon
+        adaptiveSimplificationEpsilon:epsilon,
+        optimizationTimeLimitMs:timeLimitMs,
+        optimizationElapsedMs:Date.now()-optimizationStarted,
+        optimizationTimedOut:false
       };
     }
   }
@@ -506,19 +518,32 @@ function reduceContourVertices(base,alpha,holeSeeds,rgba,w,h,budget,protectHighl
     return {points:base,before,drift:0,dark:accepted?.dark??0,
       darkPercent:accepted?.darkPercent??0,missing:accepted?.missing??0,
       missingPercent:accepted?.missingPercent??0,holesPreserved:!!accepted,
-      qualityPassed:!!accepted,accepted:false};
+      qualityPassed:!!accepted,accepted:false,
+      adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,
+      optimizationElapsedMs:Date.now()-optimizationStarted,optimizationTimedOut:false};
   }
   // Cost: very high for including shadow pixels, high for removing a bright
   // face, moderate for including other opaque pixels, negligible outside alpha.
-  // Try progressively stricter shadow penalties only when a candidate fails
-  // the automatic visual-quality gate.
+  // All dark-weight retries share one overall deadline.
+  let lastOptimization={elapsedMs:0,timedOut:false};
   for(const darkWeight of (protectHighlights?[80,120,200]:[0])){
-    const candidate=optimizeMobilePolygon(base,alpha,holeSeeds,rgba,w,h,budget,darkWeight,protectHighlights);
-    const evaluation=evaluateMobileMask(candidate,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
-    if(evaluation)return {...evaluation,before,accepted:true,qualityPassed:true};
+    const remaining=Math.max(0,timeLimitMs-(Date.now()-optimizationStarted));
+    if(!remaining)break;
+    const candidate=optimizeMobilePolygon(base,alpha,holeSeeds,rgba,w,h,budget,darkWeight,protectHighlights,remaining);
+    lastOptimization=candidate;
+    const evaluation=evaluateMobileMask(candidate.points,initial,alpha,holeSeeds,rgba,w,h,budget,protectHighlights);
+    if(evaluation)return {
+      ...evaluation,before,accepted:true,qualityPassed:true,
+      adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,
+      optimizationElapsedMs:Date.now()-optimizationStarted,optimizationTimedOut:false
+    };
   }
+  const elapsedMs=Date.now()-optimizationStarted;
   return {points:base,before,drift:0,dark:0,darkPercent:0,missing:0,
-    missingPercent:0,holesPreserved:false,accepted:false,qualityPassed:false};
+    missingPercent:0,holesPreserved:false,accepted:false,qualityPassed:false,
+    adaptiveSimplificationEpsilon:0,optimizationTimeLimitMs:timeLimitMs,
+    optimizationElapsedMs:elapsedMs,
+    optimizationTimedOut:lastOptimization.timedOut||elapsedMs>=timeLimitMs};
 }
 // Histogram-driven segmentation; all image processing takes place in browser
 // memory. This function does not upload or retain source pixels.
