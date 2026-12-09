@@ -754,10 +754,17 @@ jobs:
             const png=Buffer.from(png64,'base64');
             await page.locator('#files').setInputFiles([{name:'image.png',mimeType:'image/png',buffer:png}]);
             await page.waitForFunction(()=>document.getElementById('source-name')?.textContent.includes('image.png'));
-            await page.locator('#generate').click();
+            const [completeZip]=await Promise.all([
+              page.waitForEvent('download'),
+              page.locator('#generate').click()
+            ]);
+            assert.match(completeZip.suggestedFilename(),/complete-spine-mask\\.zip$/,
+              'explicit Generate mask must first save the complete Spine project ZIP');
             await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'),{timeout:30000});
             assert.equal(await page.locator('#download-json').isEnabled(),true);
             const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#download-json').click()]);
+            assert.match(download.suggestedFilename(),/-mask\\.json$/,
+              'Clipping JSON action must download the standalone Spine JSON, not the prior ZIP');
             const out=path.join(os.tmpdir(),'mask-ui-test.json');
             await download.saveAs(out);
             const single=JSON.parse(fs.readFileSync(out,'utf8'));
