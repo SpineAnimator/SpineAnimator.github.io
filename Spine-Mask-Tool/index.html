@@ -74,13 +74,18 @@ h1 { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-
 canvas { display:block; width:100%; height:100%; object-fit:contain; }
 .preview-panel { position:relative; overflow-y:auto; overscroll-behavior:contain; }
 .scene-caption { flex:0 0 auto; color:#aeb7b2; font-size:11px; line-height:1.35; }
-.scene-stage { position:relative; isolation:isolate; flex:0 0 clamp(180px,30vh,280px); min-height:180px; max-height:280px; overflow:hidden; display:grid; place-items:center; background:#101010; border:1px solid #383838; }
+.scene-mode-controls { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+.scene-mode-controls button { min-height:34px; padding:6px 12px; font-size:11px; }
+.scene-mode-controls button[aria-pressed="true"] { background:#f2f2f2; color:#111; border-color:#f2f2f2; }
+.scene-stage { position:relative; isolation:isolate; flex:1 1 0; min-height:260px; max-height:none; overflow:hidden; display:grid; place-items:center; background:#101010; border:1px solid #383838; }
 #scene-preview { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:contain; cursor:crosshair; touch-action:pan-y; }
+#scene-preview[data-mode="colors"] { cursor:copy; }
 .image-preview-stage { position:relative; flex:0 0 140px; height:140px; min-height:110px; max-height:180px; border:1px solid #303030; background:#0b0b0b; }
+.image-preview-stage[hidden],.preview-image-picker[hidden] { display:none!important; }
 .image-preview-stage #preview { position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; }
 @media(max-width:900px) {
   .preview-panel { overflow-y:auto; }
-  .scene-stage { flex:0 0 240px; min-height:180px; }
+  .scene-stage { flex:1 1 auto; min-height:220px; }
   .image-preview-stage { flex:0 0 125px; min-height:100px; }
 }
 .color-pick-panel { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-height:28px; padding:2px 0; }
@@ -251,11 +256,14 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <small>Spine project ZIP / JSON + images, or a single image</small>
         <input id="files" type="file" accept=".json,.spine,.skel,.zip,.atlas,.png,.webp,.jpg,.jpeg,image/*" multiple aria-label="Choose skeleton and images">
       </label>
-      <div class="scene-caption" id="scene-instructions">Full Spine scene · click an object to select its layer, or choose layers in the hierarchy. Multiple objects combine into one mask.</div>
-      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Complete assembled Spine scene. Click visible artwork to select or deselect its layer for mask generation."></canvas></div>
-      <div class="scene-caption">Color sampling preview · click a color to include it; hold Option/Alt and click to exclude it.</div>
-      <div class="stage image-preview-stage"><canvas id="preview" width="600" height="400" title="Click a color to include it. Hold Option/Alt and click to exclude it." aria-label="Selected texture preview and color selection. Click to include a sampled color; hold Option or Alt and click to exclude it. Included areas are green and excluded areas are red."></canvas></div>
-      <div class="preview-image-picker" id="preview-image-picker" aria-label="Choose an image for color sampling">
+      <div class="scene-caption" id="scene-instructions">Full Spine scene · click visible artwork to select/deselect its layer, or choose layers in the hierarchy. Selected objects combine into one mask. Color sampling · click a color to include it; hold Option/Alt and click to exclude it.</div>
+      <div class="scene-mode-controls" role="group" aria-label="Full scene interaction mode">
+        <button id="scene-select-mode" type="button" aria-pressed="true">Select layers</button>
+        <button id="scene-color-mode" type="button" aria-pressed="false">Sample colors</button>
+      </div>
+      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Full assembled Spine scene. In Select layers mode click an object to select its layer. In Sample colors mode click to include a color; hold Option or Alt and click to exclude it."></canvas></div>
+      <div class="stage image-preview-stage" hidden><canvas id="preview" width="600" height="400" title="Internal color-analysis preview." aria-label="Internal color-analysis surface; sampling is performed on the full scene above."></canvas></div>
+      <div class="preview-image-picker" id="preview-image-picker" hidden aria-label="Internal texture metadata">
         <span class="preview-image-picker-label">Choose a picture to sample its colors:</span>
         <div id="preview-image-choices" class="preview-image-choices" aria-live="polite">
           <span class="preview-image-empty">Open a Spine project with region images to see previews here.</span>
