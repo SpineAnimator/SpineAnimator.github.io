@@ -21,8 +21,8 @@
     const {width,height}=input;
     const data=new Uint8ClampedArray(input.data);
     const relative=mask.positionRelativeToLayer===true;
-    const left=relative?0:(Number.isFinite(mask.left)?mask.left:Number.isFinite(mask.bounds?.left)?mask.bounds.left:0);
-    const top=relative?0:(Number.isFinite(mask.top)?mask.top:Number.isFinite(mask.bounds?.top)?mask.bounds.top:0);
+    const left=relative?layerBounds.x:(Number.isFinite(mask.left)?mask.left:Number.isFinite(mask.bounds?.left)?mask.bounds.left:0);
+    const top=relative?layerBounds.y:(Number.isFinite(mask.top)?mask.top:Number.isFinite(mask.bounds?.top)?mask.bounds.top:0);
     const defaultAlpha=(Number.isFinite(mask.defaultColor)?mask.defaultColor:0)/255;
     const density=Number.isFinite(mask.userMaskDensity)?mask.userMaskDensity/255:
       Number.isFinite(mask.density)?mask.density/255:1;
@@ -34,7 +34,10 @@
         const sample=source.data[(Math.floor(my)*source.width+Math.floor(mx))*4];
         alpha=sample/255;
       }
-      data[p+3]=Math.round(data[p+3]*Math.max(0,Math.min(1,alpha*density)));
+      // Photoshop mask density controls mask strength: 0% disables the mask,
+      // while 100% applies its full grayscale coverage.
+      const effectiveAlpha=1-(1-alpha)*density;
+      data[p+3]=Math.round(data[p+3]*Math.max(0,Math.min(1,effectiveAlpha)));
     }
     return {data,width,height,applied:true};
   }
@@ -49,6 +52,8 @@
     if(!vectorMask||vectorMask.disable===true)return {data:new Uint8ClampedArray(input.data),width:input.width,height:input.height,applied:false};
     const paths=vectorMask.paths;
     if(!Array.isArray(paths)||!paths.length)throw new Error('Vector mask path data is empty');
+    if(paths.some(path=>path.operation&&path.operation!=='combine'))
+      throw new Error('Vector mask boolean path operations require a dedicated compositor');
     if(typeof document==='undefined')throw new Error('Vector mask rasterization requires a browser canvas');
     const canvas=document.createElement('canvas');canvas.width=input.width;canvas.height=input.height;
     const ctx=canvas.getContext('2d');
@@ -70,7 +75,7 @@
     ctx.fill(vectorMask.fillRule==='even-odd'?'evenodd':'nonzero');
     const alpha=ctx.getImageData(0,0,input.width,input.height).data;
     const data=new Uint8ClampedArray(input.data);
-    const invert=vectorMask.invert===true;
+    const invert=(vectorMask.invert===true)!==(vectorMask.fillStartsWithAllPixels===true);
     for(let p=0;p<data.length;p+=4){let a=alpha[p+3]/255;if(invert)a=1-a;data[p+3]=Math.round(data[p+3]*a);}
     return {data,width:input.width,height:input.height,applied:true};
   }
@@ -79,13 +84,17 @@
     const bounds=input.bounds||{x:0,y:0};
     for(const [key,mask] of [['mask',input.layer?.mask],['realMask',input.layer?.realMask],['userMask',input.layer?.userMask]]){
       if(!mask||mask.disabled===true)continue;
+      if(Number(mask.userMaskFeather||0)>0){result.unsupported.push(key+': Photoshop feathered raster masks are not yet supported');continue;}
       const next=applyRasterMask(result,mask,bounds);
       if(next.applied)result={...next,applied:[...result.applied,key],unsupported:result.unsupported};
       else result.unsupported.push(key+': '+next.reason);
     }
     if(input.layer?.vectorMask&&!input.layer.vectorMask.disable){
+      const vectorMask=input.layer.vectorMask;
+      const maskMeta=input.layer.mask||input.layer.realMask||input.layer.userMask||{};
+      if(Number(maskMeta.vectorMaskFeather||0)>0){result.unsupported.push('vectorMask: Photoshop feathered vector masks are not yet supported');return result;}
       try{
-        const next=applyVectorMask(result,input.layer.vectorMask,input.documentSize,bounds);
+        const next=applyVectorMask(result,vectorMask,input.documentSize,bounds);
         result={...next,applied:[...result.applied,'vectorMask'],unsupported:result.unsupported};
       }catch(error){result.unsupported.push('vectorMask: '+String(error.message||error));}
     }
