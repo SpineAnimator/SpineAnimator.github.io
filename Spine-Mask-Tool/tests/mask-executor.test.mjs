@@ -278,6 +278,53 @@ test('falls back to the full alpha silhouette when light-edge geometry fragments
 
 
 
+test('auto-increases the minimum component area to discard only tiny disconnected specks', () => {
+  const width = 220, height = 160;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x0, y0, w, h) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++)
+      data[(y * width + x) * 4 + 3] = 255;
+  };
+
+  paint(5, 5, 35, 35);
+  for (let i = 0; i < 151; i++) {
+    const x = 62 + (i % 16) * 9;
+    const y = 12 + Math.floor(i / 16) * 11;
+    paint(x, y, 2, 2);
+  }
+  // A meaningful isolated detail larger than the bounded noise threshold.
+  paint(198, 130, 5, 5);
+
+  const result = imageMask({ width, height, data });
+
+  assert.equal(result.stats.shapes, 2);
+  assert.equal(result.stats.minimumAreaUsed, 5);
+  assert.equal(result.stats.ignored, 151);
+  assert.equal(result.visibleAlpha[12 * width + 62], 0,
+    'tiny disconnected specks must be removed from the visible mask');
+  assert.equal(result.visibleAlpha[10 * width + 10], 255,
+    'the main silhouette must remain intact');
+  assert.equal(result.visibleAlpha[132 * width + 200], 255,
+    'a larger isolated detail must remain included');
+});
+
+test('does not auto-discard disconnected details above the safe minimum-area cap', () => {
+  const width = 220, height = 160;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < 151; i++) {
+    const x = 8 + (i % 16) * 13;
+    const y = 8 + Math.floor(i / 16) * 14;
+    for (let yy = y; yy < y + 5; yy++) for (let xx = x; xx < x + 5; xx++)
+      data[(yy * width + xx) * 4 + 3] = 255;
+  }
+
+  assert.throws(
+    () => imageMask({ width, height, data }),
+    /151 disconnected shapes.*safe minimum area/i,
+    'the mask must fail safely when reducing the component count would erase visible details'
+  );
+});
+
 test('does not discard explicit eyedropper colors when light-edge geometry fragments', () => {
   const width = 220, height = 160;
   const data = new Uint8ClampedArray(width * height * 4);
