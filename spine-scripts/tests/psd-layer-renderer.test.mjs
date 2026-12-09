@@ -157,8 +157,8 @@ test('vector mask boolean path operations map to Photoshop compositing operators
 test('vector mask density zero leaves source fully visible',()=>{
   const previousDocument=globalThis.document;
   const context={
-    beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(){},
-    getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4)};}
+    beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(){},fillRect(){},drawImage(){},
+    getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4).map((value,index)=>index%4===3?255:0)};}
   };
   globalThis.document={createElement(){return {width:0,height:0,getContext(){return context;}};}};
   try{
@@ -174,17 +174,25 @@ test('vector mask density zero leaves source fully visible',()=>{
   }
 });
 
-test('mixed vector path fill rules fail closed',()=>{
+test('vector subpaths may use independent Photoshop fill rules',()=>{
   const previousDocument=globalThis.document;
-  globalThis.document={createElement(){throw new Error('canvas should not be reached');}};
+  const fills=[];
+  globalThis.document={createElement(){
+    const context={
+      beginPath(){},moveTo(){},bezierCurveTo(){},closePath(){},fill(rule){fills.push(rule);},fillRect(){},drawImage(){},
+      getImageData(_x,_y,width,height){return {data:new Uint8ClampedArray(width*height*4).map((value,index)=>index%4===3?255:0)};}
+    };
+    return {width:0,height:0,getContext(){return context;}};
+  }};
   try{
     const source={width:1,height:1,data:new Uint8ClampedArray([1,2,3,180])};
     const paths=['non-zero','even-odd'].map(fillRule=>({open:false,fillRule,knots:[
       {points:[0,0,0,0,0,0]},{points:[1,0,1,0,1,0]}
     ]}));
     const result=rasterizeLayerSource({...source,layer:{vectorMask:{paths}},bounds:{x:0,y:0},documentSize:{width:1,height:1}});
-    assert.ok(result.unsupported.some(reason=>reason.includes('Mixed vector mask fill rules')));
-    assert.deepEqual([...result.data],[1,2,3,180]);
+    assert.deepEqual(fills,['nonzero','evenodd']);
+    assert.deepEqual(result.unsupported,[]);
+    assert.deepEqual(result.applied,['vectorMask']);
   }finally{
     if(previousDocument===undefined)delete globalThis.document;
     else globalThis.document=previousDocument;
