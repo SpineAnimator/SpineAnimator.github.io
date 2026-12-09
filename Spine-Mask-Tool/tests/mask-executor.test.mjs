@@ -443,6 +443,49 @@ test('automatically smooths pixel-staircase mask contours without losing coverag
   assert.equal(unchanged.stats.smoothingApplied, false);
 });
 
+test('automatically filters tiny alpha specks when disconnected components exceed the Spine limit', () => {
+  const width = 220, height = 160;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const paint = (x0, y0, w, h) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++)
+      data[(y * width + x) * 4 + 3] = 255;
+  };
+
+  paint(5, 5, 35, 35);
+  for (let i = 0; i < 151; i++) {
+    paint(62 + (i % 16) * 9, 12 + Math.floor(i / 16) * 11, 2, 2);
+  }
+  paint(198, 130, 5, 5); // Significant isolated artwork must survive.
+
+  const result = imageMask({ width, height, data });
+
+  assert.equal(result.stats.shapes, 2);
+  assert.equal(result.stats.minimumAreaRequested, 3);
+  assert.equal(result.stats.minimumAreaApplied, 8);
+  assert.equal(result.stats.minimumAreaFiltered, 151);
+  assert.equal(result.visibleAlpha[12 * width + 62], 0);
+  assert.equal(result.visibleAlpha[10 * width + 10], 255);
+  assert.equal(result.visibleAlpha[132 * width + 200], 255);
+  assert.equal(result.stats.mobileQualityPassed, true);
+});
+
+test('fails safely when more than 150 significant alpha components remain after bounded filtering', () => {
+  const width = 220, height = 160;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < 151; i++) {
+    const x = 8 + (i % 16) * 13;
+    const y = 8 + Math.floor(i / 16) * 14;
+    for (let yy = y; yy < y + 5; yy++) for (let xx = x; xx < x + 5; xx++)
+      data[(yy * width + xx) * 4 + 3] = 255;
+  }
+
+  assert.throws(
+    () => imageMask({ width, height, data }),
+    /safe automatic limit is 8 px/i,
+    'the optimizer must not silently delete significant disconnected art'
+  );
+});
+
 test('automatically raises minimum area for color-sampled speckles while preserving substantial selected artwork', () => {
   const width = 260, height = 200;
   const data = new Uint8ClampedArray(width * height * 4);

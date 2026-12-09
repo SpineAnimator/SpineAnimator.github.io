@@ -142,6 +142,32 @@ export function imageMask(image, options = {}) {
     }
     comps = regions(mask, w, h, 1);
   }
+  // Alpha-based masks can contain hundreds of isolated antialiasing specks.
+  // Raise the threshold only when the Spine 150-component cap is exceeded.
+  // Explicit eyedropper selections use their separate fail-closed filter above.
+  if (comps.length > 150 && !colorSelectedMask) {
+    const autoMinimumAreaLimit = Math.max(minArea, 8);
+    if (minimumAreaApplied < autoMinimumAreaLimit) {
+      const unfilteredMask = new Uint8Array(mask);
+      const removedBeforeAutoFilter = removed;
+      minimumAreaApplied = autoMinimumAreaLimit;
+      filterBelowMinimumArea(minimumAreaApplied);
+      if (!comps.length) {
+        // Never let noise filtering erase an image made entirely of small marks.
+        mask.set(unfilteredMask);
+        comps = regions(mask, w, h, 1);
+        removed = removedBeforeAutoFilter;
+        minimumAreaApplied = minArea;
+        throw Error("Over 150 disconnected shapes are smaller than the safe automatic limit is " +
+          autoMinimumAreaLimit + " px. Select fewer details or adjust the artwork.");
+      }
+    }
+    if (comps.length > 150) {
+      throw Error("Too many disconnected shapes (over 150 remain after filtering components smaller than " +
+        minimumAreaApplied + " px; safe automatic limit is " + autoMinimumAreaLimit +
+        " px). Remove isolated noise or refine the selection.");
+    }
+  }
   // Visible silhouette is captured BEFORE any connector or inner-hole slit.
   // This is the only coverage map used for rendering second images. It prevents
   // even one pixel of the invisible single-clip routing geometry from appearing.
