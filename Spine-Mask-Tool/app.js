@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [] };
+const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [], colorSelections: [], sourceSelectionRequired: false };
 const SELECTION_MASK_DELAY_MS = 1200;
 let selectionMaskTimer = null, selectionMaskRevision = 0, automaticMakeClick = false;
 let quickPickerArmed = false;
@@ -1196,6 +1196,7 @@ $("reset").addEventListener("click", () => {
   cancelSelectionMaskTimer();
   state.images = []; state.json = null; state.binary = null; state.source = null;state.scene=null;
   state.colorSelections = [];
+  state.sourceSelectionRequired = false;
   renderColorSelections();
   state.bridge = null;
   state.sourceFile = null; state.choices = []; filesInput.value = "";
