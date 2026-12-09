@@ -1682,3 +1682,4 @@ window.addEventListener("message",event=>{
 setTimeout(()=>void connectEditor(true),500);
 
 status("Open a Spine project ZIP, folder or JSON + images. For live .spine use Import from Spine Editor.");
+// Keep the preview-upload regression covered by the PR Chromium workflow.
