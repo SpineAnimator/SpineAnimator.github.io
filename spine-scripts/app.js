@@ -27,14 +27,29 @@
     if(on){let i=0;const paint=()=>{$('processingTitle').textContent=messages[i%messages.length][0];$('processingSub').textContent=messages[i%messages.length][1];i++;};paint();state.timer=setInterval(paint,1250);}
   }
   function bytesLabel(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
-  function canvasOf(value){
+  function canvasOf(value,sourceLabel='unknown PSD image source'){
     if(!value)return null;
     if(value instanceof HTMLCanvasElement)return value;
     const image=value.imageData||value;
     if(image instanceof ImageData){const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(image,0,0);return c;}
     if(image.data&&Number.isFinite(image.width)&&Number.isFinite(image.height)){
-      const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
-      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(image.data),image.width,image.height),0,0);return c;
+      const width=image.width,height=image.height,data=image.data;
+      const expectedLength=width*height*4;
+      if(data.length!==expectedLength){
+        const diagnostic={
+          source:sourceLabel,width,height,
+          dataType:data.constructor?.name||typeof data,
+          dataLength:data.length,expectedLength,
+          byteLength:ArrayBuffer.isView(data)?data.byteLength:null,
+          bytesPerElement:data.BYTES_PER_ELEMENT||null,
+          channelsPerPixel:Number.isInteger(width*height)&&width*height>0?data.length/(width*height):null,
+          rowRemainder:Number.isInteger(width)&&width>0?data.length%(width*4):null
+        };
+        window.__saPsdImageDataSourceFailure=diagnostic;
+        throw Error('PSD ImageData source buffer mismatch: '+JSON.stringify(diagnostic));
+      }
+      const c=document.createElement('canvas');c.width=width;c.height=height;
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data),width,height),0,0);return c;
     }
     if(image.canvas instanceof HTMLCanvasElement)return image.canvas;
     return null;
@@ -145,7 +160,7 @@
       : resolutionInfo?.horizontalResolutionUnit==='PPCM'&&resolutionValue!==null ? resolutionValue*2.54 : null;
     const psdEffectResolutionScale=resolutionDpi!==null ? resolutionDpi/72 : 1;
     if(!Number.isInteger(psd.width)||!Number.isInteger(psd.height)||psd.width<1||psd.height<1||psd.width*psd.height>25000000)throw Error('Unsupported PSD canvas dimensions.');
-    const candidates=[psd.imageData,psd.canvas,psd].map(canvasOf).filter(Boolean);
+    const candidates=[psd.imageData,psd.canvas,psd].map((value,index)=>canvasOf(value,'composite candidate '+index)).filter(Boolean);
     const composite=candidates.find(c=>c.width===psd.width&&c.height===psd.height);
     if(!composite)throw Error('PSD composite is missing or does not match the original canvas.');
     const rows=[],flat=[],sourceLayers=[],debugRawLayers=[],names=new Set(),unsupported=[];
@@ -190,7 +205,7 @@
         if(!Number.isFinite(effectiveOpacity)||effectiveOpacity<0||effectiveOpacity>1)addUnsupported(sourceName,'effective group/layer opacity is outside 0..1');
         const isGroup=Array.isArray(layer.children)&&layer.children.length>0;
         const left=Number(layer.left||0),top=Number(layer.top||0);
-        const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer);
+        const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer,'layer '+index+' '+sourceName);
         const sourceBounds={x:left,y:top,width:rawCanvas?.width||Math.max(0,Number(layer.right||left)-left),height:rawCanvas?.height||Math.max(0,Number(layer.bottom||top)-top)};
         const hasSmartSource=hasData(layer.smartObject)||hasData(layer.placedLayer)||hasData(layer.linkedLayer);
         const record={id,sourceName,sourceIndex:index,sourceRecordId:sourceRecordId===null?null:String(sourceRecordId),
