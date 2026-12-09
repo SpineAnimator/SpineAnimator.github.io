@@ -4,6 +4,8 @@ on:
     branches: ['**']
     paths:
       - 'spine-scripts/**'
+      - 'layer-effects.js'
+      - 'psd-layer-renderer.js'
       - 'robots.txt'
       - 'sitemap.xml'
       - 'index.html'
@@ -40,6 +42,8 @@ jobs:
         run: node --test spine-scripts/tests/sa-handoff.test.mjs
       - name: Run isolated PSD layer renderer unit tests
         run: node --test spine-scripts/tests/psd-layer-renderer.test.mjs
+      - name: Run isolated PSD layer effects regression tests
+        run: node --test spine-scripts/tests/psd-layer-effects.test.mjs
       - name: Verify parser provenance and source-preservation contract
         run: node spine-scripts/contract-smoke.mjs
       - name: Check HTML has no escaped-newline artifacts
