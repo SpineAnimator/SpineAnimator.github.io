@@ -788,44 +788,6 @@ export function findSpineTextureIndex(choice, textureNames) {
   return -1;
 }
 
-export function availableRegions(json) {")
-    .replace(/\\*/g, ".*").replace(/\\?/g, ".");
-  return new RegExp("^" + escaped + "$", "i");
-}
-export function findSpineTextureIndex(choice, textureNames) {
-  if (!choice || typeof choice !== "object" || !Array.isArray(textureNames))
-    throw new TypeError("A Spine region and an array of imported texture names are required.");
-  const files = textureNames.map((value, index) => ({
-    index,
-    name: String(typeof value === "string" ? value : value?.name ?? ""),
-    key: normalizedTextureName(typeof value === "string" ? value : value?.name)
-  })).filter(file => file.name && file.key);
-  const patterns = [...new Set([choice.path, choice.attachment]
-    .filter(value => typeof value === "string" && value.trim()))];
-
-  // Prefer exact path/attachment matches before interpreting glob characters.
-  for (const value of patterns) {
-    const key = normalizedTextureName(value);
-    const matches = files.filter(file => file.key === key);
-    if (matches.length > 1)
-      throw new Error('Multiple imported textures have the same Spine region name "' + value + '": ' +
-        matches.map(file => file.name).join(", "));
-    if (matches.length === 1) return matches[0].index;
-  }
-
-  for (const value of patterns) {
-    const pattern = normalizedTextureName(value);
-    if (!pattern.includes("*") && !pattern.includes("?")) continue;
-    const regex = textureGlobRegex(pattern);
-    const matches = files.filter(file => regex.test(file.key));
-    if (matches.length > 1)
-      throw new Error('Spine texture path pattern "' + value + '" matches multiple imported textures: ' +
-        matches.map(file => file.name).join(", ") + ". Import the exact region image or choose a specific texture.");
-    if (matches.length === 1) return matches[0].index;
-  }
-  return -1;
-}
-
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
