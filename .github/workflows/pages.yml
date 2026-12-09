@@ -901,7 +901,7 @@ jobs:
             await page.locator('#files').setInputFiles([
               {name:'skeleton.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skel))},
               {name:'other.png',mimeType:'image/png',buffer:png},
-              {name:'real.png',mimeType:'image/png',buffer:png}
+              {name:'word.png',mimeType:'image/png',buffer:png}
             ]);
             await page.waitForFunction(()=>document.querySelectorAll('#selection-tree input[type="checkbox"]').length===3);
             assert.equal(await page.locator('#generate').isDisabled(),true,
@@ -909,15 +909,17 @@ jobs:
             assert.equal(await page.locator('#download-json').isDisabled(),true);
             assert.match(await page.locator('#status').textContent(),/Select one or more layers or sample colors/,
               'the UI must explain the manual selection requirement');
-            await page.locator('#image-source').selectOption({label:'real.png'});
+            await page.locator('#image-source').selectOption({label:'word.png'});
+            await page.locator('#agent-toggle').click();
+            await page.waitForFunction(()=>!document.body.classList.contains('agent-mode'));
             const attachmentTarget=page.locator('#selection-tree input[type="checkbox"]').nth(2);
             await attachmentTarget.check();
-            await page.waitForFunction(()=>!document.querySelector('#generate')?.disabled);
+            await page.waitForFunction(()=>!document.querySelector('#do-all')?.disabled);
             assert.deepEqual(await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects()
               .filter(item=>item.selected).map(item=>item.slot)),['logo'],
-              'the exact Spine attachment must be selected before explicit Make Mask');
+              'the exact Spine attachment must be selected from the visible hierarchy before Make Mask');
             const [selectedRegionZipDownload]=await Promise.all([
-              page.waitForEvent('download'),page.locator('#generate').click()
+              page.waitForEvent('download'),page.locator('#do-all').click()
             ]);
             await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'));
             const selectedRegionZipPath=path.join(os.tmpdir(),'mask-selected-region-spine.zip');
@@ -928,6 +930,8 @@ jobs:
             assert.ok(selectedRegionEntries.some(name=>name.endsWith('.png')),
               'Selected-region ZIP must preserve its texture');
             assert.equal(await page.locator('#download-json').isEnabled(),true);
+            await page.locator('#agent-toggle').click();
+            await page.waitForFunction(()=>document.body.classList.contains('agent-mode'));
             const [secondDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#download-json').click()]);
             await secondDownload.saveAs(out);
             const merged=JSON.parse(fs.readFileSync(out,'utf8'));
@@ -995,16 +999,18 @@ jobs:
             await page.waitForFunction(()=>document.body.classList.contains('agent-mode'));
             await page.locator('#project-folder').setInputFiles(fixtureFolder);
             await page.waitForFunction(()=>document.getElementById('status')?.textContent.includes('Spine JSON loaded.'));
+            await page.locator('#agent-toggle').click();
+            await page.waitForFunction(()=>!document.body.classList.contains('agent-mode'));
             assert.equal(await page.locator('#download-json').isDisabled(),true,
               'Folder import must not generate a mask before explicit action');
             const importedChoices=page.locator('#selection-tree label.tree-row').filter({hasText:'word'}).locator('input');
             assert.equal(await importedChoices.count(),1,'Folder import must expose the source region for manual selection');
             assert.equal(await importedChoices.isChecked(),false,'Folder import must not auto-select a mask target');
-            assert.equal(await page.locator('#generate').isDisabled(),true,
-              'Agent Make Mask must remain disabled until a layer or color is selected');
+            assert.equal(await page.locator('#do-all').isDisabled(),true,
+              'Simple Make Mask must remain disabled until a layer or color is selected');
             await importedChoices.check();
             const [completeDownload]=await Promise.all([
-              page.waitForEvent('download'),page.locator('#generate').click()
+              page.waitForEvent('download'),page.locator('#do-all').click()
             ]);
             await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'));
             assert.equal(await page.locator('#download-json').isEnabled(),true);
@@ -1028,6 +1034,8 @@ jobs:
             assert.equal(projectJson.slots[1].name,'logo','Original Spine slots were lost');
             console.log('MASK_TOOL_UNBOUND_IMAGE_AND_ANIMATIONS_PRESERVED_PASS');
 
+            await page.locator('#agent-toggle').click();
+            await page.waitForFunction(()=>document.body.classList.contains('agent-mode'));
             await page.locator('#reset').click();
             await page.locator('#files').setInputFiles([
               {name:'project.spine',mimeType:'application/octet-stream',buffer:Buffer.from([2,11,2,11])}
