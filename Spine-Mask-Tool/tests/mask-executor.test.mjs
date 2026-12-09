@@ -162,15 +162,15 @@ test('explicit color sampling takes precedence over automatic highlight segmenta
   assert.equal(result.stats.innerHolesPreserved, true);
 });
 
-test('adaptively simplifies complex alpha contours under the mobile vertex budget without filling holes', () => {
-  const width = 360, height = 360;
+test('uses a bounded size-aware optimizer for complex alpha contours while preserving holes', () => {
+  const width = 560, height = 560;
   const data = new Uint8ClampedArray(width * height * 4);
   const cx = width / 2, cy = height / 2;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
     const radius = Math.hypot(dx, dy);
     const angle = Math.atan2(dy, dx);
-    const edge = 132 + 2.8 * Math.sin(angle * 137) + 2.1 * Math.cos(angle * 211);
+    const edge = 215 + 2.8 * Math.sin(angle * 137) + 2.1 * Math.cos(angle * 211);
     if (radius >= 25 && radius <= edge) {
       const p = (y * width + x) * 4;
       data[p] = 178; data[p + 1] = 112; data[p + 2] = 58; data[p + 3] = 255;
@@ -181,8 +181,11 @@ test('adaptively simplifies complex alpha contours under the mobile vertex budge
 
   assert.ok(result.stats.verticesBeforeOptimization > result.stats.mobileVertexBudget,
     'fixture must exercise the high-complexity simplification path');
-  assert.ok(result.stats.adaptiveSimplificationEpsilon > 0,
-    'a coarser contour candidate should be selected only after the first optimizer fails');
+  assert.equal(result.stats.optimizationTimeLimitMs,
+    Math.min(8000, Math.max(2500, Math.ceil(result.stats.verticesBeforeOptimization * 1.5))),
+    'complex contours must receive a size-aware, bounded optimization window');
+  assert.ok(result.stats.optimizationElapsedMs <= result.stats.optimizationTimeLimitMs);
+  assert.equal(typeof result.stats.optimizationTimedOut, 'boolean');
   assert.ok(result.stats.vertices <= 240);
   assert.equal(result.stats.mobileQualityPassed, true);
   assert.equal(result.stats.innerHolesPreserved, true);
