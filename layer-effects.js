@@ -120,13 +120,13 @@
     const unitless=!(object&&unit.includes('pixel'));
     return {value:unitless?value*resolutionScale:value,unitless};
   }
-  function rasterizeDropShadow(data,width,height,effect,resolutionScale=1,effectScalePresent=false){
+  function rasterizeDropShadow(data,width,height,effect,resolutionScale=1,effectScalePresent=false,globalAngle=0){
     if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('blendMode='+effect.blendMode);
     resolutionScale=finite(resolutionScale,1);
     const sizeMeasure=measure(effect.size,resolutionScale);
     const distanceMeasure=measure(effect.distance,resolutionScale);
     const chokeMeasure=measure(effect.choke??0,resolutionScale);
-    const size=sizeMeasure.value,distance=distanceMeasure.value,angle=finite(effect.angle,NaN);
+    const size=sizeMeasure.value,distance=distanceMeasure.value,angle=finite(effect.useGlobalLight?globalAngle:effect.angle,NaN);
     let opacity=finite(effect.opacity,1);
     if(opacity>1)opacity/=255;
     const choke=chokeMeasure.value;
@@ -139,7 +139,7 @@
     if(![color.r,color.g,color.b].every(Number.isFinite)||[color.r,color.g,color.b].some(v=>v<0||v>255))
       throw new Error('dropShadow requires an RGB color in 0..255');
     const radius=Math.ceil(size),rad=angle*Math.PI/180;
-    const dx=Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
+    const dx=-Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
     const shiftX=Math.round(dx),shiftY=Math.round(dy);
     const unitless=sizeMeasure.unitless||distanceMeasure.unitless;
     const padding=Math.ceil(size*2+distance*(unitless?0.5:1)+(effectScalePresent?1:0));
@@ -207,7 +207,7 @@
     }
     for(const item of shadows){
       try{
-        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect,finite(input.resolutionScale,1),Number.isFinite(Number(effects.scale)));
+        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect,finite(input.resolutionScale,1),Number.isFinite(Number(effects.scale)),finite(input.globalAngle,0));
         data=result.data;outputWidth=result.width;outputHeight=result.height;
         offset={x:offset.x+result.offset.x,y:offset.y+result.offset.y};
         if(!applied.includes('dropShadow'))applied.push('dropShadow');
