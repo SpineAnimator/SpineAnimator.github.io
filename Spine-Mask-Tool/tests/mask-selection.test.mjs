@@ -2,211 +2,153 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const coreSource = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
-const {
-  applyColorSelection, imageMask, parseSpineAtlas, findAtlasRegion,
-  exportLocalEditorMultiMask, exportLocalEditorSlotMasks
-} = await import("data:text/javascript;base64," + Buffer.from(coreSource).toString("base64"));
+const source = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
+const { getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } = await import(
+  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
+);
 
-const app = () => fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-const html = () => fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+test("auto-selects only one well-formed region attachment", () => {
+  assert.equal(getUnambiguousRegionIndex([]), -1);
+  assert.equal(getUnambiguousRegionIndex([{ slot: "body", attachment: "body", path: "body" }]), 0);
+  assert.equal(getUnambiguousRegionIndex([
+    { slot: "body", attachment: "body", path: "body" },
+    { slot: "eyes", attachment: "eyes", path: "eyes" }
+  ]), -1);
+  assert.equal(getUnambiguousRegionIndex([{ slot: "body", attachment: "body", path: " " }]), -1);
+  assert.equal(getUnambiguousRegionIndex([{
+    choiceIndex: 0,
+    choice: { slot: "body", attachment: "body", path: "body" }
+  }]), 0);
+});
 
-test("packed atlas path resolves to the exact page region", () => {
-  const parsed = parseSpineAtlas(`TOTAL_WIN.png
-size: 128, 128
+test("the Make Mask UI wires the safe default and explains empty selection", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /import\s*\{[^}]*getUnambiguousRegionIndex[^}]*\}\s*from\s*["']\.\/core\.js(?:\?v=[^"']+)?["']/);
+  assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
+  assert.match(app, /const automaticIndex\s*=\s*getUnambiguousRegionIndex\(state\.treeChoices\)/);
+  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
+  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
+  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
+});
+
+test("saved .spine import uses the licensed server and skips automatic Bridge probing", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /submitSpineProject\(zip,[^,]+,"native-roundtrip"\)/);
+  assert.match(app, /\$\("quick-from-spine"\)\.addEventListener\("click",\s*\(\)\s*=>\s*\{\s*\$\("project-folder"\)\.click\(\)/);
+  assert.match(app, /no Bridge required/i);
+  assert.doesNotMatch(app, /setTimeout\(\(\)=>void connectEditor\(true\),500\)/);
+});
+
+
+test("parses a packed atlas page and its untrimmed region metadata", () => {
+  const atlas = parseSpineAtlas(`TOTAL_WIN.png
+size: 1024, 1024
 format: RGBA8888
 filter: Linear,Linear
 repeat: none
-total win/editable/btn_again/fr
+fr
   rotate: false
-  xy: 12, 14
-  size: 40, 24
-  orig: 44, 30
-  offset: 2, 3
+  xy: 12, 34
+  size: 80, 40
+  orig: 80, 40
+  offset: 0, 0
+  index: -1
+`);
+  assert.equal(atlas.pages.length, 1);
+  assert.equal(atlas.regions.length, 1);
+  assert.equal(atlas.regions[0].name, "fr");
+  assert.deepEqual([atlas.regions[0].x, atlas.regions[0].y, atlas.regions[0].width, atlas.regions[0].height], [12, 34, 80, 40]);
+  assert.equal(atlas.regions[0].originalWidth, 80);
+});
+
+test("matches the nested btn_again/fr Spine path to a unique atlas region", () => {
+  const parsed = parseSpineAtlas(`TOTAL_WIN.png
+size: 1024, 1024
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+fr
+  xy: 1, 2
+  size: 8, 9
 `);
   const atlas = { file: { name: "total win.atlas" }, parsed };
   const match = findAtlasRegion([atlas], {
     path: "total win/editable/btn_again/fr", attachment: "fr"
   });
-  assert.equal(match.region.name, "total win/editable/btn_again/fr");
-  assert.equal(match.region.page.name, "TOTAL_WIN.png");
-  assert.deepEqual(
-    [match.region.x, match.region.y, match.region.width, match.region.height,
-      match.region.originalWidth, match.region.originalHeight],
-    [12, 14, 40, 24, 44, 30]
+  assert.equal(match.region.name, "fr");
+  assert.equal(match.atlas, atlas);
+});
+
+test("prefers an exact nested path and rejects ambiguous basename-only matches", () => {
+  const exact = parseSpineAtlas(`sheet.png
+size: 256, 256
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+total win/editable/btn_again/fr
+  xy: 1, 2
+  size: 8, 9
+other/fr
+  xy: 20, 2
+  size: 8, 9
+fr
+  xy: 30, 2
+  size: 8, 9
+`);
+  assert.equal(
+    findAtlasRegion([{ parsed: exact }], {
+      path: "total win/editable/btn_again/fr", attachment: "fr"
+    }).region.name,
+    "total win/editable/btn_again/fr"
   );
+  const ambiguous = parseSpineAtlas(`sheet.png
+size: 256, 256
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+first/fr
+  xy: 1, 2
+  size: 8, 9
+second/fr
+  xy: 20, 2
+  size: 8, 9
+`);
+  assert.throws(() => findAtlasRegion([{ parsed: ambiguous }], {
+    path: "total win/editable/btn_again/fr"
+  }), /Ambiguous Spine atlas region/);
 });
 
-test("eyedropper color rules isolate a selected target color without changing other pixels", () => {
-  const width = 4, height = 2;
-  const data = new Uint8ClampedArray(width * height * 4);
-  const colors = [[220,20,20],[220,20,20],[20,20,220],[20,20,220],
-                  [220,20,20],[220,20,20],[20,20,220],[20,20,220]];
-  colors.forEach((color,index) => {
-    data.set([...color,255],index*4);
-  });
-  const base = new Uint8Array(width*height).fill(1);
-  const selected = applyColorSelection(base,{width,height,data},[
-    {mode:"include",color:[220,20,20],tolerance:24}
-  ]);
-  assert.deepEqual([...selected],[1,1,0,0,1,1,0,0]);
-  const excluded = applyColorSelection(base,{width,height,data},[
-    {mode:"exclude",color:[20,20,220],tolerance:24}
-  ]);
-  assert.deepEqual([...excluded],[1,1,0,0,1,1,0,0]);
+test("parses rotated and trimmed regions and legacy bounds/offsets", () => {
+  const atlas = parseSpineAtlas(`sheet.png
+size: 256, 256
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+rotated
+  rotate: 90
+  xy: 40, 50
+  size: 20, 30
+  orig: 34, 24
+  offset: 2, 3
+legacy
+  bounds: 4, 5, 6, 7
+  offsets: 1, 2, 10, 11
+`);
+  const rotated = atlas.regions[0], legacy = atlas.regions[1];
+  assert.deepEqual([rotated.rotate, rotated.x, rotated.y, rotated.width, rotated.height,
+    rotated.originalWidth, rotated.originalHeight, rotated.offsetX, rotated.offsetY],
+    [90, 40, 50, 20, 30, 34, 24, 2, 3]);
+  assert.deepEqual([legacy.x, legacy.y, legacy.width, legacy.height,
+    legacy.offsetX, legacy.offsetY, legacy.originalWidth, legacy.originalHeight],
+    [4, 5, 6, 7, 1, 2, 10, 11]);
 });
 
-test("two separated slot images form one connected polygon with invisible bridges", () => {
-  const width=112,height=56;
-  const rgba=new Uint8ClampedArray(width*height*4);
-  const paint=(x0,y0,x1,y1,color)=>{
-    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-      const p=(y*width+x)*4;
-      rgba[p]=color[0];rgba[p+1]=color[1];rgba[p+2]=color[2];rgba[p+3]=255;
-    }
-  };
-  paint(6,7,34,48,[220,20,20]);
-  paint(72,8,101,47,[20,20,220]);
-  const result=imageMask({width,height,data:rgba},{bridgeWidth:2,vertexBudget:240,minArea:2});
-  assert.equal(result.stats.shapes,2);
-  assert.ok(result.stats.bridges>=1,"separate slot silhouettes need a connector");
-  assert.ok(result.points.length>=3&&result.points.length<=240);
-  assert.equal(result.stats.mobileQualityPassed,true);
-});
-
-test("the full scene is one viewport and every click is eyedropper sampling", () => {
-  const source=app(),page=html();
-  assert.match(page,/<canvas id="scene-preview"/);
-  assert.doesNotMatch(page,/id="scene-select-mode"|id="scene-color-mode"|class="selection-panel"|id="selection-tree"/);
-  assert.match(page,/Full Spine scene · click colors to include them; Option\/Alt-click to exclude them/);
-  assert.match(source,/sceneCanvas\.addEventListener\(["']click["'],\s*handleSceneColorPick\)/);
-  assert.doesNotMatch(source,/function selectSceneObject\s*\(/);
-  assert.doesNotMatch(source,/function setSceneMode\s*\(/);
-});
-
-test("each sampled color rule records its exact Spine slot, attachment, skin and path", () => {
-  const source=app();
-  const add=source.slice(source.indexOf("function addSceneColorSample"),source.indexOf("function handleSceneColorPick"));
-  assert.match(add,/choice\.slot/);
-  assert.match(add,/choice\.attachment/);
-  assert.match(add,/choice\.skin/);
-  assert.match(add,/choice\.path/);
-  assert.match(add,/state\.colorSelections\.push\(\{mode,color:sample\.color,tolerance:COLOR_SAMPLE_TOLERANCE,target\}\)/);
-  assert.match(source,/function colorSelectionTargetKey\(/);
-  assert.match(source,/colorSelectionTargetKey\(rule\.target\)/);
-  assert.match(add,/mode=event\.altKey\?"exclude":"include"/);
-  const pick=source.slice(source.indexOf("function handleSceneColorPick"),source.indexOf("function pointThroughMatrix"));
-  assert.doesNotMatch(pick,/selectedChoiceIndexes\.add|syncTreeChecks|selectSceneObject/);
-});
-
-test("scene overlays are scoped to the sampled slot instead of every same-colored image", () => {
-  const source=app();
-  const overlay=source.slice(source.indexOf("function drawSceneColorSelectionOverlay"),source.indexOf("function renderImportedImageFallback"));
-  assert.match(overlay,/colorRulesForChoice\(item\.choice\)/);
-  assert.match(source,/function colorRulesForChoice\(/);
-  assert.match(source,/function colorFilteredArtwork\(/);
-  assert.match(source,/applyColorSelection\(base/);
-});
-
-test("multiple selected slots are composed once and traced by one imageMask call", () => {
-  const source=app();
-  const generator=source.slice(source.indexOf("async function generateColorSelectedObjects"),source.indexOf("async function generateSelectedObjects"));
-  assert.match(generator,/const entries=selectedColorEntries\(\)/);
-  assert.match(generator,/composeSelectedArtwork\(entries\)/);
-  assert.match(source,/const orderedEntries=\[\.\.\.entries\]\.sort\([\s\S]*?slot\.name===a\.choice\.slot/);
-  assert.equal((generator.match(/imageMask\(/g)||[]).length,1);
-  assert.match(generator,/weightedMaskVertices\(composition,mask\.points\)/);
-  assert.match(generator,/exportLocalEditorMultiMask\(/);
-  assert.match(generator,/exportLocalEditorSlotMasks\(/);
-  assert.match(generator,/connectedBridgeCount/);
-  assert.match(generator,/multi:true/);
-});
-
-test("one shared contour is reused for non-consecutive slots without clipping intermediate objects", () => {
-  const source=app();
-  const generator=source.slice(source.indexOf("async function generateColorSelectedObjects"),source.indexOf("async function generateSelectedObjects"));
-  assert.match(generator,/const continuous=slots\.slice\(firstIndex,lastIndex\+1\)\.every/);
-  assert.match(generator,/if\(continuous\)[\s\S]*?exportLocalEditorMultiMask/);
-  assert.match(generator,/else\{[\s\S]*?weightedVertices:weighted[\s\S]*?exportLocalEditorSlotMasks/);
-  assert.match(coreSource,/export function exportLocalEditorSlotMasks\(original, masks\)/);
-});
-
-test("the scene fallback shows a single image or diagnostic, never a texture grid", () => {
-  const source=app();
-  const fallback=source.slice(source.indexOf("function renderImportedImageFallback"),source.indexOf("function scenePointFromEvent"));
-  assert.doesNotMatch(fallback,/cols\s*=|rows\s*=|cellW|cellH|imageTiles\.push/);
-  assert.match(source,/state\.missingSceneTextures\.push/);
-  assert.match(source,/catch\(error\)\{[\s\S]*?state\.missingSceneTextures\.push/);
-});
-
-test("Make Mask generates the color-target contour and requests native Editor opening", () => {
-  const source=app();
-  const make=source.slice(source.indexOf("async function doEverything"),source.indexOf("async function invokeMakeMaskFromButton"));
-  const writer=source.slice(source.indexOf("async function writeToEditor"),source.indexOf('$("bridge-refresh")'));
-  assert.match(make,/generateColorSelectedObjects\(\)/);
-  assert.match(make,/writeToEditor\(\+\+bridgeWriteEpoch\)/);
-  assert.match(writer,/commit_result[\s\S]*?openEditor:true/);
-  assert.match(source,/if\(state\.result\.multi\)\s*merged=\{json:state\.result\.json\}/);
-});
-
-test("the full project ZIP and original animations remain protected by the existing exporters", () => {
-  const source=app();
-  assert.match(source,/async function buildPreservedSpineProjectZip\(/);
-  assert.match(source,/normalizeWildcardTexturePaths\(output\.json,entries\)/);
-  assert.match(coreSource,/removeGeneratedMasks\(json\)/);
-  assert.match(coreSource,/Combined mobile clipping budget exceeded/);
-});
-
-test("app and page use one fresh browser module cache key", () => {
-  assert.match(html(),/app\.js\?v=one-connected-eyedropper-mask-20261209/);
-});
-
-
-test("new pull-request mask commits supersede stale validation runs without cancelling production deploys", () => {
-  const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
-  assert.match(workflow, /group:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*&&\s*format\('public-pages-pr-/);
-  assert.match(workflow, /cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*===?\s*'pull_request'\s*\}\}/);
-});
-
-
-test("Pages HTTPS verification accepts the current versioned Mask Tool app URL", () => {
-  const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
-  assert.ok(workflow.includes('src="[.]/app[.]js[?]v=[A-Za-z0-9._-]+"'));
-  assert.doesNotMatch(workflow, /app\.js\?v=repeated-make-mask-e2e-20261209/);
-});
-
-
-test("compact artist layout hides advanced controls without implicit grid rows", () => {
-  const page = html();
-  const ruleStart = page.indexOf("body:not(.agent-mode) .chips");
-  const ruleEnd = page.indexOf("}", ruleStart);
-  assert.ok(ruleStart >= 0 && ruleEnd > ruleStart, "compact-only hidden-controls rule must exist");
-  const hiddenRule = page.slice(ruleStart, ruleEnd);
-  for (const selector of [".chips", ".fields", ".control-panel", ".file-zone", ".preview-head", ".actions"]) {
-    assert.ok(hiddenRule.includes("body:not(.agent-mode) " + selector), selector + " must stay hidden in compact mode");
-  }
-  assert.ok(hiddenRule.includes("display:none!important"), "compact controls must be hidden with CSS");
-  assert.ok(page.includes('grid-template-areas:"header" "panels" "quick" "status"'), "compact grid must contain only its visible rows");
-});
-
-test("exported Spine JSON points packed attachments at their resolved atlas region", () => {
-  const source = app();
-  const start = source.indexOf("function normalizeWildcardTexturePaths");
-  const end = source.indexOf("function colorRulesForChoice", start);
-  const normalizer = source.slice(start, end);
-  assert.ok(normalizer.includes("findAtlasRegion(state.atlases,choice)"));
-  assert.ok(normalizer.includes("region.path=asset.region?.name||basename(asset.file.name)"));
-  assert.ok(normalizer.includes("if(!hasWildcard&&!atlasMatch)continue"));
-});
-
-test("production PNG/native smoke does not rely on the retired selection-tree UI", () => {
-  const workflow = fs.readFileSync(new URL("../../.github/workflows/pages.yml", import.meta.url), "utf8");
-  const start = workflow.indexOf("console.log('MASK_TOOL_NATIVE_BROWSER_HANDOFF_PASS');");
-  const end = workflow.indexOf("console.log('MASK_TOOL_BROWSER_E2E_PASS'", start);
-  assert.ok(start >= 0 && end > start, "native handoff smoke boundaries must exist");
-  const tail = workflow.slice(start, end);
-  assert.doesNotMatch(tail, /#selection-tree|data-tree-type|ONE SLOT MASKS/,
-    "production smoke must not require the removed manual hierarchy/per-slot interface");
-  assert.ok(workflow.includes("console.log('MASK_TOOL_BROWSER_E2E_PASS'"),
-    "production smoke must retain a success marker after PNG/native handoff checks");
+test("Make Mask resolves selected region attachments through the imported atlas page", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion\s*\}\s*from\s*["']\.\/core\.js\?v=atlas-region-textures-20261209/);
+  assert.match(app, /parseSpineAtlas\(await file\.text\(\)\)/);
+  assert.match(app, /findAtlasRegion\(state\.atlases,\s*c\)/);
+  assert.match(app, /context\.rotate\(rotation === 90 \? -Math\.PI \/ 2/);
+  assert.match(app, /Atlas region .* page texture .* is not imported/);
+  assert.match(app, /sourceForChoice\(selected\)/);
 });

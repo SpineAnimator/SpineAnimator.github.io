@@ -11,14 +11,15 @@ async function parse(res){
   return res.json();
 }
 const bearer=(token,extra={})=>({Authorization:"Bearer "+token,...extra});
-export async function submitSpineProject(zip,filename="project.zip"){
+export async function submitSpineProject(zip,filename="project.zip",mode="mask"){
+  if(!["mask","native-roundtrip"].includes(mode))throw Error("Unsupported Spine Editor mode.");
   const data=zip instanceof Uint8Array?zip:new Uint8Array(zip);
   if(data.length<24||data.length>MAX||data[0]!==80||data[1]!==75)
     throw Error("The complete Spine ZIP must be no larger than 64 MiB.");
   filename=String(filename).replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,85);
   if(!filename.endsWith(".zip"))filename+=".zip";
   const session=await parse(await fetch(URL_BASE+"/v2/sessions",{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"mask"})
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode})
   }));
   const parts=Math.ceil(data.length/CHUNK);
   for(let i=0;i<parts;i++){
@@ -33,7 +34,7 @@ export async function submitSpineProject(zip,filename="project.zip"){
     method:"POST",headers:bearer(session.uploadToken,{"Content-Type":"application/json"}),
     body:JSON.stringify({parts,size:data.length,sha256:inputSha256,filename})
   }));
-  return {id:session.id,readToken:session.resultToken,inputSha256};
+  return {id:session.id,readToken:session.resultToken,inputSha256,mode};
 }
 export async function pollSpineResult(job,{onStatus=()=>{},timeoutMs=35*60*1000,signal}={}){
   const start=Date.now();
@@ -48,12 +49,14 @@ export async function pollSpineResult(job,{onStatus=()=>{},timeoutMs=35*60*1000,
       const receipt=report.receipt;
       if(!Number.isInteger(report.parts)||report.parts<1||report.parts>16
         ||report.size<24||report.size>MAX||report.inputSha256!==job.inputSha256
-        ||!receipt||receipt.mode!=="mask"||receipt.spineVersion!=="4.3.26"||receipt.sourceSha256!==job.inputSha256
+        ||!receipt||receipt.mode!==(job.mode||"mask")||receipt.spineVersion!=="4.3.26"||receipt.sourceSha256!==job.inputSha256
         ||receipt.inputSha256!==job.inputSha256||receipt.resultSha256!==report.sha256
         ||receipt.nativeImportVerified!==true||receipt.nativeExportVerified!==true
-        ||receipt.animationsPreserved!==true||receipt.clippingAttachments!==1
+        ||receipt.animationsPreserved!==true
+        ||!Number.isInteger(receipt.clippingAttachments)||receipt.clippingAttachments<0
         ||!Number.isInteger(receipt.originalAssetsRetained)||receipt.originalAssetsRetained<1
-        ||!Number.isInteger(receipt.vertices)||receipt.vertices<3)
+        ||!Number.isInteger(receipt.vertices)||receipt.vertices<0
+        ||((job.mode||"mask")==="mask"&&(receipt.clippingAttachments!==1||receipt.vertices<3)))
         throw Error("Missing or invalid licensed Spine Editor 4.3.26 receipt bound to the exact ZIP hashes");
       const chunks=[];let total=0;
       for(let i=0;i<report.parts;i++){
