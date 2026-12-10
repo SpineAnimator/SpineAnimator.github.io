@@ -1,4 +1,5 @@
 name: Spine Mask Tool SA API
+# Shared regression contract: Spine-Mask-Tool/tools/test-linux-api.mjs.
 on:
   pull_request:
     paths:
