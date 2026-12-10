@@ -48,6 +48,7 @@ function status(message, error = false) {
 }
 function clearResult() {
   state.result = null;
+  updateApplyButton();
   $("download-json").disabled = true;
   $("download-png").hidden = true;
   $("native-preview").disabled = true;
@@ -310,6 +311,7 @@ async function generateSelectedObjects(){
  const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
  const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
  state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
+ updateApplyButton();
  showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;$("summary").textContent="ONE CLIPPING MASK · "+mask.stats.vertices+" vertices";status("Mask ready.");
 }
 
@@ -657,7 +659,7 @@ async function generate() {
     const points = mask.points.map(([x,y]) => [x / aw * originalW, y / ah * originalH]);
     const output = exportJson(state.json, selected, points, originalW, originalH);
     state.result = { mask, json: output.json, slot: output.slot, imageOnly: !state.json };
-    if(state.bridge && state.json && selectedRegion()) queueBridgeWrite();
+    updateApplyButton();
     showPreview(mask);
     $("download-json").disabled = false;
     $("native-preview").disabled = false;
@@ -741,7 +743,6 @@ async function doEverything() {
     if (state.json) {
       await generateSelectedObjects();
       if (!state.result) throw Error("Mask generation failed.");
-      if (state.bridge) editorWriteResult = await writeToEditor(++bridgeWriteEpoch);
     } else if (!state.result) await generate();
     if (!state.result) throw Error($("status").textContent || "Mask validation failed.");
     const zip = await buildPreservedSpineProjectZip();
@@ -1298,6 +1299,7 @@ async function connectEditor(auto=false,choose=false){
     for(const item of ordered)files.push(await readBridgeFile(opened.session,item));
     $("reset").click();
     state.bridge={session:opened.session,source:opened.source,importedAt:Date.now()};
+    updateApplyButton();
     bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
     await addFiles(files,true);
     if(!state.source||!state.result)
@@ -1322,12 +1324,9 @@ async function connectEditor(auto=false,choose=false){
     }
   }
 }
-function queueBridgeWrite(){
-  const epoch=++bridgeWriteEpoch;
-  setTimeout(()=>{
-    if(epoch!==bridgeWriteEpoch||bridgeWriterBusy||!state.bridge||!state.result)return;
-    void writeToEditor(epoch);
-  },350);
+function updateApplyButton(){
+  const button=$("apply-to-spine");
+  if(button)button.disabled=!(state.bridge&&state.result?.json&&!bridgeWriterBusy);
 }
 async function writeBytesToHost(stage,name,bytes){
   const total=bytes.length,chunkSize=48*1024;
@@ -1339,7 +1338,7 @@ async function writeBytesToHost(stage,name,bytes){
   }
 }
 async function writeToEditor(epoch){
-  if(bridgeWriterBusy||!state.bridge||!state.result||!state.json)return;
+  if(bridgeWriterBusy||!state.bridge||!state.result||!state.json)return false;
   bridgeWriterBusy=true;
   const {session}=state.bridge;
   try {
@@ -1379,9 +1378,18 @@ async function writeToEditor(epoch){
   }
   finally{
     bridgeWriterBusy=false;
-    if(epoch!==bridgeWriteEpoch&&state.bridge&&state.result)queueBridgeWrite();
+    updateApplyButton();
   }
 }
+$("apply-to-spine").addEventListener("click",async()=>{
+  const button=$("apply-to-spine");
+  if(button.disabled)return;
+  button.disabled=true;
+  bridgeStatus("Applying mask to the original Spine project…");
+  const ok=await writeToEditor(++bridgeWriteEpoch);
+  if(!ok)bridgeStatus($("bridge-status").textContent||"Spine Editor did not confirm the updated project.",true);
+});
+updateApplyButton();
 $("bridge-refresh").addEventListener("click",()=>connectEditor(false));
 $("bridge-choose").addEventListener("click",()=>connectEditor(false,true));
 status("Choose a saved .spine project folder or ZIP. Server-side Spine 4.3.26 conversion works without Bridge.");
