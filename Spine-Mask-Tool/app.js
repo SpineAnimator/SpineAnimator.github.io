@@ -48,6 +48,7 @@ function status(message, error = false) {
 }
 function clearResult() {
   state.result = null;
+  updateApplyButton();
   $("download-json").disabled = true;
   $("download-png").hidden = true;
   $("native-preview").disabled = true;
@@ -173,6 +174,13 @@ function updateMakeButton(){
  button.title=hasGap
   ?"One mask covers the range from the first to the last selected slot; intermediate slots are clipped inside the contour."
   :"";
+}
+function updateApplyButton(){
+ const button=$("apply-to-spine");
+ if(!button)return;
+ const ready=!!(state.bridge&&state.result);
+ button.disabled=!ready||bridgeWriterBusy;
+ button.title=ready?"Send the generated clipping mask to the connected Spine Editor.":"Import a Spine project and generate a mask first.";
 }
 function syncTreeChecks(){const root=$("selection-tree");if(!root)return;for(const box of root.querySelectorAll('input[type="checkbox"]')){const type=box.dataset.treeType,id=box.dataset.treeId;let keys=[];if(type==="bone"){const d=descendantsOf(id);keys=state.treeChoices.filter(e=>{const s=state.json.slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);}).map(e=>e.choiceIndex);}else if(type==="slot")keys=state.treeChoices.filter(e=>e.choice.slot===id).map(e=>e.choiceIndex);else keys=[Number(id)];const count=keys.filter(k=>state.selectedChoiceIndexes.has(k)).length;box.checked=keys.length>0&&count===keys.length;box.indeterminate=count>0&&count<keys.length;}}
 function renderSelectionTree(){
@@ -310,6 +318,7 @@ async function generateSelectedObjects(){
  const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
  const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
  state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
+ updateApplyButton();
  showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;$("summary").textContent="ONE CLIPPING MASK · "+mask.stats.vertices+" vertices";status("Mask ready.");
 }
 
@@ -657,7 +666,7 @@ async function generate() {
     const points = mask.points.map(([x,y]) => [x / aw * originalW, y / ah * originalH]);
     const output = exportJson(state.json, selected, points, originalW, originalH);
     state.result = { mask, json: output.json, slot: output.slot, imageOnly: !state.json };
-    if(state.bridge && state.json && selectedRegion()) queueBridgeWrite();
+    updateApplyButton();
     showPreview(mask);
     $("download-json").disabled = false;
     $("native-preview").disabled = false;
@@ -677,6 +686,7 @@ async function generate() {
       s.missingLightPercent + "%. JSON and ZIP are ready.");
   } catch (e) {
     state.result = null;
+    updateApplyButton();
     $("download-json").disabled = true;
     status("Mask failed validation: " + e.message, true);
   } finally { $("generate").disabled = false; }
@@ -737,31 +747,18 @@ async function doEverything() {
   button.disabled = true;
   button.textContent = "Creating…";
   try {
-    let editorWriteResult = null;
     if (state.json) {
       await generateSelectedObjects();
       if (!state.result) throw Error("Mask generation failed.");
-      if (state.bridge) editorWriteResult = await writeToEditor(++bridgeWriteEpoch);
     } else if (!state.result) await generate();
     if (!state.result) throw Error($("status").textContent || "Mask validation failed.");
     const zip = await buildPreservedSpineProjectZip();
     downloadBlob(new Blob([zip], { type: "application/zip" }),
       (state.base || "mask") + "-complete-spine-mask.zip");
-    const editorFailure = editorWriteResult === false
-      ? ($("bridge-status").textContent || "The local Spine Editor did not confirm the save.")
-      : null;
-    status(editorFailure
-      ? "Spine ZIP saved locally. Editor sync failed: " + editorFailure
-      : "Complete Spine ZIP saved locally. Queuing licensed Linux verification…", !!editorFailure);
+    status("Complete Spine ZIP saved locally. Apply the mask to the connected editor when ready.");
     // Public Ubuntu verification receives the project only after this user-triggered Make all.
-    void verifyLinuxZip(zip).then(result => {
-      if (editorFailure) {
-        const linux = result?.status === "ready"
-          ? " Licensed Ubuntu Editor verification also produced a ZIP."
-          : " Linux verification: " + (result?.error || "not confirmed.");
-        status("Spine ZIP saved locally. Local Editor sync failed: " + editorFailure + linux, true);
-      }
-    });
+    void verifyLinuxZip(zip);
+
   } catch (error) {
     state.actionErrorLabel = /continuous selected slot range|non-consecutive group/i.test(error.message) ? "Select consecutive items" : "Mask failed";
     status("Automatic mask export failed: " + error.message, true);
@@ -1298,6 +1295,7 @@ async function connectEditor(auto=false,choose=false){
     for(const item of ordered)files.push(await readBridgeFile(opened.session,item));
     $("reset").click();
     state.bridge={session:opened.session,source:opened.source,importedAt:Date.now()};
+    updateApplyButton();
     bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
     await addFiles(files,true);
     if(!state.source||!state.result)
@@ -1322,13 +1320,6 @@ async function connectEditor(auto=false,choose=false){
     }
   }
 }
-function queueBridgeWrite(){
-  const epoch=++bridgeWriteEpoch;
-  setTimeout(()=>{
-    if(epoch!==bridgeWriteEpoch||bridgeWriterBusy||!state.bridge||!state.result)return;
-    void writeToEditor(epoch);
-  },350);
-}
 async function writeBytesToHost(stage,name,bytes){
   const total=bytes.length,chunkSize=48*1024;
   for(let offset=0;offset<total;offset+=chunkSize){
@@ -1341,6 +1332,7 @@ async function writeBytesToHost(stage,name,bytes){
 async function writeToEditor(epoch){
   if(bridgeWriterBusy||!state.bridge||!state.result||!state.json)return;
   bridgeWriterBusy=true;
+  updateApplyButton();
   const {session}=state.bridge;
   try {
     let merged;
@@ -1379,9 +1371,10 @@ async function writeToEditor(epoch){
   }
   finally{
     bridgeWriterBusy=false;
-    if(epoch!==bridgeWriteEpoch&&state.bridge&&state.result)queueBridgeWrite();
+    updateApplyButton();
   }
 }
+$("apply-to-spine").addEventListener("click",()=>void writeToEditor(++bridgeWriteEpoch));
 $("bridge-refresh").addEventListener("click",()=>connectEditor(false));
 $("bridge-choose").addEventListener("click",()=>connectEditor(false,true));
 status("Choose a saved .spine project folder or ZIP. Server-side Spine 4.3.26 conversion works without Bridge.");
