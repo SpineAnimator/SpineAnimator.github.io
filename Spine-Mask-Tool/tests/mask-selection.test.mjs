@@ -210,3 +210,22 @@ test("production PNG/native smoke does not rely on the retired selection-tree UI
   assert.ok(workflow.includes("console.log('MASK_TOOL_BROWSER_E2E_PASS'"),
     "production smoke must retain a success marker after PNG/native handoff checks");
 });
+
+
+test("Bridge setup uses the matching OS installer and keeps reconnect automatic", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(app, /function bridgeInstallerForPlatform\(/,
+    "the Bridge installer must be selected from the detected operating system");
+  assert.match(app, /Spine-Mask-Bridge-Windows\.exe/);
+  assert.match(app, /Spine-Mask-Bridge-macOS\.zip/);
+  assert.match(app, /Spine-Mask-Bridge-Linux\.tar\.gz/);
+  assert.match(app, /function beginBridgeInstall\(/,
+    "the install action must start a guided setup instead of merely opening a generic release page");
+  assert.match(app, /beginBridgeInstall\(event\)/);
+  assert.match(app, /bridge-install-instructions/,
+    "the current OS installation steps must be displayed in the page");
+  assert.match(app, /event\.data\.type===["']ready["'][\s\S]*?connectEditor\(true\)/,
+    "the installed extension must reconnect and import without a second manual connection step");
+  assert.match(html, /id=["']bridge-install-instructions["']/);
+});
