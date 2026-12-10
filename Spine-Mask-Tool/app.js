@@ -1298,6 +1298,8 @@ async function connectEditor(auto=false,choose=false){
     for(const item of ordered)files.push(await readBridgeFile(opened.session,item));
     $("reset").click();
     state.bridge={session:opened.session,source:opened.source,importedAt:Date.now()};
+    $("bridge-fallback").hidden=true;
+    $("bridge-fallback-help").hidden=true;
     bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
     await addFiles(files,true);
     if(!state.source||!state.result)
@@ -1310,8 +1312,12 @@ async function connectEditor(auto=false,choose=false){
       bridgeInstalled=false;
       reflectBridgeInstall();
     }
-    if(!auto){bridgeStatus("Bridge unavailable: "+error.message+" · Install or update Bridge, or open exported JSON + images.",true);$("bridge-setup").open=true;}
-    else bridgeStatus("Chrome Native Messaging bridge not connected. Upload files normally.");
+    if(!auto){
+      bridgeStatus("Live Spine Editor connection unavailable: "+error.message,true);
+      $("bridge-fallback").hidden=false;
+      $("bridge-fallback-help").hidden=false;
+      $("bridge-setup").open=true;
+    } else bridgeStatus("Chrome Native Messaging bridge not connected. Upload files normally.");
   }finally{
     connectEditor.busy=false;
     if(connectEditor.manualQueued){
@@ -1384,4 +1390,5 @@ async function writeToEditor(epoch){
 }
 $("bridge-refresh").addEventListener("click",()=>connectEditor(false));
 $("bridge-choose").addEventListener("click",()=>connectEditor(false,true));
+$("bridge-fallback").addEventListener("click",()=> $("project-folder").click());
 status("Choose a saved .spine project folder or ZIP. Server-side Spine 4.3.26 conversion works without Bridge.");
