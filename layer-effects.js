@@ -1,7 +1,7 @@
 (function(root){
   'use strict';
   const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow']);
-  function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
+  function finite(value,fallback){if(value===null||value===undefined||value==='')return fallback;let number;try{number=Number(value);}catch(_){return fallback;}return Number.isFinite(number)?number:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
   function stopValue(stops,t,valueKey,defaultValue){
@@ -113,7 +113,7 @@
     return out;
   }
   function measure(effectValue,resolutionScale){
-    const object=effectValue&&typeof effectValue==='object';
+    const object=effectValue&&typeof effectValue==='object'&&Object.prototype.hasOwnProperty.call(effectValue,'value');
     const raw=object?effectValue.value:effectValue;
     const value=finite(raw,NaN);
     const unit=object?String(effectValue.units||'').toLowerCase():'';
@@ -134,7 +134,8 @@
        !Number.isFinite(angle)||!Number.isFinite(choke)||choke<0||!Number.isFinite(opacity)||opacity<0||opacity>1||
        !Number.isFinite(resolutionScale)||resolutionScale<=0||resolutionScale>100)
       throw new Error('dropShadow requires valid size, distance, angle, choke and opacity');
-    const color=effect.color||{r:0,g:0,b:0};
+    const rawColor=effect.color||{r:0,g:0,b:0};
+    const color={r:finite(rawColor.r,NaN),g:finite(rawColor.g,NaN),b:finite(rawColor.b,NaN)};
     if(![color.r,color.g,color.b].every(Number.isFinite)||[color.r,color.g,color.b].some(v=>v<0||v>255))
       throw new Error('dropShadow requires an RGB color in 0..255');
     const radius=Math.ceil(size),rad=angle*Math.PI/180;
