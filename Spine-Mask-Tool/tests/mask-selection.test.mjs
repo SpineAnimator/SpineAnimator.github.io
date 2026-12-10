@@ -152,3 +152,14 @@ test("Make Mask resolves selected region attachments through the imported atlas 
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
 });
+
+
+test("Apply to Spine Editor is an explicit action after mask generation, never an automatic write", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="apply-to-spine"[^>]*disabled[^>]*>Apply to Spine Editor/);
+  assert.match(app, /\$\("apply-to-spine"\)\.addEventListener\("click",\s*\(\)\s*=>\s*void writeToEditor\(\+\+bridgeWriteEpoch\)\)/);
+  assert.match(app, /function updateApplyButton\(\)[\s\S]*?state\.bridge[\s\S]*?state\.result/);
+  assert.doesNotMatch(app, /if\(state\.bridge&&state\.json&&selectedRegion\(\)\)\s*queueBridgeWrite\(\)/);
+  assert.doesNotMatch(app, /if\s*\(state\.bridge\)\s*editorWriteResult\s*=\s*await\s*writeToEditor/);
+});
