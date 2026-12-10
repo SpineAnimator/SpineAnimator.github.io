@@ -204,7 +204,19 @@ try{
   if(platform==="MacIntel")assert.match(help,/SpineMaskInstaller[.]app/);
   await installPage.close();
  }
- const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
+ const fallbackPage=await browser.newPage({viewport:{width:1200,height:800}});
+  await fallbackPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+  await fallbackPage.locator("#open-editor").click();
+  await fallbackPage.waitForFunction(()=>document.querySelector("#bridge-fallback")?.hidden===false,{timeout:6000});
+  assert.match(await fallbackPage.locator("#bridge-status").textContent(),/Live Spine Editor connection unavailable/);
+  assert.equal(await fallbackPage.locator("#bridge-fallback-help").isVisible(),true,
+   "a missing local bridge must expose the saved-project import route instead of ending in a dead end");
+  const folderChooser=fallbackPage.waitForEvent("filechooser");
+  await fallbackPage.locator("#bridge-fallback").click();
+  assert.equal((await folderChooser).isMultiple(),true,
+   "the fallback must select the complete project folder and preserve texture paths");
+  await fallbackPage.close();
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
  const errors=[];page.on("pageerror",error=>errors.push(String(error)));
  await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
  assert.equal(await page.locator("#scene-select-mode").count(),0);

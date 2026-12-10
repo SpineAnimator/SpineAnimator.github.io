@@ -245,6 +245,8 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <div class="row bridge-actions">
           <button id="bridge-refresh" type="button">Import open Spine project</button>
           <button id="bridge-choose" type="button">Choose local Spine project</button>
+          <button id="bridge-fallback" type="button" hidden>Choose saved project folder / ZIP</button>
+          <p id="bridge-fallback-help" class="status" hidden>Direct access to an open Spine Editor session requires the local Bridge. Without it, choose the saved project folder or ZIP; the tool will import it through Spine Editor 4.3.26.</p>
         </div>
         <details class="helper" id="bridge-setup" hidden>
           <summary>Bridge setup</summary>
