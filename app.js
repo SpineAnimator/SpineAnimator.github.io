@@ -504,7 +504,7 @@
         if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
         const original = canvasOf(layer.imageData || layer.canvas || layer);
         if (!original) continue;
-        const canvas = document.createElement('canvas');
+        let canvas = document.createElement('canvas');
         canvas.width = original.width; canvas.height = original.height;
         const context = canvas.getContext('2d');
         context.globalAlpha = alpha; context.drawImage(original, 0, 0);
@@ -515,12 +515,19 @@
           data: context.getImageData(0, 0, canvas.width, canvas.height).data,
           effects: layer.effects
         });
-        context.putImageData(new ImageData(effectResult.data, canvas.width, canvas.height), 0, 0);
+        const effectWidth = Number(effectResult.width) || canvas.width;
+        const effectHeight = Number(effectResult.height) || canvas.height;
+        const effectOffset = effectResult.offset || { x: 0, y: 0 };
+        const effectCanvas = document.createElement('canvas');
+        effectCanvas.width = effectWidth; effectCanvas.height = effectHeight;
+        const effectContext = effectCanvas.getContext('2d');
+        effectContext.putImageData(new ImageData(new Uint8ClampedArray(effectResult.data), effectWidth, effectHeight), 0, 0);
+        canvas = effectCanvas;
         let id = String(layer.name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
         const base = id; let suffix = 1;
         while (names.has(id)) id = base + '_' + suffix++;
         names.add(id);
-        const bounds = { x: Number(layer.left || 0), y: Number(layer.top || 0), width: canvas.width, height: canvas.height };
+        const bounds = { x: Number(layer.left || 0) + Number(effectOffset.x || 0), y: Number(layer.top || 0) + Number(effectOffset.y || 0), width: canvas.width, height: canvas.height };
         layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
         const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
