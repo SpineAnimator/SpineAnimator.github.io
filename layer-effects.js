@@ -138,12 +138,12 @@
     if(![color.r,color.g,color.b].every(Number.isFinite)||[color.r,color.g,color.b].some(v=>v<0||v>255))
       throw new Error('dropShadow requires an RGB color in 0..255');
     const radius=Math.ceil(size),blurPadding=radius*2+1,rad=angle*Math.PI/180;
-    const dx=Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
+    // Photoshop stores the light direction; the cast shadow travels away from it.
+    const dx=-Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
     const shiftX=Math.round(dx),shiftY=Math.round(dy);
-    const padLeft=blurPadding+Math.ceil(Math.max(0,-dx));
-    const padRight=blurPadding+Math.ceil(Math.max(0,dx));
-    const padTop=blurPadding+Math.ceil(Math.max(0,-dy));
-    const padBottom=blurPadding+Math.ceil(Math.max(0,dy));
+    // Keep the source and the complete blur footprint inside a symmetric expanded canvas.
+    const padding=blurPadding+Math.ceil(Math.max(Math.abs(dx),Math.abs(dy)));
+    const padLeft=padding,padRight=padding,padTop=padding,padBottom=padding;
     const outWidth=width+padLeft+padRight,outHeight=height+padTop+padBottom;
     if(outWidth*outHeight>64*1024*1024)throw new Error('dropShadow expanded canvas exceeds the pixel limit');
     const mask=new Float32Array(outWidth*outHeight);
