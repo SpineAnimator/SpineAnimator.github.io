@@ -112,22 +112,11 @@
     }
     return out;
   }
-  function rasterizeDropShadow(data,width,height,effect,resolutionScale=1){
+  function rasterizeDropShadow(data,width,height,effect){
     if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('blendMode='+effect.blendMode);
-    // ag-psd exposes measurements as {value, units}; Pixels are already in
-    // document pixels, while unitless legacy values use the document scale.
-    const measurement=(raw,fallback=NaN)=>{
-      if(raw&&typeof raw==='object'&&Number.isFinite(raw.value)){
-        const units=String(raw.units||'').toLowerCase();
-        if(units==='pixels'||units==='pixel'||units==='px')return raw.value;
-        if(units==='points'||units==='point'||units==='pt')return raw.value*resolutionScale;
-        return raw.value*resolutionScale;
-      }
-      return Number.isFinite(raw)?raw*resolutionScale:fallback;
-    };
-    const size=measurement(effect.size),distance=measurement(effect.distance),angle=finite(effect.angle,NaN);
+    const size=finite(effect.size,NaN),distance=finite(effect.distance,NaN),angle=finite(effect.angle,NaN);
     let opacity=finite(effect.opacity,1);
-    const choke=measurement(effect.choke,0);
+    const choke=finite(effect.choke,0);
     if(opacity>1)opacity/=255;
     if(!Number.isFinite(size)||size<0||size>128||!Number.isFinite(distance)||distance<0||distance>4096||
        !Number.isFinite(angle)||!Number.isFinite(choke)||choke<0||choke>100||!Number.isFinite(opacity)||opacity<0||opacity>1)
@@ -205,7 +194,7 @@
     }
     for(const item of shadows){
       try{
-        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect,finite(input.resolutionScale,1));
+        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect);
         data=result.data;outputWidth=result.width;outputHeight=result.height;
         offset={x:offset.x+result.offset.x,y:offset.y+result.offset.y};
         if(!applied.includes('dropShadow'))applied.push('dropShadow');
