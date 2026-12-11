@@ -303,9 +303,9 @@ function drawMeshTriangle(ctx,item,triangle,scale,minX,maxY){
  const affine=triangleAffineTransform(source,target);if(!affine)return;
  const [a,b,c,d,e,f]=affine;
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.moveTo(...target[0]);ctx.lineTo(...target[1]);ctx.lineTo(...target[2]);ctx.closePath();ctx.clip();
- ctx.setTransform(a,b,c,d,e,f);ctx.drawImage(item.im,0,0);ctx.restore();
+ ctx.setTransform(a,b,c,d,e,f);ctx.drawImage(item.maskImage||item.im,0,0);ctx.restore();
 }
-function composeSelectedArtwork(entries){
+function composeSelectedArtwork(entries,colorSelections=state.colorSelections){
  const slots=state.json.slots||[],bones=state.json.bones||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
  const names=selectedSlots.map(n=>slots.find(s=>s.name===n).bone),clipBone=commonBone(names,bd);if(!clipBone)throw Error("No common parent bone was found.");
  for(const name of names){let bone=bd.bones.get(name);while(bone){if(bone.transform&&bone.transform!=="normal")throw Error("Multi-bone masking does not yet support the inheritance mode "+bone.transform+" on bone "+bone.name+".");bone=bone.parent?bd.bones.get(bone.parent):null;}}
@@ -314,6 +314,9 @@ function composeSelectedArtwork(entries){
   const c=e.choice,slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);
   if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");
   const im=asset.image,d=c.data||{},slotIndex=slots.findIndex(s=>s.name===slot.name),boneIndex=bones.findIndex(b=>b.name===slot.bone);
+  const targetKey=colorSelectionTargetKey({slot:c.slot,attachment:c.attachment,skin:c.skin||"default",path:c.path||""});
+  const rules=colorSelections.filter(rule=>colorSelectionTargetKey(rule.target)===targetKey);
+  const maskImage=colorFilteredArtwork(im,rules);
   if(boneIndex<0)throw Error("Selected attachment references a missing slot bone: "+slot.bone);
   const isMesh=["mesh","linkedmesh","weightedmesh"].includes(String(c.type||"").toLowerCase());
   if(isMesh){
@@ -321,19 +324,19 @@ function composeSelectedArtwork(entries){
     const name=bones[index]?.name,world=name&&bd.cache.get(name);if(!world)throw Error("Mesh references an unknown bone index: "+index);
     return pointThroughMatrix(multiplyMatrix(inv,world),[x,y]);
    }});
-   items.push({im,mesh:geometry,corners:geometry.vertices,boneName:slot.bone,slotIndex,meshAttachment:true});
+   items.push({entry:e,choice:c,slot,im,maskImage,file:asset.file,mesh:geometry,corners:geometry.vertices,boneName:slot.bone,slotIndex,meshAttachment:true});
   }else{
    const w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
    const a=co*w*sx/im.width,b=si*w*sx/im.width,cc=si*h*sy/im.height,dd=-co*h*sy/im.height,x=Number(d.x)||0,y=Number(d.y)||0;
    const attach=[a,b,cc,dd,x-a*im.width/2-cc*im.height/2,y-b*im.width/2-dd*im.height/2],m=multiplyMatrix(inv,multiplyMatrix(bd.cache.get(slot.bone),attach));
    const corners=[[0,0],[im.width,0],[0,im.height],[im.width,im.height]].map(([px,py])=>pointThroughMatrix(m,[px,py]));
-   items.push({im,m,corners,boneName:slot.bone,slotIndex,meshAttachment:false});
+   items.push({entry:e,choice:c,slot,im,maskImage,file:asset.file,m,corners,boneName:slot.bone,slotIndex,meshAttachment:false});
   }
  }
  const xs=items.flatMap(x=>x.corners.map(p=>p[0])),ys=items.flatMap(x=>x.corners.map(p=>p[1])),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),scale=Math.min(1,1400/Math.max(maxX-minX,maxY-minY)),width=Math.max(1,Math.ceil((maxX-minX)*scale)),height=Math.max(1,Math.ceil((maxY-minY)*scale));
  if(width*height>2400000)throw Error("Selected artwork too large.");
  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;const ctx=canvas.getContext("2d",{willReadFrequently:true});
- for(const item of items){if(item.meshAttachment){for(let i=0;i<item.mesh.triangles.length;i+=3)drawMeshTriangle(ctx,item,item.mesh.triangles.slice(i,i+3),scale,minX,maxY);}else{const m=item.m;ctx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,(m[4]-minX)*scale,(maxY-m[5])*scale);ctx.drawImage(item.im,0,0);}}
+ for(const item of items){if(item.meshAttachment){for(let i=0;i<item.mesh.triangles.length;i+=3)drawMeshTriangle(ctx,item,item.mesh.triangles.slice(i,i+3),scale,minX,maxY);}else{const m=item.m;ctx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,(m[4]-minX)*scale,(maxY-m[5])*scale);ctx.drawImage(item.maskImage||item.im,0,0);}}
  ctx.setTransform(1,0,0,1,0,0);
  return{canvas,minX,maxY,scale,clipBone,selectedSlots,firstSlot:selectedSlots[0],lastSlot:selectedSlots.at(-1),items,boneData:bd};
 }
