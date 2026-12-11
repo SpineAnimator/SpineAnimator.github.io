@@ -65,7 +65,7 @@ function clearResult() {
 const COLOR_SAMPLE_TOLERANCE = 24;
 function colorSelectionTargetKey(target){
  if(!target||typeof target.slot!=="string"||typeof target.attachment!=="string")return "";
- return [target.slot,target.attachment,target.skin||"default",target.path||""].join("\\u0000");
+ return [target.slot,target.attachment,target.skin||"default",target.path||""].join("\u0000");
 }
 function selectedColorEntries(){
  const targets=new Map();
