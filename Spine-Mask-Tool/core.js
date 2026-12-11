@@ -1032,3 +1032,65 @@ export function findAtlasRegion(atlases, choice) {
   }
   return best[0];
 }
+
+
+// Decode Spine JSON mesh geometry into setup-pose world coordinates.
+// transformBone(index, x, y) must return [worldX, worldY] for a bone-local point.
+export function decodeSpineMeshGeometry(meshData, { boneCount, slotBoneIndex, transformBone } = {}) {
+  if (!meshData || typeof meshData !== "object") throw new TypeError("Spine mesh attachment data is required.");
+  if (typeof transformBone !== "function") throw new TypeError("A bone transform callback is required.");
+  const rawVertices = meshData.vertices;
+  const uvs = meshData.uvs;
+  const triangles = meshData.triangles;
+  if (!Array.isArray(rawVertices) || !Array.isArray(uvs) || !Array.isArray(triangles) ||
+      !uvs.length || uvs.length % 2 || rawVertices.length === 0) {
+    throw new Error("Mesh vertices, UVs, or triangles are malformed.");
+  }
+  const vertexCount = uvs.length / 2;
+  const weighted = String(meshData.type || "").toLowerCase() === "weightedmesh" ||
+    rawVertices.length !== uvs.length;
+  const vertices = [];
+  if (!weighted) {
+    if (rawVertices.length !== uvs.length || !Number.isInteger(slotBoneIndex) || slotBoneIndex < 0) {
+      throw new Error("Unweighted mesh vertex count or slot bone is invalid.");
+    }
+    for (let i = 0; i < rawVertices.length; i += 2) {
+      const x = Number(rawVertices[i]), y = Number(rawVertices[i + 1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Mesh contains a non-finite vertex.");
+      const point = transformBone(slotBoneIndex, x, y);
+      if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))
+        throw new Error("Mesh bone transform returned an invalid point.");
+      vertices.push(point);
+    }
+  } else {
+    let cursor = 0;
+    while (cursor < rawVertices.length) {
+      const influenceCount = Number(rawVertices[cursor++]);
+      if (!Number.isInteger(influenceCount) || influenceCount < 1 || cursor + influenceCount * 4 > rawVertices.length)
+        throw new Error("Weighted mesh vertex influence stream is malformed.");
+      let worldX = 0, worldY = 0, totalWeight = 0;
+      for (let j = 0; j < influenceCount; j++) {
+        const boneIndex = Number(rawVertices[cursor++]);
+        const x = Number(rawVertices[cursor++]), y = Number(rawVertices[cursor++]);
+        const weight = Number(rawVertices[cursor++]);
+        if (!Number.isInteger(boneIndex) || boneIndex < 0 || boneIndex >= boneCount ||
+            !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(weight) || weight < 0)
+          throw new Error("Weighted mesh contains an invalid bone influence.");
+        const point = transformBone(boneIndex, x, y);
+        if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))
+          throw new Error("Weighted mesh bone transform returned an invalid point.");
+        worldX += point[0] * weight;
+        worldY += point[1] * weight;
+        totalWeight += weight;
+      }
+      if (Math.abs(totalWeight - 1) > 0.001) throw new Error("Weighted mesh influence weights must sum to 1.");
+      vertices.push([worldX, worldY]);
+    }
+    if (vertices.length !== vertexCount) throw new Error("Weighted mesh vertex count does not match its UV count.");
+  }
+  for (const value of uvs) if (!Number.isFinite(Number(value))) throw new Error("Mesh contains a non-finite UV.");
+  for (const index of triangles) if (!Number.isInteger(Number(index)) || Number(index) < 0 || Number(index) >= vertexCount)
+    throw new Error("Mesh triangle index is outside the vertex array.");
+  if (triangles.length % 3) throw new Error("Mesh triangle list must contain complete triangles.");
+  return { vertices, uvs: uvs.map(Number), triangles: triangles.map(Number), weighted };
+}
