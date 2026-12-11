@@ -579,11 +579,33 @@ export function availableRegions(json) {
   if (!json || !Array.isArray(json.slots)) return result;
   const skins = Array.isArray(json.skins) ? json.skins :
     Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
-  for (const skin of skins) for (const [slot, names] of Object.entries(skin.attachments || {}))
-    for (const [attachment, data] of Object.entries(names || {}))
-      if (!data.type || data.type === "region") result.push({
-        skin: skin.name || "default", slot, attachment, path: data.path || attachment, data
-      });
+  const drawableTypes = new Set(["region", "mesh", "linkedmesh", "weightedmesh"]);
+  for (const skin of skins) {
+    const bySlot = skin.attachments || {};
+    for (const [slot, names] of Object.entries(bySlot)) {
+      for (const [attachment, raw] of Object.entries(names || {})) {
+        const data = raw || {};
+        const type = String(data.type || "region").toLowerCase();
+        if (!drawableTypes.has(type)) continue;
+        // Linked meshes inherit the texture path from their parent mesh when
+        // Spine omits an explicit path. Resolve within this skin/slot first.
+        let parent = data.parent;
+        let parentData = parent ? names?.[parent] : null;
+        if (!parentData && parent) {
+          for (const candidateSkin of skins) {
+            parentData = candidateSkin.attachments?.[slot]?.[parent];
+            if (parentData) break;
+          }
+        }
+        const path = data.path || parentData?.path || parent || attachment;
+        result.push({
+          skin: skin.name || "default", slot, attachment, path, type, data,
+          parent: data.parent || null,
+          maskable: true
+        });
+      }
+    }
+  }
   return result;
 }
 
