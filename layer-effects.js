@@ -114,27 +114,35 @@
   }
   function spreadAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const whole=Math.floor(radius),fraction=radius-whole;
-    const horizontal=new Float32Array(source.length),output=new Float32Array(source.length);
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      let value=0;
-      for(let k=-whole;k<=whole;k++){const xx=x+k;if(xx>=0&&xx<width)value=Math.max(value,source[y*width+xx]);}
-      if(fraction>0){
-        const left=x-whole-1,right=x+whole+1;
-        if(left>=0)value=Math.max(value,source[y*width+left]*fraction);
-        if(right<width)value=Math.max(value,source[y*width+right]*fraction);
+    const whole=Math.floor(radius),fraction=radius-whole,maxOffset=whole+(fraction>0?1:0);
+    const output=new Float32Array(source.length),deque=new Int32Array(width);
+    for(let dy=-maxOffset;dy<=maxOffset;dy++){
+      const absY=Math.abs(dy),verticalWeight=absY<=whole?1:fraction;
+      const horizontalRadius=absY<=whole?Math.sqrt(Math.max(0,radius*radius-absY*absY)):0;
+      const horizontalWhole=Math.floor(horizontalRadius),horizontalFraction=horizontalRadius-horizontalWhole;
+      for(let sy=0;sy<height;sy++){
+        const row=sy*width;let head=0,tail=0,nextAdd=0;
+        const targetY=sy-dy;
+        if(targetY<0||targetY>=height)continue;
+        const targetRow=targetY*width;
+        for(let x=0;x<width;x++){
+          const right=Math.min(width-1,x+horizontalWhole);
+          while(nextAdd<=right){
+            const value=source[row+nextAdd];
+            while(tail>head&&source[row+deque[tail-1]]<=value)tail--;
+            deque[tail++]=nextAdd++;
+          }
+          const left=x-horizontalWhole;
+          while(tail>head&&deque[head]<left)head++;
+          let value=tail>head?source[row+deque[head]]:0;
+          if(horizontalFraction>0){
+            const before=x-horizontalWhole-1,after=x+horizontalWhole+1;
+            if(before>=0)value=Math.max(value,source[row+before]*horizontalFraction);
+            if(after<width)value=Math.max(value,source[row+after]*horizontalFraction);
+          }
+          output[targetRow+x]=Math.max(output[targetRow+x],value*verticalWeight);
+        }
       }
-      horizontal[y*width+x]=value;
-    }
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      let value=0;
-      for(let k=-whole;k<=whole;k++){const yy=y+k;if(yy>=0&&yy<height)value=Math.max(value,horizontal[yy*width+x]);}
-      if(fraction>0){
-        const top=y-whole-1,bottom=y+whole+1;
-        if(top>=0)value=Math.max(value,horizontal[top*width+x]*fraction);
-        if(bottom<height)value=Math.max(value,horizontal[bottom*width+x]*fraction);
-      }
-      output[y*width+x]=value;
     }
     return output;
   }
