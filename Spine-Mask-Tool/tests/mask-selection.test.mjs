@@ -183,9 +183,15 @@ test("lists region, mesh, linked mesh and weighted mesh attachments across every
     ["default","body","armor","mesh"],
     ["alternate","face","face_mesh","linkedmesh"],
     ["alternate","face","face_base","mesh"],
+    ["alternate","face","hitbox","boundingbox"],
+    ["alternate","face","guide","path"],
+    ["alternate","face","mask","clipping"],
     ["alternate","face","weighted","weightedmesh"]
   ]);
   assert.equal(choices.find(x=>x.attachment==="face_mesh").path,"face_base");
+  assert.equal(choices.find(x=>x.attachment==="face_mesh").maskable,true);
+  assert.equal(choices.find(x=>x.attachment==="weighted").maskable,true);
   assert.equal(choices.find(x=>x.attachment==="hitbox").maskable,false);
   assert.equal(choices.find(x=>x.attachment==="guide").maskable,false);
+  assert.equal(choices.find(x=>x.attachment==="mask").maskable,false);
 });
