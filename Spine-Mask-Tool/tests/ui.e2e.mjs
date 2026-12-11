@@ -193,11 +193,11 @@ try{
    Object.defineProperty(navigator,"platform",{get:()=>value,configurable:true});
   },platform);
   await installPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
-  await installPage.waitForFunction(()=>document.querySelector("#bridge-install")?.textContent.includes("one-click"));
+  await installPage.waitForFunction(()=>document.querySelector("#bridge-install")?.textContent==="Install Bridge");
   const link=installPage.locator("#quick-install-bridge");
   assert.ok((await link.getAttribute("href"))?.endsWith(asset),
    "the installer link must match "+platform);
-  assert.equal(await link.textContent(),"Download one-click installer");
+  assert.equal(await link.textContent(),"Install Bridge");
   // The setup details live in the advanced panel, hidden in the default simple view.
   const help=await installPage.locator("#bridge-setup").textContent();
   assert.match(help,/do not install an extension or agent separately/i);
