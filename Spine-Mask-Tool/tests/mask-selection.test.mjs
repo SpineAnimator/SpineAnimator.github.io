@@ -168,7 +168,7 @@ test("lists region, mesh, linked mesh and weighted mesh attachments across every
       {name:"alternate",attachments:{
         face:{
           face_mesh:{type:"linkedmesh",path:"face",parent:"face_base"},
-          face_base:{type:"mesh",path:"face_base",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[0,0,10,0,10,10]},
+          face_base:{type:"mesh",path:"face_base",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[0,0,10,0,10,10]},\n          hitbox:{type:"boundingbox",vertexCount:4,vertices:[0,0,10,0,10,10,0,10]},\n          guide:{type:"path",closed:false,constantSpeed:true,vertices:[0,0,10,10]},\n          mask:{type:"clipping",end:"face"},
           weighted:{type:"weightedmesh",path:"weighted",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[1,0,0,1,1,0,0,1,1,0,0,1]}
         }
       }}
@@ -182,5 +182,5 @@ test("lists region, mesh, linked mesh and weighted mesh attachments across every
     ["alternate","face","face_base","mesh"],
     ["alternate","face","weighted","weightedmesh"]
   ]);
-  assert.equal(choices.find(x=>x.attachment==="face_mesh").path,"face_base");
+  assert.equal(choices.find(x=>x.attachment==="face_mesh").path,"face_base");\n  assert.equal(choices.find(x=>x.attachment==="hitbox").maskable,false);\n  assert.equal(choices.find(x=>x.attachment==="guide").maskable,false);
 });
