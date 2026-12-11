@@ -197,6 +197,14 @@ test("lists region, mesh, linked mesh and weighted mesh attachments across every
 });
 
 
+test("selection tree keeps slots whose bone reference is missing or unreachable", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /const renderedSlots\s*=\s*new Set\(\)/);
+  assert.match(app, /renderedSlots\.add\(slot\.name\)/);
+  assert.match(app, /slots\.filter\(slot\s*=>\s*!renderedSlots\.has\(slot\.name\)\)/);
+  assert.match(app, /Unassigned \/ missing bone/);
+});
+
 test("Spine 4.3 linked meshes resolve source, source slot, skin, and inherited mesh geometry", async () => {
   const core = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
   const json = {
