@@ -28,12 +28,12 @@ function configureBridgeDownload() {
     link.removeAttribute("download");
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = "Install Bridge";
+    link.textContent = "Download one-click installer";
   }
 }
 configureBridgeDownload();
 function reflectBridgeInstall() {
-  const label = bridgeNeedsUpdate ? "Update Bridge" : "Install Bridge";
+  const label = bridgeNeedsUpdate ? "Update Bridge" : "Download one-click installer";
   for (const id of ["quick-install-bridge", "bridge-install"]) {
     const link = $(id);
     if (!link) continue;
