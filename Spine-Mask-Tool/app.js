@@ -780,7 +780,7 @@ async function importProjectFiles(fileList, replace=false) {
       // Ask the local one-click Bridge to choose the matching saved/open project
       // and read its skeleton plus assets; never upload project bytes to a server.
       await connectEditor(false,true);
-      if(bridgeNeedsUpdate)throw Error("Bridge update required: install the latest one-click Bridge package and restart the dedicated browser.");
+      if(bridgeNeedsUpdate)throw Error("Bridge update required. On macOS press Cmd+Q to quit the dedicated browser completely, then run the latest Bridge installer again and reopen it.");
       if(!state.json||!state.images.length||!state.bridge)
         throw Error("The local Spine Bridge did not return the selected project and its textures.");
       state.base=basename(spineFiles[0].name);
