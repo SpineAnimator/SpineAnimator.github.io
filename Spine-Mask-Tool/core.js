@@ -615,7 +615,7 @@ export function availableRegions(json) {
 export function getUnambiguousRegionIndex(regions) {
   if (!Array.isArray(regions) || regions.length !== 1) return -1;
   const region = regions[0]?.choice || regions[0];
-  if (!region ||
+  if (!region || (region.type && region.type !== "region") ||
       typeof region.slot !== "string" || !region.slot.trim() ||
       typeof region.attachment !== "string" || !region.attachment.trim() ||
       typeof region.path !== "string" || !region.path.trim()) return -1;
