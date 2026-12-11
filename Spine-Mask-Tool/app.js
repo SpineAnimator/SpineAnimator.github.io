@@ -501,6 +501,21 @@ function handleSceneColorPick(event){
  state.editorOpenResult=null;state.actionErrorLabel=null;clearResult();
  renderScenePreview();renderColorSelections();updateMakeButton();
 }
+sceneCanvas.addEventListener("click",handleSceneColorPick);
+$("color-picks").addEventListener("click",event=>{
+ const button=event.target.closest("button[data-color-index]");if(!button)return;
+ const index=Number(button.dataset.colorIndex);
+ if(!Number.isInteger(index)||index<0||index>=state.colorSelections.length)return;
+ state.colorSelections.splice(index,1);state.editorOpenResult=null;clearResult();
+ renderScenePreview();renderColorSelections();updateMakeButton();
+ status("Removed color sample. Press Make Mask to update the contour.");
+});
+$("clear-color-picks").addEventListener("click",()=>{
+ if(!state.colorSelections.length)return;
+ state.colorSelections=[];state.editorOpenResult=null;clearResult();
+ renderScenePreview();renderColorSelections();updateMakeButton();
+ status("Cleared all eyedropper color rules. Press Make Mask to rebuild the silhouette.");
+});
 function pointThroughMatrix(matrix,point){
  return[
   matrix[0]*point[0]+matrix[2]*point[1]+matrix[4],
