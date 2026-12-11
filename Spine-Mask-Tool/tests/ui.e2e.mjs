@@ -110,7 +110,7 @@ async function importAtlasFixture(page) {
   {name:"total win.atlas",mimeType:"text/plain",buffer:Buffer.from(atlas)}
  ]);
  await page.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
+  const canvas=document.querySelector("#preview");
   if(!canvas)return false;
   const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
   let colored=0;
@@ -129,7 +129,7 @@ async function saveAtlasZip(download,outDir) {
 }
 async function findSceneColorPoints(page){
  return page.evaluate(()=>{
-  const canvas=document.querySelector("#scene-preview");
+  const canvas=document.querySelector("#preview");
   const rect=canvas.getBoundingClientRect();
   const fit=Math.min(rect.width/canvas.width,rect.height/canvas.height);
   const drawWidth=canvas.width*fit,drawHeight=canvas.height*fit;
@@ -208,7 +208,7 @@ try{
   assert.ok(hierarchyRows.some(label=>label.trim()===name),"imported Spine hierarchy is missing "+name+": "+JSON.stringify(hierarchyRows));
  let picks=await findSceneColorPoints(page);
  assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
- const scene=page.locator("#scene-preview");
+ const scene=page.locator("#preview");
  await scene.click({position:picks.blue});
  await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
  // Adding a color chip can resize the responsive preview; recalculate the
@@ -243,7 +243,7 @@ try{
  await importAtlasFixture(page);
  let atlasPicks=await findSceneColorPoints(page);
  assert.ok(atlasPicks.red&&atlasPicks.blue,"packed atlas artwork must render in full-scene preview");
- const atlasScene=page.locator("#scene-preview");
+ const atlasScene=page.locator("#preview");
  await atlasScene.click({position:atlasPicks.blue});
  await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
  atlasPicks=await findSceneColorPoints(page);
@@ -299,7 +299,7 @@ try{
   name:"fixture.spine",mimeType:"application/octet-stream",buffer:Buffer.from("native Spine project fixture")
  });
  await nativePage.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
+  const canvas=document.querySelector("#preview");
   if(!canvas)return false;
   const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
   let colored=0;
