@@ -299,10 +299,11 @@ function drawMeshTriangle(ctx,item,triangle,scale,minX,maxY,offsetX=0,offsetY=0)
 }
 function composeSelectedArtwork(entries,colorSelections=state.colorSelections){
  const slots=state.json.slots||[],bones=state.json.bones||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
+ const orderedEntries=[...entries].sort((a,b)=>slots.findIndex(s=>s.name===a.choice.slot)-slots.findIndex(s=>s.name===b.choice.slot));
  const names=selectedSlots.map(n=>slots.find(s=>s.name===n).bone),clipBone=commonBone(names,bd);if(!clipBone)throw Error("No common parent bone was found.");
  for(const name of names){let bone=bd.bones.get(name);while(bone){if(bone.transform&&bone.transform!=="normal")throw Error("Multi-bone masking does not yet support the inheritance mode "+bone.transform+" on bone "+bone.name+".");bone=bone.parent?bd.bones.get(bone.parent):null;}}
  const inv=invertMatrix(bd.cache.get(clipBone)),items=[];
- for(const e of entries){
+ for(const e of orderedEntries){
   const c=e.choice,slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);
   if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");
   const im=asset.image,d=c.data||{},slotIndex=slots.findIndex(s=>s.name===slot.name),boneIndex=bones.findIndex(b=>b.name===slot.bone);
