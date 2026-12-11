@@ -209,7 +209,7 @@ try{
  await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
  assert.equal(await page.locator("#scene-select-mode").count(),0);
  assert.equal(await page.locator("#scene-color-mode").count(),0);
- const hierarchyPanel=page.locator(".selection-panel[aria-label="Spine hierarchy"]");
+ const hierarchyPanel=page.locator('.selection-panel[aria-label="Spine hierarchy"]');
  assert.equal(await hierarchyPanel.count(),1,"the real Spine hierarchy panel must exist");
  assert.ok(await hierarchyPanel.isVisible(),"the hierarchy panel must be visible in the default site view");
  assert.equal(await page.locator("#selection-tree").count(),1);
