@@ -74,13 +74,16 @@ async function importFixture(page){
   {name:"eyes.png",mimeType:"image/png",buffer:colorFixturePng()}
  ]);
  await page.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
-  if(!canvas)return false;
-  const data=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  let colored=0;
-  for(let i=0;i<data.length;i+=4)if(data[i]>100||data[i+2]>100)colored++;
-  return colored>500;
+  const tree=document.querySelector("#selection-tree");
+  if(!tree)return false;
+  const content=tree.textContent||"";
+  return ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"].every(name=>content.includes(name));
  });
+ const visibleNames=await page.locator("#selection-tree").innerText();
+ for(const name of ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"])
+  assert.ok(visibleNames.includes(name),`Imported hierarchy is missing ${name}`);
+ assert.equal(await page.locator("#selection-tree input[type=checkbox]").count(),7,
+  "Every bone and slot in the imported Spine JSON must have a hierarchy control");
 }
 
 function atlasSkeleton() {
