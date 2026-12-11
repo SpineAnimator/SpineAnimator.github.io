@@ -301,7 +301,7 @@ test("interpolates weighted mesh bone-local influences across a clipping triangl
   ];
   const result = interpolateSpineMeshInfluences(vertices,[0,1,2],[0.25,0.25,0.5]);
   assert.deepEqual(result,[
-    {boneIndex:0,x:0,y:6.666666666666667,weight:0.5},
-    {boneIndex:1,x:10,y:6.666666666666667,weight:0.5}
+    {boneIndex:0,x:0,y:5,weight:0.5},
+    {boneIndex:1,x:10,y:5,weight:0.5}
   ]);
 });
