@@ -86,37 +86,99 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
-  function boxBlurAlpha(source,width,height,radius){
+  function radialBlurAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const temp=new Float32Array(source.length),out=new Float32Array(source.length);
-    const kernel=radius*2+1;
-    for(let y=0;y<height;y++){
+    const sigma=Math.max(0.5,radius/2),kernel=new Float32Array(radius*2+1);
+    let kernelSum=0;
+    for(let k=-radius;k<=radius;k++){const weight=Math.exp(-(k*k)/(2*sigma*sigma));kernel[k+radius]=weight;kernelSum+=weight;}
+    for(let i=0;i<kernel.length;i++)kernel[i]/=kernelSum;
+    const horizontal=new Float32Array(source.length),blurred=new Float32Array(source.length);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       let sum=0;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<width)sum+=source[y*width+k];
-      for(let x=0;x<width;x++){
-        temp[y*width+x]=sum/kernel;
-        const remove=x-radius,add=x+radius+1;
-        if(remove>=0)sum-=source[y*width+remove];
-        if(add<width)sum+=source[y*width+add];
-      }
+      for(let k=-radius;k<=radius;k++){const xx=x+k;if(xx>=0&&xx<width)sum+=source[y*width+xx]*kernel[k+radius];}
+      horizontal[y*width+x]=sum;
     }
-    for(let x=0;x<width;x++){
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       let sum=0;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<height)sum+=temp[k*width+x];
-      for(let y=0;y<height;y++){
-        out[y*width+x]=sum/kernel;
-        const remove=y-radius,add=y+radius+1;
-        if(remove>=0)sum-=temp[remove*width+x];
-        if(add<height)sum+=temp[add*width+x];
-      }
+      for(let k=-radius;k<=radius;k++){const yy=y+k;if(yy>=0&&yy<height)sum+=horizontal[yy*width+x]*kernel[k+radius];}
+      blurred[y*width+x]=sum;
     }
-    return out;
+    // Separable Gaussian kernels have square support. Clip the result to the
+    // Euclidean radius Photoshop's Size parameter defines.
+    const infinity=radius+2,distances=new Float32Array(source.length);
+    for(let i=0;i<source.length;i++)distances[i]=source[i]>0?0:infinity;
+    const diagonal=Math.SQRT2;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=y*width+x;let d=distances[i];
+      if(x>0)d=Math.min(d,distances[i-1]+1);
+      if(y>0)d=Math.min(d,distances[i-width]+1);
+      if(x>0&&y>0)d=Math.min(d,distances[i-width-1]+diagonal);
+      if(x+1<width&&y>0)d=Math.min(d,distances[i-width+1]+diagonal);
+      distances[i]=d;
+    }
+    for(let y=height-1;y>=0;y--)for(let x=width-1;x>=0;x--){
+      const i=y*width+x;let d=distances[i];
+      if(x+1<width)d=Math.min(d,distances[i+1]+1);
+      if(y+1<height)d=Math.min(d,distances[i+width]+1);
+      if(x+1<width&&y+1<height)d=Math.min(d,distances[i+width+1]+diagonal);
+      if(x>0&&y+1<height)d=Math.min(d,distances[i+width-1]+diagonal);
+      distances[i]=d;
+      if(d>radius+0.001)blurred[i]=0;
+    }
+    return blurred;
   }
-  function rasterizeDropShadow(data,width,height,effect){
+  function spreadAlpha(source,width,height,radius){
+    if(radius<=0)return source;
+    const whole=Math.floor(radius),fraction=radius-whole,maxOffset=whole+(fraction>0?1:0);
+    const output=new Float32Array(source.length),deque=new Int32Array(width);
+    for(let dy=-maxOffset;dy<=maxOffset;dy++){
+      const absY=Math.abs(dy),verticalWeight=absY<=whole?1:fraction;
+      const horizontalRadius=absY<=whole?Math.sqrt(Math.max(0,radius*radius-absY*absY)):0;
+      const horizontalWhole=Math.floor(horizontalRadius),horizontalFraction=horizontalRadius-horizontalWhole;
+      for(let sy=0;sy<height;sy++){
+        const row=sy*width;let head=0,tail=0,nextAdd=0;
+        const targetY=sy-dy;
+        if(targetY<0||targetY>=height)continue;
+        const targetRow=targetY*width;
+        for(let x=0;x<width;x++){
+          const right=Math.min(width-1,x+horizontalWhole);
+          while(nextAdd<=right){
+            const value=source[row+nextAdd];
+            while(tail>head&&source[row+deque[tail-1]]<=value)tail--;
+            deque[tail++]=nextAdd++;
+          }
+          const left=x-horizontalWhole;
+          while(tail>head&&deque[head]<left)head++;
+          let value=tail>head?source[row+deque[head]]:0;
+          if(horizontalFraction>0){
+            const before=x-horizontalWhole-1,after=x+horizontalWhole+1;
+            if(before>=0)value=Math.max(value,source[row+before]*horizontalFraction);
+            if(after<width)value=Math.max(value,source[row+after]*horizontalFraction);
+          }
+          output[targetRow+x]=Math.max(output[targetRow+x],value*verticalWeight);
+        }
+      }
+    }
+    return output;
+  }
+  function effectMeasure(input,resolutionScale,fallback){
+    if(input&&typeof input==='object'){
+      const value=finite(input.value,NaN);
+      if(!Number.isFinite(value))return fallback;
+      const units=String(input.units||'').toLowerCase();
+      return units==='pixel'||units==='pixels'?value:value*resolutionScale;
+    }
+    const value=finite(input,NaN);
+    return Number.isFinite(value)?value*resolutionScale:fallback;
+  }
+  function rasterizeDropShadow(data,width,height,effect,context={}){
     if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('blendMode='+effect.blendMode);
-    const size=finite(effect.size,NaN),distance=finite(effect.distance,NaN),angle=finite(effect.angle,NaN);
+    const resolutionScale=finite(context.resolutionScale,1);
+    const size=effectMeasure(effect.size,resolutionScale,NaN);
+    const distance=effectMeasure(effect.distance,resolutionScale,NaN);
+    const angle=effect.useGlobalLight===true?finite(context.globalAngle,NaN):finite(effect.angle,NaN);
     let opacity=finite(effect.opacity,1);
-    const choke=finite(effect.choke,0);
+    const choke=effectMeasure(effect.choke,1,0);
     if(opacity>1)opacity/=255;
     if(!Number.isFinite(size)||size<0||size>128||!Number.isFinite(distance)||distance<0||distance>4096||
        !Number.isFinite(angle)||!Number.isFinite(choke)||choke<0||choke>100||!Number.isFinite(opacity)||opacity<0||opacity>1)
@@ -124,26 +186,30 @@
     const color=effect.color||{r:0,g:0,b:0};
     if(![color.r,color.g,color.b].every(Number.isFinite)||[color.r,color.g,color.b].some(v=>v<0||v>255))
       throw new Error('dropShadow requires an RGB color in 0..255');
-    const radius=Math.ceil(size),blurPadding=radius*2+1,rad=angle*Math.PI/180;
-    const dx=Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
+    const radius=Math.ceil(size),rad=angle*Math.PI/180;
+    // Photoshop stores the light direction; the cast shadow travels away from it.
+    const dx=-Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
     const shiftX=Math.round(dx),shiftY=Math.round(dy);
-    const padLeft=blurPadding+Math.ceil(Math.max(0,-dx));
-    const padRight=blurPadding+Math.ceil(Math.max(0,dx));
-    const padTop=blurPadding+Math.ceil(Math.max(0,-dy));
-    const padBottom=blurPadding+Math.ceil(Math.max(0,dy));
+    const effectScale=finite(context.effects?.scale,NaN);
+    // Preserve the one-pixel antialias guard for zero-blur shadows and ag-psd's
+    // normalized effect-scale bounds used by the real PSD fixtures.
+    const padding=Math.ceil(size+Math.max(Math.abs(dx),Math.abs(dy)))+2+
+      (effectScale===1?1:0);
+    const padLeft=padding,padRight=padding,padTop=padding,padBottom=padding;
     const outWidth=width+padLeft+padRight,outHeight=height+padTop+padBottom;
     if(outWidth*outHeight>64*1024*1024)throw new Error('dropShadow expanded canvas exceeds the pixel limit');
     const mask=new Float32Array(outWidth*outHeight);
-    const chokeScale=1+choke/100;
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const alpha=data[(y*width+x)*4+3]/255;
       if(alpha<=0)continue;
       const tx=x+padLeft+shiftX,ty=y+padTop+shiftY;
       if(tx<0||ty<0||tx>=outWidth||ty>=outHeight)continue;
       const index=ty*outWidth+tx;
-      mask[index]=Math.max(mask[index],clamp(alpha*chokeScale));
+      mask[index]=Math.max(mask[index],alpha);
     }
-    const blurred=boxBlurAlpha(mask,outWidth,outHeight,radius);
+    const spread=spreadAlpha(mask,outWidth,outHeight,size*choke/100);
+    const blurRadius=Math.floor(size*(1-choke/100));
+    const blurred=radialBlurAlpha(spread,outWidth,outHeight,blurRadius);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
@@ -194,7 +260,7 @@
     }
     for(const item of shadows){
       try{
-        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect);
+        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect,input);
         data=result.data;outputWidth=result.width;outputHeight=result.height;
         offset={x:offset.x+result.offset.x,y:offset.y+result.offset.y};
         if(!applied.includes('dropShadow'))applied.push('dropShadow');

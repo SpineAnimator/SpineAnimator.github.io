@@ -27,16 +27,16 @@ test("the Make Mask UI wires the safe default and explains empty selection", () 
   assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
   assert.match(app, /const automaticIndex\s*=\s*getUnambiguousRegionIndex\(state\.treeChoices\)/);
   assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
-  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
-  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
+  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*renderScenePreview\(\);renderColorSelections\(\);updateMakeButton\(\)/);
+  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size(?:\s*&&\s*!state\.colorSelections\.length)?\)[\s\S]*?Select an object/);
 });
 
-test("saved .spine import uses the licensed server and skips automatic Bridge probing", () => {
+test("saved .spine import uses the local Bridge to read the project and referenced textures", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /submitSpineProject\(zip,[^,]+,"native-roundtrip"\)/);
-  assert.match(app, /\$\("quick-from-spine"\)\.addEventListener\("click",\s*\(\)\s*=>\s*\{\s*\$\("project-folder"\)\.click\(\)/);
-  assert.match(app, /no Bridge required/i);
-  assert.doesNotMatch(app, /setTimeout\(\(\)=>void connectEditor\(true\),500\)/);
+  assert.match(app, /await connectEditor\(false,true\)/);
+  assert.match(app, /requestBridge\(choose\?"choose_project":"open_project"/);
+  assert.match(app, /The local Spine Bridge did not return the selected project and its textures/);
+  assert.doesNotMatch(app, /convertSpineProjectOnServer\(imported,spineFiles\[0\]\)/);
 });
 
 
@@ -145,10 +145,91 @@ legacy
 
 test("Make Mask resolves selected region attachments through the imported atlas page", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion\s*\}\s*from\s*["']\.\/core\.js\?v=atlas-region-textures-20261209/);
+  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion(?:,\s*[A-Za-z_$][\w$]*)*\s*\}\s*from\s*["']\.\/core\.js\?v=full-scene-bridge-recovery-20261211/);
   assert.match(app, /parseSpineAtlas\(await file\.text\(\)\)/);
   assert.match(app, /findAtlasRegion\(state\.atlases,\s*c\)/);
   assert.match(app, /context\.rotate\(rotation === 90 \? -Math\.PI \/ 2/);
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
+});
+
+
+test("lists region, mesh, linked mesh and weighted mesh attachments across every skin", async () => {
+  const core = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+  const json = {
+    slots: [{name:"body"},{name:"face"}],
+    skins: [
+      {name:"default",attachments:{
+        body:{
+          body:{type:"region",path:"body"},
+          armor:{type:"mesh",path:"armor",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[0,0,10,0,10,10]}
+        }
+      }},
+      {name:"alternate",attachments:{
+        face:{
+          face_mesh:{type:"linkedmesh",parent:"face_base"},
+          face_base:{type:"mesh",path:"face_base",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[0,0,10,0,10,10]},
+          hitbox:{type:"boundingbox",vertexCount:4,vertices:[0,0,10,0,10,10,0,10]},
+          guide:{type:"path",closed:false,constantSpeed:true,vertices:[0,0,10,10]},
+          mask:{type:"clipping",end:"face"},
+          weighted:{type:"weightedmesh",path:"weighted",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[1,0,0,1,1,0,0,1,1,0,0,1]}
+        }
+      }}
+    ]
+  };
+  const choices = core.availableRegions(json);
+  assert.deepEqual(choices.map(x => [x.skin,x.slot,x.attachment,x.type]), [
+    ["default","body","body","region"],
+    ["default","body","armor","mesh"],
+    ["alternate","face","face_mesh","linkedmesh"],
+    ["alternate","face","face_base","mesh"],
+    ["alternate","face","hitbox","boundingbox"],
+    ["alternate","face","guide","path"],
+    ["alternate","face","mask","clipping"],
+    ["alternate","face","weighted","weightedmesh"]
+  ]);
+  assert.equal(choices.find(x=>x.attachment==="face_mesh").path,"face_base");
+  assert.equal(choices.find(x=>x.attachment==="face_mesh").maskable,true);
+  assert.equal(choices.find(x=>x.attachment==="weighted").maskable,true);
+  assert.equal(choices.find(x=>x.attachment==="hitbox").maskable,false);
+  assert.equal(choices.find(x=>x.attachment==="guide").maskable,false);
+  assert.equal(choices.find(x=>x.attachment==="mask").maskable,false);
+});
+
+
+test("selection tree keeps slots whose bone reference is missing or unreachable", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /const renderedSlots\s*=\s*new Set\(\)/);
+  assert.match(app, /renderedSlots\.add\(slot\.name\)/);
+  assert.match(app, /slots\.filter\(slot\s*=>\s*!renderedSlots\.has\(slot\.name\)\)/);
+  assert.match(app, /Unassigned \/ missing bone/);
+});
+
+test("Spine 4.3 linked meshes resolve source, source slot, skin, and inherited mesh geometry", async () => {
+  const core = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+  const json = {
+    slots: [{name:"body"},{name:"face"}],
+    skins: [
+      {name:"default",attachments:{
+        body:{
+          face_base:{type:"mesh",path:"textures/face-base",uvs:[0,0,1,0,1,1],
+            triangles:[0,1,2],vertices:[0,0,10,0,10,10]}
+        }
+      }},
+      {name:"alternate",attachments:{
+        face:{
+          face_variant:{type:"linkedmesh",source:"face_base",slot:"body",skin:"default",path:"textures/face-variant"}
+        }
+      }}
+    ]
+  };
+  const choice = core.availableRegions(json).find(x => x.attachment === "face_variant");
+  assert.ok(choice, "linked mesh must remain selectable");
+  assert.equal(choice.path, "textures/face-variant", "linked mesh may override the source texture path");
+  assert.equal(choice.sourceSlot, "body");
+  assert.equal(choice.sourceSkin, "default");
+  assert.equal(choice.sourceAttachment, "face_base");
+  assert.deepEqual(choice.meshData.uvs, [0,0,1,0,1,1]);
+  assert.deepEqual(choice.meshData.triangles, [0,1,2]);
+  assert.deepEqual(choice.meshData.vertices, [0,0,10,0,10,10]);
 });

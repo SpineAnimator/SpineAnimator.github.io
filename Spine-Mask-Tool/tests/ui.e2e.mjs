@@ -66,6 +66,38 @@ function skeleton(){
   animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
  };
 }
+
+function meshSkeleton(){
+ return {
+  skeleton:{spine:"4.3.26",images:"./images/"},
+  bones:[{name:"root"},{name:"bodyBone",parent:"root",x:-25},{name:"eyesBone",parent:"root",x:25}],
+  slots:[{name:"body",bone:"bodyBone",attachment:"bodyMesh"},{name:"eyes",bone:"eyesBone",attachment:"eyesMesh"}],
+  skins:[{name:"default",attachments:{
+   body:{bodyMesh:{type:"mesh",path:"body",uvs:[0,0,1,0,1,1,0,1],triangles:[0,1,2,0,2,3],
+    vertices:[-15,-20,15,-20,15,20,-15,20]}},
+   eyes:{eyesMesh:{type:"mesh",path:"eyes",uvs:[0,0,1,0,1,1,0,1],triangles:[0,1,2,0,2,3],
+    vertices:[1,2,-15,-20,1,1,2,15,-20,1,1,2,15,20,1,1,2,-15,20,1]}}
+  }}],
+  animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
+ };
+}
+async function importMeshFixture(page){
+ await page.locator("#project-files").setInputFiles([
+  {name:"mesh-fixture.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(meshSkeleton()))},
+  {name:"body.png",mimeType:"image/png",buffer:colorFixturePng()},
+  {name:"eyes.png",mimeType:"image/png",buffer:colorFixturePng()}
+ ]);
+ await page.waitForFunction(()=>window.SpineMaskAgentControl?.getSelectableObjects()?.length===2);
+}
+function packedClipBoneIndices(clip){
+ const result=new Set();let cursor=0;
+ for(let i=0;i<clip.vertexCount;i++){
+  const count=clip.vertices[cursor++];
+  for(let j=0;j<count;j++){result.add(clip.vertices[cursor++]);cursor+=3;}
+ }
+ assert.equal(cursor,clip.vertices.length,"weighted clip vertex stream must be fully consumed");
+ return result;
+}
 async function importFixture(page){
  await page.locator("#project-files").setInputFiles([
   {name:"fixture.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(skeleton()))},
@@ -209,9 +241,15 @@ try{
  await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
  assert.equal(await page.locator("#scene-select-mode").count(),0);
  assert.equal(await page.locator("#scene-color-mode").count(),0);
- assert.equal(await page.locator(".selection-panel").count(),0);
- assert.equal(await page.locator("#selection-tree").count(),0);
+ assert.equal(await page.locator(".selection-panel").count(),1,
+  "the hierarchy selection panel must be available in the default view");
+ assert.equal(await page.locator("#selection-tree").count(),1,
+  "the slot and attachment tree must be available without switching to agent mode");
  await importFixture(page);
+ const selectable=await page.evaluate(()=>window.SpineMaskAgentControl?.getSelectableObjects()||[]);
+ assert.ok(selectable.some(item=>item.slot==="body"&&item.attachment==="body")&&
+  selectable.some(item=>item.slot==="eyes"&&item.attachment==="eyes"),
+  "imported Spine slots must appear as explicit selectable objects");
  let picks=await findSceneColorPoints(page);
  assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
  const scene=page.locator("#scene-preview");
@@ -244,6 +282,25 @@ try{
  assert.ok(generated.result?.connectedBridgeCount>=1,"selected slot shapes must be connected by invisible bridges");
  assert.equal(generated.result?.slotMaskCount,1,"adjacent selected slots must use one shared clip");
  assert.match(await page.locator("#summary").textContent(),/ONE CONNECTED MASK/);
+ // Real mesh regression: unweighted and weighted attachments must be rasterized
+ // from their triangles/UVs, then their source bone influences transferred to
+ // the shared clipping polygon.
+ await page.reload({waitUntil:"domcontentloaded"});
+ await importMeshFixture(page);
+ const meshSelections=await page.evaluate(()=>window.SpineMaskAgentControl.setSelectedObjects([
+  {slot:"body",attachment:"bodyMesh"},{slot:"eyes",attachment:"eyesMesh"}
+ ]));
+ assert.equal(meshSelections.length,2,"both Mesh attachments must resolve to exact selectable objects");
+ const meshOutDir=await mkdtemp(resolve(tmpdir(),"spine-mask-mesh-"));
+ const meshDownloadPromise=page.waitForEvent("download",{timeout:30000});
+ await page.locator("#do-all").click();
+ const meshDownload=await meshDownloadPromise;
+ const meshResult=await saveZip(meshDownload,meshOutDir);
+ const meshBones=packedClipBoneIndices(meshResult.clip);
+ assert.ok(meshBones.has(1)&&meshBones.has(2),
+  "weighted clipping vertices must retain both source Mesh bone influences");
+ assert.ok(meshResult.clip.vertices.length>meshResult.clip.vertexCount*2,
+  "Mesh clipping output must use Spine weighted-vertex encoding");
  // Atlas regression: the nested Spine path is packed as region "fr" in TOTAL_WIN.png.
  await page.reload({waitUntil:"domcontentloaded"});
  await importAtlasFixture(page);
@@ -275,6 +332,8 @@ try{
  const nativeEncoded=Object.fromEntries(Object.entries(nativeResources).map(([key,value])=>[key,value.toString("base64")]));
  await nativePage.addInitScript(({resources})=>{
   window.__nativeBridgeRequests=[];
+  window.__nativeMaskChunks=[];
+  window.__nativeMaskOutput=null;
   window.addEventListener("message",event=>{
    const request=event.data;
    if(event.source!==window||request?.channel!=="spine-mask-native-v1"||request.type!=="request")return;
@@ -296,6 +355,18 @@ try{
      response.result={key:request.params.key,offset,total:binary.length,
       base64:btoa(chunk)};
     }
+   }else if(request.method==="begin_result"){
+    response.result={stage:"fixture-result-stage",status:"receiving"};
+   }else if(request.method==="write_chunk"){
+    const binary=atob(request.params.base64),offset=request.params.offset;
+    window.__nativeMaskChunks.push({offset,binary});
+    response.result={name:request.params.name,written:offset+binary.length};
+   }else if(request.method==="commit_result"){
+    const ordered=[...window.__nativeMaskChunks].sort((a,b)=>a.offset-b.offset);
+    const joined=ordered.map(item=>item.binary).join("");
+    const bytes=Uint8Array.from(joined,char=>char.charCodeAt(0));
+    window.__nativeMaskOutput=JSON.parse(new TextDecoder().decode(bytes));
+    response.result={saved:true,imported:true,opened:true,project:"fixture-mask.spine"};
    }else{response.ok=false;response.error="UNEXPECTED_BRIDGE_METHOD:"+request.method;}
    setTimeout(()=>window.postMessage(response,location.origin),0);
   });
@@ -321,6 +392,27 @@ try{
   "uploading only .spine bytes cannot provide the referenced local textures");
  assert.match(await nativePage.locator("#bridge-status").textContent(),/Project scene loaded/,
   "the complete project scene must be assembled after native import");
+ const applyButton=nativePage.locator("#apply-to-spine");
+ assert.equal(await applyButton.isDisabled(),true,"Apply stays disabled until a mask exists");
+ const nativePicks=await findSceneColorPoints(nativePage);
+ assert.ok(nativePicks.blue,"native scene exposes a selectable texture color");
+ await nativePage.locator("#scene-preview").click({position:nativePicks.blue});
+ await nativePage.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
+ const nativeMaskDownload=nativePage.waitForEvent("download",{timeout:30000});
+ await nativePage.locator("#do-all").click();
+ await nativeMaskDownload;
+ assert.equal(await applyButton.isDisabled(),false,"Apply enables after Make Mask");
+ await applyButton.click();
+ await nativePage.waitForFunction(()=>/Mask applied/.test(document.querySelector("#bridge-status")?.textContent||""));
+ const roundTrip=await nativePage.evaluate(()=>window.__nativeMaskOutput);
+ assert.ok(roundTrip,"Apply sends completed Spine JSON through native Bridge");
+ assert.deepEqual(roundTrip.animations,skeleton().animations,"animation timelines survive");
+ assert.deepEqual(roundTrip.bones,skeleton().bones,"bones and hierarchy survive");
+ for(const slot of skeleton().slots)assert.ok(roundTrip.slots.some(item=>item.name===slot.name&&item.bone===slot.bone),"original slots survive");
+ const originalSkin=roundTrip.skins.find(item=>item.name==="default");
+ assert.equal(originalSkin.attachments.body.body.path,"body","body texture path survives");
+ assert.equal(originalSkin.attachments.eyes.eyes.path,"eyes","eyes texture path survives");
+ assert.equal(roundTrip.slots.filter(slot=>slot.attachment==="clip").length,1,"one clipping attachment is added");
  await nativePage.close();
  // A legacy installed host must produce explicit restart-and-reinstall guidance.
  const outdatedPage=await browser.newPage({viewport:{width:1440,height:900}});
@@ -355,10 +447,10 @@ try{
  assert.deepEqual(errors,[]);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({
-  workflow:"scene-eyedropper-two-slots-one-connected-mask",
+  workflow:"scene-eyedropper-two-slots-one-connected-mask-and-mesh-triangle-influence-transfer",
   selectedTargets:selected.selectedColorTargets,selectedColors:selected.selectedColorRules,
   clippingSlots:result.exported.slots.filter(slot=>slot.attachment==="clip").length,
-  vertices:result.clip.vertexCount,weightedVertices:result.clip.vertices.length,
+  vertices:result.clip.vertexCount,weightedVertices:result.clip.vertices.length,meshVertices:meshResult.clip.vertexCount,meshBoneIndices:[...meshBones],
   zipEntries:result.entries
  }));
 }finally{

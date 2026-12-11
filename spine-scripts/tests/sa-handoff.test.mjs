@@ -247,3 +247,42 @@ test('unknown active effects remain fail-closed',()=>{
  const result=rasterizeLayerEffects({width:1,height:1,data:shadowFixture(1,1,[]),effects:{patternOverlay:{enabled:true}}});
  assert.deepEqual(result.unsupported,['patternOverlay']);
 });
+
+
+test('drop shadow spread uses a radial choke boundary rather than a square dilation',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({width:1,height:1,data,effects:{dropShadow:[{
+  enabled:true,size:{value:10,units:'Pixels'},distance:{value:0,units:'Pixels'},
+  choke:{value:100,units:'Pixels'},angle:0,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'
+ }]}});
+ const pad=-result.offset.x;
+ const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
+ assert.ok(alphaAt(pad+10,pad)>0,'radial spread reaches its configured horizontal radius');
+ assert.ok(alphaAt(pad+5,pad+5)>0,'diagonal pixels inside the spread radius remain covered');
+ assert.equal(alphaAt(pad+8,pad+8),0,'diagonal pixels outside the spread radius are excluded');
+});
+
+
+test('drop shadow blur uses a radial support boundary',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({width:1,height:1,data,effects:{dropShadow:[{
+  enabled:true,size:{value:10,units:'Pixels'},distance:{value:0,units:'Pixels'},
+  choke:{value:0,units:'Pixels'},angle:0,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'
+ }]}});
+ const pad=-result.offset.x;
+ const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
+ assert.ok(alphaAt(pad+5,pad+5)>0,'blur covers pixels inside its radial support');
+ assert.equal(alphaAt(pad+8,pad+8),0,'blur excludes pixels outside its radial support');
+});
+
+
+test('drop shadow blur follows a Gaussian falloff inside the radial support',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({width:1,height:1,data,effects:{dropShadow:[{
+  enabled:true,size:{value:6,units:'Pixels'},distance:{value:0,units:'Pixels'},
+  choke:{value:0,units:'Pixels'},angle:0,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'
+ }]}});
+ const pad=-result.offset.x;
+ const alphaAt=x=>result.data[(pad*result.width+pad+x)*4+3];
+ assert.ok(alphaAt(1)>alphaAt(2)&&alphaAt(2)>alphaAt(3),'Gaussian blur alpha must decay with distance from the source');
+});

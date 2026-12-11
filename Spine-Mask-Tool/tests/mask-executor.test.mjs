@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, decodeSpineMeshGeometry, triangleAffineTransform, interpolateSpineMeshInfluences, applyColorSelection } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -240,6 +240,83 @@ test('wires safe single-region auto-selection into the actual Make Mask selectio
   assert.match(app, /function renderSelectionTree\s*\(\)[\s\S]*?state\.selectedChoiceIndexes\s*=\s*new Set\(\)/);
   assert.match(app, /const automaticIndex\s*=\s*getUnambiguousRegionIndex\(state\.treeChoices\)/);
   assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)\s*state\.selectedChoiceIndexes\.add\(state\.treeChoices\[automaticIndex\]\.choiceIndex\)/);
-  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
-  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
+  assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*renderScenePreview\(\);renderColorSelections\(\);updateMakeButton\(\)/);
+  assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size(?:\s*&&\s*!state\.colorSelections\.length)?\)[\s\S]*?Select an object/);
+});
+
+
+test("decodes unweighted mesh vertices through the slot bone and preserves triangle UV topology", () => {
+  const calls = [];
+  const mesh = { type: "mesh", vertices: [0,0, 10,0, 10,10, 0,10],
+    uvs: [0,0, 1,0, 1,1, 0,1], triangles: [0,1,2, 0,2,3] };
+  const result = decodeSpineMeshGeometry(mesh, {
+    boneCount: 1, slotBoneIndex: 0,
+    transformBone: (bone, x, y) => { calls.push(bone); return [x + 5, y - 2]; }
+  });
+  assert.deepEqual(result.vertices, [[5,-2],[15,-2],[15,8],[5,8]]);
+  assert.deepEqual(result.triangles, [0,1,2,0,2,3]);
+  assert.deepEqual(result.uvs, mesh.uvs);
+  assert.deepEqual(calls, [0,0,0,0]);
+});
+
+test("decodes Spine packed weighted mesh influences and blends setup-pose bone positions", () => {
+  const mesh = { type: "mesh", uvs: [0,0, 1,0, 0,1], triangles: [0,1,2],
+    vertices: [2, 0,0,0,0.25, 1,10,0,0.75,
+               1, 0,4,0,1,
+               2, 0,0,8,0.5, 1,10,8,0.5] };
+  const result = decodeSpineMeshGeometry(mesh, {
+    boneCount: 2, slotBoneIndex: 0,
+    transformBone: (bone, x, y) => bone === 0 ? [x,y] : [x+20,y]
+  });
+  assert.deepEqual(result.vertices, [[22.5,0],[4,0],[15,8]]);
+  assert.equal(result.weighted, true);
+});
+
+test("rejects malformed weighted mesh streams and invalid triangle indices", () => {
+  assert.throws(() => decodeSpineMeshGeometry({
+    type:"mesh",uvs:[0,0],triangles:[0,0,0],vertices:[2,0,0,0,0.5]
+  }, {boneCount:1,transformBone:()=>[0,0]}), /influence stream/);
+  assert.throws(() => decodeSpineMeshGeometry({
+    type:"mesh",uvs:[0,0],triangles:[0,1,0],vertices:[0,0]
+  }, {boneCount:1,slotBoneIndex:0,transformBone:()=>[0,0]}), /triangle index/);
+});
+
+
+test("maps source texture UV triangles to their Spine mesh destination triangle", () => {
+  const affine = triangleAffineTransform([[0,0],[100,0],[0,100]], [[10,20],[210,20],[10,70]]);
+  assert.ok(affine);
+  const map = ([x,y]) => [affine[0]*x+affine[2]*y+affine[4], affine[1]*x+affine[3]*y+affine[5]];
+  assert.deepEqual(map([0,0]), [10,20]);
+  assert.deepEqual(map([100,0]), [210,20]);
+  assert.deepEqual(map([0,100]), [10,70]);
+  assert.equal(triangleAffineTransform([[0,0],[1,1],[2,2]], [[0,0],[1,1],[2,2]]), null);
+});
+
+
+test("interpolates weighted mesh bone-local influences across a clipping triangle", () => {
+  const vertices = [
+    [{boneIndex:0,x:0,y:0,weight:1}],
+    [{boneIndex:1,x:10,y:0,weight:1}],
+    [{boneIndex:0,x:0,y:10,weight:0.5},{boneIndex:1,x:10,y:10,weight:0.5}]
+  ];
+  const result = interpolateSpineMeshInfluences(vertices,[0,1,2],[0.25,0.25,0.5]);
+  assert.deepEqual(result,[
+    {boneIndex:0,x:0,y:5,weight:0.5},
+    {boneIndex:1,x:10,y:5,weight:0.5}
+  ]);
+});
+
+
+test("eyedropper includes selected colors and exclusions take precedence without mutating source", () => {
+  const pixels = new Uint8ClampedArray([
+    255,0,0,255, 250,4,3,255, 0,0,255,255, 0,0,0,0
+  ]);
+  const base = new Uint8Array([1,1,1,0]);
+  const result = applyColorSelection(base,{width:4,height:1,data:pixels},[
+    {mode:"include",color:[255,0,0],tolerance:24},
+    {mode:"include",color:[0,0,255],tolerance:24},
+    {mode:"exclude",color:[250,4,3],tolerance:2}
+  ]);
+  assert.deepEqual([...result],[1,0,1,0]);
+  assert.deepEqual([...base],[1,1,1,0]);
 });

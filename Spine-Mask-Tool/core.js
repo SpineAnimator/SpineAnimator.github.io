@@ -579,11 +579,68 @@ export function availableRegions(json) {
   if (!json || !Array.isArray(json.slots)) return result;
   const skins = Array.isArray(json.skins) ? json.skins :
     Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
-  for (const skin of skins) for (const [slot, names] of Object.entries(skin.attachments || {}))
-    for (const [attachment, data] of Object.entries(names || {}))
-      if (!data.type || data.type === "region") result.push({
-        skin: skin.name || "default", slot, attachment, path: data.path || attachment, data
-      });
+  const skinByName = new Map(skins.map(skin => [skin.name || "default", skin]));
+  const drawableTypes = new Set(["region", "mesh", "linkedmesh", "weightedmesh"]);
+  const resolveMesh = (skinName, slotName, attachmentName, seen = new Set()) => {
+    const key = skinName + "\u0000" + slotName + "\u0000" + attachmentName;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    const sourceSkin = skinByName.get(skinName);
+    const sourceData = sourceSkin?.attachments?.[slotName]?.[attachmentName] || null;
+    if (!sourceData) return null;
+    const sourceType = String(sourceData.type || "region").toLowerCase();
+    if (sourceType !== "linkedmesh") {
+      return { data: sourceData, skin: skinName, slot: slotName, attachment: attachmentName };
+    }
+    const sourceName = sourceData.source || sourceData.parent;
+    if (!sourceName) return null;
+    let nextSkin = sourceSkin?.name || skinName;
+    let nextSlot = slotName;
+    if (sourceData.source) {
+      nextSkin = sourceData.skin || "default";
+      nextSlot = sourceData.slot || slotName;
+    } else if (sourceData.skin) {
+      nextSkin = sourceData.skin;
+    }
+    let resolved = resolveMesh(nextSkin, nextSlot, sourceName, seen);
+    // Legacy parent-based exports often omit skin while keeping the parent
+    // beside the linked mesh. Preserve that historical lookup as fallback.
+    if (!resolved && !sourceData.source && !sourceData.skin)
+      resolved = resolveMesh(skinName, slotName, sourceName, seen);
+    return resolved;
+  };
+  for (const skin of skins) {
+    const skinName = skin.name || "default";
+    const bySlot = skin.attachments || {};
+    for (const [slot, names] of Object.entries(bySlot)) {
+      for (const [attachment, raw] of Object.entries(names || {})) {
+        const data = raw || {};
+        const type = String(data.type || "region").toLowerCase();
+        const sourceName = data.source || data.parent || null;
+        let resolved = null;
+        if (type === "linkedmesh" && sourceName) {
+          let sourceSkin = data.source ? (data.skin || "default") : (data.skin || skinName);
+          let sourceSlot = data.source ? (data.slot || slot) : slot;
+          resolved = resolveMesh(sourceSkin, sourceSlot, sourceName);
+          if (!resolved && !data.source && !data.skin)
+            resolved = resolveMesh(skinName, slot, sourceName);
+        } else if (type === "mesh" || type === "weightedmesh") {
+          resolved = { data, skin: skinName, slot, attachment };
+        }
+        const meshData = resolved?.data || (type === "mesh" || type === "weightedmesh" ? data : null);
+        const maskable = drawableTypes.has(type);
+        result.push({
+          skin: skinName, slot, attachment,
+          path: data.path || meshData?.path || sourceName || attachment,
+          type, data, parent: data.parent || null,
+          source: data.source || null, sourceAttachment: resolved?.attachment || sourceName,
+          sourceSkin: resolved?.skin || (data.source ? (data.skin || "default") : skinName),
+          sourceSlot: resolved?.slot || (data.source ? (data.slot || slot) : slot),
+          meshData, maskable
+        });
+      }
+    }
+  }
   return result;
 }
 
@@ -974,4 +1031,153 @@ export function findAtlasRegion(atlases, choice) {
     throw new Error("Ambiguous Spine atlas region for " + (choice.path || choice.attachment) + ": " + names.join(", "));
   }
   return best[0];
+}
+
+
+// Decode Spine JSON mesh geometry into setup-pose world coordinates.
+// transformBone(index, x, y) must return [worldX, worldY] for a bone-local point.
+export function decodeSpineMeshGeometry(meshData, { boneCount, slotBoneIndex, transformBone } = {}) {
+  if (!meshData || typeof meshData !== "object") throw new TypeError("Spine mesh attachment data is required.");
+  if (typeof transformBone !== "function") throw new TypeError("A bone transform callback is required.");
+  const rawVertices = meshData.vertices;
+  const uvs = meshData.uvs;
+  const triangles = meshData.triangles;
+  if (!Array.isArray(rawVertices) || !Array.isArray(uvs) || !Array.isArray(triangles) ||
+      !uvs.length || uvs.length % 2 || rawVertices.length === 0) {
+    throw new Error("Mesh vertices, UVs, or triangles are malformed.");
+  }
+  const vertexCount = uvs.length / 2;
+  const weighted = String(meshData.type || "").toLowerCase() === "weightedmesh" ||
+    rawVertices.length !== uvs.length;
+  const vertices = [], vertexInfluences = [];
+  if (!weighted) {
+    if (rawVertices.length !== uvs.length || !Number.isInteger(slotBoneIndex) || slotBoneIndex < 0) {
+      throw new Error("Unweighted mesh vertex count or slot bone is invalid.");
+    }
+    for (let i = 0; i < rawVertices.length; i += 2) {
+      const x = Number(rawVertices[i]), y = Number(rawVertices[i + 1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Mesh contains a non-finite vertex.");
+      const point = transformBone(slotBoneIndex, x, y);
+      if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))
+        throw new Error("Mesh bone transform returned an invalid point.");
+      vertices.push(point);
+      vertexInfluences.push([{ boneIndex: slotBoneIndex, x, y, weight: 1 }]);
+    }
+  } else {
+    let cursor = 0;
+    while (cursor < rawVertices.length) {
+      const influenceCount = Number(rawVertices[cursor++]);
+      if (!Number.isInteger(influenceCount) || influenceCount < 1 || cursor + influenceCount * 4 > rawVertices.length)
+        throw new Error("Weighted mesh vertex influence stream is malformed.");
+      let worldX = 0, worldY = 0, totalWeight = 0;
+      const influences = [];
+      for (let j = 0; j < influenceCount; j++) {
+        const boneIndex = Number(rawVertices[cursor++]);
+        const x = Number(rawVertices[cursor++]), y = Number(rawVertices[cursor++]);
+        const weight = Number(rawVertices[cursor++]);
+        if (!Number.isInteger(boneIndex) || boneIndex < 0 || boneIndex >= boneCount ||
+            !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(weight) || weight < 0)
+          throw new Error("Weighted mesh contains an invalid bone influence.");
+        const point = transformBone(boneIndex, x, y);
+        if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))
+          throw new Error("Weighted mesh bone transform returned an invalid point.");
+        worldX += point[0] * weight;
+        worldY += point[1] * weight;
+        totalWeight += weight;
+        influences.push({ boneIndex, x, y, weight });
+      }
+      if (Math.abs(totalWeight - 1) > 0.001) throw new Error("Weighted mesh influence weights must sum to 1.");
+      vertices.push([worldX, worldY]);
+      vertexInfluences.push(influences);
+    }
+    if (vertices.length !== vertexCount) throw new Error("Weighted mesh vertex count does not match its UV count.");
+  }
+  for (const value of uvs) if (!Number.isFinite(Number(value))) throw new Error("Mesh contains a non-finite UV.");
+  for (const index of triangles) if (!Number.isInteger(Number(index)) || Number(index) < 0 || Number(index) >= vertexCount)
+    throw new Error("Mesh triangle index is outside the vertex array.");
+  if (triangles.length % 3) throw new Error("Mesh triangle list must contain complete triangles.");
+  return { vertices, vertexInfluences, uvs: uvs.map(Number), triangles: triangles.map(Number), weighted };
+}
+
+
+// Return the Canvas2D affine matrix mapping three source UV pixels to a
+// destination triangle. Degenerate UV triangles are skipped by returning null.
+export function triangleAffineTransform(source, target) {
+  if (!Array.isArray(source) || !Array.isArray(target) || source.length !== 3 || target.length !== 3 ||
+      [...source, ...target].some(p => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) {
+    throw new TypeError("Triangle affine transform requires three finite source and destination points.");
+  }
+  const [p0,p1,p2]=source,[q0,q1,q2]=target;
+  const den=p0[0]*(p1[1]-p2[1])+p1[0]*(p2[1]-p0[1])+p2[0]*(p0[1]-p1[1]);
+  if (Math.abs(den)<1e-8) return null;
+  const solve=axis=>[
+    (q0[axis]*(p1[1]-p2[1])+q1[axis]*(p2[1]-p0[1])+q2[axis]*(p0[1]-p1[1]))/den,
+    (q0[axis]*(p2[0]-p1[0])+q1[axis]*(p0[0]-p2[0])+q2[axis]*(p1[0]-p0[0]))/den,
+    (q0[axis]*(p1[0]*p2[1]-p2[0]*p1[1])+q1[axis]*(p2[0]*p0[1]-p0[0]*p2[1])+q2[axis]*(p0[0]*p1[1]-p1[0]*p0[1]))/den
+  ];
+  const [a,c,e]=solve(0),[b,d,f]=solve(1);
+  return [a,b,c,d,e,f].every(Number.isFinite) ? [a,b,c,d,e,f] : null;
+}
+
+
+// Interpolate original Spine bone-local influences over one mesh triangle.
+// The returned influence list is suitable for a weighted clipping vertex.
+export function interpolateSpineMeshInfluences(vertexInfluences, triangle, barycentric) {
+  if (!Array.isArray(vertexInfluences) || !Array.isArray(triangle) || triangle.length !== 3 ||
+      !Array.isArray(barycentric) || barycentric.length !== 3 ||
+      !barycentric.every(Number.isFinite) || barycentric.some(v => v < -1e-6) ||
+      Math.abs(barycentric.reduce((a,b)=>a+b,0)-1)>0.001) {
+    throw new TypeError("Mesh influence interpolation requires one triangle and normalized barycentric weights.");
+  }
+  const merged = new Map();
+  for (let i=0;i<3;i++) {
+    const influences=vertexInfluences[triangle[i]];
+    if (!Array.isArray(influences) || !influences.length) throw new Error("Mesh vertex has no bone influences.");
+    for (const influence of influences) {
+      const contribution=barycentric[i]*influence.weight;
+      if (contribution<=0) continue;
+      const current=merged.get(influence.boneIndex)||{weight:0,x:0,y:0};
+      current.x+=influence.x*contribution;
+      current.y+=influence.y*contribution;
+      current.weight+=contribution;
+      merged.set(influence.boneIndex,current);
+    }
+  }
+  const total=[...merged.values()].reduce((sum,value)=>sum+value.weight,0);
+  if (!(total>0)) throw new Error("Interpolated mesh influences have zero total weight.");
+  return [...merged.entries()].map(([boneIndex,value])=>({
+    boneIndex,x:value.x/value.weight,y:value.y/value.weight,weight:value.weight/total
+  })).sort((a,b)=>b.weight-a.weight);
+}
+
+
+// Apply eyedropper rules to an alpha mask. Includes are unioned and exclusions
+// always win; source pixels are never mutated.
+export function applyColorSelection(baseMask, imageData, selections = []) {
+  if (!baseMask || typeof baseMask.length !== "number") throw new TypeError("A binary base mask is required.");
+  const width=Number(imageData?.width),height=Number(imageData?.height),pixels=imageData?.data;
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
+     !pixels||pixels.length!==width*height*4||baseMask.length!==width*height)
+    throw new TypeError("Color selection image dimensions do not match the base mask.");
+  if(!Array.isArray(selections))throw new TypeError("Color selection rules must be an array.");
+  const rules=selections.map((rule,index)=>{
+    if(!rule||!["include","exclude"].includes(rule.mode)||!Array.isArray(rule.color)||
+       rule.color.length!==3||!rule.color.every(value=>Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=255))
+      throw new TypeError("Invalid eyedropper color rule at index "+index+".");
+    const tolerance=Math.max(0,Math.min(255,Number(rule.tolerance??24)));
+    if(!Number.isFinite(tolerance))throw new TypeError("Invalid color tolerance.");
+    return{mode:rule.mode,color:rule.color.map(Number),limit:tolerance*tolerance};
+  });
+  const included=rules.filter(rule=>rule.mode==="include"),excluded=rules.filter(rule=>rule.mode==="exclude");
+  const result=new Uint8Array(baseMask);if(!rules.length)return result;
+  const matches=(pixel,rule)=>{
+    const r=pixels[pixel*4]-rule.color[0],g=pixels[pixel*4+1]-rule.color[1],b=pixels[pixel*4+2]-rule.color[2];
+    return .299*r*r+.587*g*g+.114*b*b<=rule.limit;
+  };
+  for(let i=0;i<result.length;i++){
+    if(!result[i])continue;
+    const allowed=!included.length||included.some(rule=>matches(i,rule));
+    if(!allowed||excluded.some(rule=>matches(i,rule)))result[i]=0;
+  }
+  return result;
 }
