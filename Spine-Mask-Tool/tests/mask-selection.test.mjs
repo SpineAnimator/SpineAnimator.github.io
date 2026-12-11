@@ -182,5 +182,5 @@ test("lists region, mesh, linked mesh and weighted mesh attachments across every
     ["alternate","face","face_base","mesh"],
     ["alternate","face","weighted","weightedmesh"]
   ]);
-  assert.equal(choices.find(x=>x.attachment==="face_mesh").path,"face");
+  assert.equal(choices.find(x=>x.attachment==="face_mesh").path,"face_base");
 });
