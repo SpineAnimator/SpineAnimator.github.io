@@ -335,6 +335,18 @@ function composeSelectedArtwork(entries,colorSelections=state.colorSelections,op
  return{canvas,minX,maxY,scale,clipBone,selectedSlots,firstSlot:selectedSlots[0],lastSlot:selectedSlots.at(-1),items,boneData:bd};
 }
 
+function normalizeAtlasAttachmentPaths(json,choices=state.choices||[]){
+ if(!json?.skins)return json;
+ const skinList=Array.isArray(json.skins)?json.skins:null;
+ for(const choice of choices){
+  const match=findAtlasRegion(state.atlases,choice);if(!match?.region?.name)continue;
+  const skinName=choice.skin||"default";
+  const skin=skinList?skinList.find(item=>(item.name||"default")===skinName):json.skins[skinName];
+  const attachment=skin?.attachments?.[choice.slot]?.[choice.attachment];
+  if(attachment&&attachment.type!=="clipping")attachment.path=match.region.name;
+ }
+ return json;
+}
 function activeSceneSkinName(){
  const skins=Array.isArray(state.json?.skins)?state.json.skins:
   Object.entries(state.json?.skins||{}).map(([name,attachments])=>({name,attachments}));
@@ -610,6 +622,7 @@ async function generateSelectedObjects(){
  const requiresWeighted=distinctBones.size>1||c.items.some(item=>item.meshAttachment&&item.mesh.weighted);
  const weighted=requiresWeighted?weightedMaskVertices(c,mask.points):null;
  const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
+ normalizeAtlasAttachmentPaths(out.json);
  const connectedBridgeCount=Number(mask.stats.bridges)||0;
  const slotMaskCount=1;
  mask.stats={...mask.stats,colorTargetCount:entries.length,slotMaskCount,weightedBones:distinctBones.size,
