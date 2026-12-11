@@ -152,3 +152,10 @@ test("Make Mask resolves selected region attachments through the imported atlas 
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
 });
+
+test("published page cache-busts the hierarchy-selection app bundle", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /app\.js\?v=selection-tree-cache-fix-20261211/);
+  assert.match(html, /id="selection-tree"/);
+  assert.match(html, /id="do-all"[^>]*>Make Mask/);
+});
