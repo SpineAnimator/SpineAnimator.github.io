@@ -210,6 +210,8 @@ try{
  // generate one connected clipping attachment, and validate the downloaded ZIP.
  const bodySlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="body"]');
  const eyesSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="eyes"]');
+ assert.equal(await page.locator("#do-all").isDisabled(),true,
+  "Make Mask must remain disabled when multiple possible targets have not been selected");
  await bodySlot.check();
  await eyesSlot.check();
  assert.equal(await page.locator("#do-all").isDisabled(),false,"Make Mask must enable after selecting real slots");
