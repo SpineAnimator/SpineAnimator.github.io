@@ -326,6 +326,8 @@ async function generateSelectedObjects(){
  const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked});
  const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
  const distinctBones=new Set(c.items.map(item=>item.boneName));
+ if(distinctBones.size>1&&c.items.some(item=>item.meshAttachment))
+  throw Error("Multi-slot weighted clipping from Mesh attachments is not yet supported; Mesh geometry is rendered correctly, but cross-bone mask deformation needs per-triangle influence transfer.");
  const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
  const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
  state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
