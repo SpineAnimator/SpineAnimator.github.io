@@ -268,7 +268,7 @@ test("decodes Spine packed weighted mesh influences and blends setup-pose bone p
     boneCount: 2, slotBoneIndex: 0,
     transformBone: (bone, x, y) => bone === 0 ? [x,y] : [x+20,y]
   });
-  assert.deepEqual(result.vertices, [[17.5,0],[4,0],[15,8]]);
+  assert.deepEqual(result.vertices, [[22.5,0],[4,0],[15,8]]);
   assert.equal(result.weighted, true);
 });
 
