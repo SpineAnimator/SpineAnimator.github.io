@@ -1,10 +1,11 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, decodeSpineMeshGeometry, triangleAffineTransform, interpolateSpineMeshInfluences } from "./core.js?v=mesh-influence-transfer-20261211";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, decodeSpineMeshGeometry, triangleAffineTransform, interpolateSpineMeshInfluences, applyColorSelection } from "./core.js?v=mesh-influence-transfer-20261211";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
-const filesInput = $("files"), targetInput = $("target"), canvas = $("preview");
+const filesInput = $("files"), targetInput = $("target"), canvas = $("preview"), sceneCanvas = $("scene-preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], atlases: [], json: null, binary: null, source: null, sourceFile: null, result: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [] };
+const sceneCtx = sceneCanvas.getContext("2d", { willReadFrequently: true });
+const state = { images: [], atlases: [], json: null, binary: null, source: null, sourceFile: null, result: null, scene: null, missingSceneTextures: [], lastScenePickDiagnostic: null, colorSelections: [], base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [] };
 let quickPickerArmed = false;
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
