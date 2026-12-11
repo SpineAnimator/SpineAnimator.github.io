@@ -297,12 +297,13 @@ function drawMeshTriangle(ctx,item,triangle,scale,minX,maxY,offsetX=0,offsetY=0)
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.moveTo(...target[0]);ctx.lineTo(...target[1]);ctx.lineTo(...target[2]);ctx.closePath();ctx.clip();
  ctx.setTransform(a,b,c,d,e,f);ctx.drawImage(item.maskImage||item.im,0,0);ctx.restore();
 }
-function composeSelectedArtwork(entries,colorSelections=state.colorSelections){
+function composeSelectedArtwork(entries,colorSelections=state.colorSelections,options={}){
  const slots=state.json.slots||[],bones=state.json.bones||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
  const orderedEntries=[...entries].sort((a,b)=>slots.findIndex(s=>s.name===a.choice.slot)-slots.findIndex(s=>s.name===b.choice.slot));
- const names=selectedSlots.map(n=>slots.find(s=>s.name===n).bone),clipBone=commonBone(names,bd);if(!clipBone)throw Error("No common parent bone was found.");
+ const names=selectedSlots.map(n=>slots.find(s=>s.name===n).bone),common=commonBone(names,bd);
+ const clipBone=common||null;if(!clipBone&&!options.sceneOnly)throw Error("No common parent bone was found.");
  for(const name of names){let bone=bd.bones.get(name);while(bone){if(bone.transform&&bone.transform!=="normal")throw Error("Multi-bone masking does not yet support the inheritance mode "+bone.transform+" on bone "+bone.name+".");bone=bone.parent?bd.bones.get(bone.parent):null;}}
- const inv=invertMatrix(bd.cache.get(clipBone)),items=[];
+ const inv=clipBone?invertMatrix(bd.cache.get(clipBone)):[1,0,0,1,0,0],items=[];
  for(const e of orderedEntries){
   const c=e.choice,slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);
   if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");
@@ -411,7 +412,7 @@ function renderScenePreview(){
  const entries=activeSceneItems();
  if(!entries.length){renderImportedImageFallback();return;}
  try{
-  const composition=composeSelectedArtwork(entries,[]);
+  const composition=composeSelectedArtwork(entries,[],{sceneOnly:true});
   const fit=Math.min(880/composition.canvas.width,492/composition.canvas.height);
   const width=composition.canvas.width*fit,height=composition.canvas.height*fit;
   const offsetX=(1000-width)/2,offsetY=(600-height)/2;
