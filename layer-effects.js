@@ -170,8 +170,8 @@
     const effectScale=finite(context.effects?.scale,NaN);
     // Preserve the one-pixel antialias guard for zero-blur shadows and ag-psd's
     // normalized effect-scale bounds used by the real PSD fixtures.
-    const padding=2*radius+Math.ceil(Math.max(Math.abs(dx),Math.abs(dy)))+
-      (radius===0?2:(effectScale===1?1:0));
+    const padding=Math.ceil(size+Math.max(Math.abs(dx),Math.abs(dy)))+2+
+      (effectScale===1?1:0);
     const padLeft=padding,padRight=padding,padTop=padding,padBottom=padding;
     const outWidth=width+padLeft+padRight,outHeight=height+padTop+padBottom;
     if(outWidth*outHeight>64*1024*1024)throw new Error('dropShadow expanded canvas exceeds the pixel limit');
