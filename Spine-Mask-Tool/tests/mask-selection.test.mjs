@@ -152,3 +152,9 @@ test("Make Mask resolves selected region attachments through the imported atlas 
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
 });
+
+test("published page references the current hierarchy-driven app bundle", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /app\.js\?v=spine-hierarchy-tree-20261211/);
+  assert.match(html, /id="selection-tree"/);
+});
