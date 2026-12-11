@@ -88,7 +88,7 @@
   }
   function radialBlurAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const sigma=Math.max(0.5,radius/3),kernel=new Float32Array(radius*2+1);
+    const sigma=Math.max(0.5,radius/2),kernel=new Float32Array(radius*2+1);
     let kernelSum=0;
     for(let k=-radius;k<=radius;k++){const weight=Math.exp(-(k*k)/(2*sigma*sigma));kernel[k+radius]=weight;kernelSum+=weight;}
     for(let i=0;i<kernel.length;i++)kernel[i]/=kernelSum;
