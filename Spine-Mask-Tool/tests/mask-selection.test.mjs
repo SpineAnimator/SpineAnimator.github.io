@@ -152,3 +152,35 @@ test("Make Mask resolves selected region attachments through the imported atlas 
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
 });
+
+
+test("lists region, mesh, linked mesh and weighted mesh attachments across every skin", async () => {
+  const core = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+  const json = {
+    slots: [{name:"body"},{name:"face"}],
+    skins: [
+      {name:"default",attachments:{
+        body:{
+          body:{type:"region",path:"body"},
+          armor:{type:"mesh",path:"armor",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[0,0,10,0,10,10]}
+        }
+      }},
+      {name:"alternate",attachments:{
+        face:{
+          face_mesh:{type:"linkedmesh",path:"face",parent:"face_base"},
+          face_base:{type:"mesh",path:"face_base",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[0,0,10,0,10,10]},
+          weighted:{type:"weightedmesh",path:"weighted",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[1,0,0,1,1,0,0,1,1,0,0,1]}
+        }
+      }}
+    ]
+  };
+  const choices = core.availableRegions(json);
+  assert.deepEqual(choices.map(x => [x.skin,x.slot,x.attachment,x.type]), [
+    ["default","body","body","region"],
+    ["default","body","armor","mesh"],
+    ["alternate","face","face_mesh","linkedmesh"],
+    ["alternate","face","face_base","mesh"],
+    ["alternate","face","weighted","weightedmesh"]
+  ]);
+  assert.equal(choices.find(x=>x.attachment==="face_mesh").path,"face");
+});
