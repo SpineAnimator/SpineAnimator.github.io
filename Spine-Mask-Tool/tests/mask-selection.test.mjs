@@ -152,3 +152,36 @@ test("Make Mask resolves selected region attachments through the imported atlas 
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
 });
+
+
+test("discovers Region, Mesh and LinkedMesh attachments without exposing non-renderable attachments", async () => {
+  const { availableAttachments, availableRegions } = await import(
+    "data:text/javascript;base64," + Buffer.from(source).toString("base64")
+  );
+  const json = {
+    slots: [{ name: "body", bone: "root" }],
+    skins: [{ name: "default", attachments: { body: {
+      torso: { type: "region", path: "torso" },
+      cape: { type: "mesh", path: "cape", uvs: [0, 0, 1, 0, 0, 1], triangles: [0, 1, 2], vertices: [0, 0, 20, 0, 0, 20] },
+      cape_variant: { type: "linkedmesh", path: "cape", parent: "cape" },
+      hitbox: { type: "boundingbox", vertexCount: 4, vertices: [0, 0, 10, 0, 10, 10, 0, 10] },
+      path: { type: "path", vertexCount: 2, vertices: [0, 0, 10, 10] }
+    } } }]
+  };
+  const choices = availableAttachments(json);
+  assert.deepEqual(choices.map(x => [x.attachment, x.type]), [
+    ["torso", "region"], ["cape", "mesh"], ["cape_variant", "linkedmesh"]
+  ]);
+  assert.equal(choices[1].data.triangles.length, 3);
+  assert.equal(choices[2].data.parent, "cape");
+  assert.deepEqual(availableRegions(json).map(x => x.attachment), ["torso"]);
+});
+
+test("does not auto-select a lone Mesh or LinkedMesh as a Region", () => {
+  assert.equal(getUnambiguousRegionIndex([
+    { slot: "body", attachment: "cape", path: "cape", type: "mesh" }
+  ]), -1);
+  assert.equal(getUnambiguousRegionIndex([
+    { slot: "body", attachment: "cape", path: "cape", type: "linkedmesh" }
+  ]), -1);
+});

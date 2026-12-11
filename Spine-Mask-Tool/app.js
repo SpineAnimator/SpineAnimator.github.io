@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } from "./core.js?v=atlas-region-textures-20261209";
+import { imageMask, availableAttachments, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } from "./core.js?v=atlas-region-textures-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
@@ -133,7 +133,7 @@ function sourceForChoice(c) {
   return { image, file: pageCandidates[0].file, atlas: match.atlas, region };
 }
 function setTargets() {
-  const choices = state.json ? availableRegions(state.json) : [];
+  const choices = state.json ? availableAttachments(state.json) : [];
   const imagePicker = $("image-source");
   imagePicker.replaceChildren();
   imagePicker.add(new Option("Choose an image...", ""));
@@ -145,13 +145,13 @@ function setTargets() {
   for (let i = 0; i < choices.length; i++) {
     const c = choices[i], opt = document.createElement("option");
     opt.value = String(i);
-    opt.textContent = c.slot + " / " + c.attachment + " (" + c.skin + ")";
+    opt.textContent = c.slot + " / " + c.attachment + " [" + (c.type || "region") + "] (" + c.skin + ")";
     targetInput.append(opt);
   }
   state.choices = choices;
   $("target-row").hidden = choices.length === 0;
   if (state.json && choices.length === 0)
-    status("Skeleton loaded, but no region attachments found. Provide a region attachment in Spine.", true);
+    status("Skeleton loaded, but no renderable Region / Mesh attachments were found.", true);
   renderSelectionTree();
 }
 
@@ -186,7 +186,7 @@ function renderSelectionTree(){
  const entriesForSlot=name=>state.treeChoices.filter(e=>e.choice.slot===name);
  const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{root.removeAttribute("data-auto-selected");for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;updateMakeButton();});return input;};
  const drawBone=(bone,parent,level)=>{const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(bone.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,bone.name,"bone",bone.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
-  for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
+  for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment+" ("+(e.choice.type||"region")+")","attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
   for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
  };
  const boneNames=new Set((state.json.bones||[]).map(b=>b.name));for(const b of state.json.bones||[])if(!b.parent||!boneNames.has(b.parent))drawBone(b,root,0);
@@ -232,7 +232,7 @@ function composeSelectedArtwork(entries){
   }
  }
  const inv=invertMatrix(bd.cache.get(clipBone)),items=[];
- for(const e of entries){const c=e.choice,slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
+ for(const e of entries){const c=e.choice;if(c.type==="mesh"||c.type==="linkedmesh")throw Error("Mesh / LinkedMesh is listed and selectable, but mesh-accurate masking is not enabled yet. Refusing to replace its UV or triangle geometry with a rectangular Region mask.");const slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
   const a=co*w*sx/im.width,b=si*w*sx/im.width,cc=si*h*sy/im.height,dd=-co*h*sy/im.height,x=Number(d.x)||0,y=Number(d.y)||0;
   const attach=[a,b,cc,dd,x-a*im.width/2-cc*im.height/2,y-b*im.width/2-dd*im.height/2],m=multiplyMatrix(inv,multiplyMatrix(bd.cache.get(slot.bone),attach));
   const corners=[[0,0],[im.width,0],[0,im.height],[im.width,im.height]].map(([px,py])=>[m[0]*px+m[2]*py+m[4],m[1]*px+m[3]*py+m[5]]);items.push({im,m,corners,boneName:slot.bone,slotIndex:slots.findIndex(s=>s.name===slot.name)});

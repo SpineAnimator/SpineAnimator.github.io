@@ -574,6 +574,28 @@ function intersects(points) {
   }
   return false;
 }
+export function availableAttachments(json) {
+  const result = [];
+  if (!json || !Array.isArray(json.slots)) return result;
+  const skins = Array.isArray(json.skins) ? json.skins :
+    Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+  const renderable = new Set(["region", "mesh", "linkedmesh"]);
+  for (const skin of skins) {
+    const attachmentsBySlot = skin.attachments || {};
+    for (const [slot, names] of Object.entries(attachmentsBySlot)) {
+      for (const [attachment, data] of Object.entries(names || {})) {
+        const type = data?.type || "region";
+        if (!renderable.has(type)) continue;
+        result.push({
+          skin: skin.name || "default", slot, attachment,
+          path: data.path || attachment, type, data
+        });
+      }
+    }
+  }
+  return result;
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
@@ -593,7 +615,7 @@ export function availableRegions(json) {
 export function getUnambiguousRegionIndex(regions) {
   if (!Array.isArray(regions) || regions.length !== 1) return -1;
   const region = regions[0]?.choice || regions[0];
-  if (!region ||
+  if (!region || (region.type && region.type !== "region") ||
       typeof region.slot !== "string" || !region.slot.trim() ||
       typeof region.attachment !== "string" || !region.attachment.trim() ||
       typeof region.path !== "string" || !region.path.trim()) return -1;
