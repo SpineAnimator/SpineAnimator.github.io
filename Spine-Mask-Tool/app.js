@@ -608,9 +608,17 @@ async function generateSelectedObjects(){
  const requiresWeighted=distinctBones.size>1||c.items.some(item=>item.meshAttachment&&item.mesh.weighted);
  const weighted=requiresWeighted?weightedMaskVertices(c,mask.points):null;
  const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
- state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
+ const connectedBridgeCount=Number(mask.stats.bridges)||0;
+ const slotMaskCount=1;
+ mask.stats={...mask.stats,colorTargetCount:entries.length,slotMaskCount,weightedBones:distinctBones.size,
+  connectedBridgeCount,connectedContour:true};
+ state.source=c.canvas;state.sourceFile=null;
+ state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,
+  clipBone:c.clipBone,weightedBones:distinctBones.size,connectedContour:true,connectedBridgeCount,slotMaskCount};
  updateApplyButton();
- showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;$("summary").textContent="ONE CLIPPING MASK · "+mask.stats.vertices+" vertices";status("Mask ready.");
+ showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;
+ $("summary").textContent="ONE CONNECTED MASK · "+mask.stats.vertices+" vertices · "+connectedBridgeCount+" bridges";
+ status("One connected contour generated from "+entries.length+" sampled targets across "+c.selectedSlots.length+" Spine slots.");
 }
 
 async function decode(file) {
@@ -1184,7 +1192,8 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
     getLinuxStatus:()=>state.linuxCI||{status:"idle"},
     getStatus:()=>({ready:!!state.result,mode:$("highlight-edges").checked?"light-faces":"silhouette",
       selectedTargets:state.selectedChoiceIndexes.size,selectedColorTargets:selectedColorEntries().length,selectedColorRules:state.colorSelections.length,
-      result:state.result?{vertices:state.result.mask.stats.vertices,
+      result:state.result?{vertices:state.result.mask.stats.vertices,connectedContour:!!state.result.connectedContour,
+        connectedBridgeCount:state.result.connectedBridgeCount||0,slotMaskCount:state.result.slotMaskCount||1,
         highlightApplied:state.result.mask.stats.highlightApplied,
         mobileQualityPassed:state.result.mask.stats.mobileQualityPassed,
         mobileVertexBudget:state.result.mask.stats.mobileVertexBudget,
