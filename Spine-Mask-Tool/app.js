@@ -775,13 +775,16 @@ async function importProjectFiles(fileList, replace=false) {
     }
     if(spineFiles.length&&!hasSkeletonJson){
       if(spineFiles.length!==1)throw Error("Select exactly one .spine project per import.");
-      const converted=await convertSpineProjectOnServer(imported,spineFiles[0]);
       if(replace)$("reset").click();
-      await addFiles(converted);
+      // A .spine file alone does not contain the referenced texture files.
+      // Ask the local one-click Bridge to choose the matching saved/open project
+      // and read its skeleton plus assets; never upload project bytes to a server.
+      await connectEditor(false,true);
+      if(!state.json||!state.images.length||!state.bridge)
+        throw Error("The local Spine Bridge did not return the selected project and its textures.");
       state.base=basename(spineFiles[0].name);
-      if(!state.json||!state.images.length)throw Error("Converted Spine project is missing its skeleton or textures.");
-      status("Spine 4.3.26 project imported. Scene preview and region selection are ready; no Bridge required.");
-      return {status:"loaded",mode:"spine-native",skeleton:true,imageCount:state.images.length};
+      status("Project scene loaded from local Spine Editor. Sample colors or select slots, then Make Mask.");
+      return {status:"loaded",mode:"native-bridge",skeleton:true,imageCount:state.images.length};
     }
     if(replace)$("reset").click();
     await addFiles(imported);
@@ -1636,7 +1639,7 @@ async function connectEditor(auto=false,choose=false){
     bridgeStatus("Linked to "+opened.source+" · loading project and tracing mask…");
     await addFiles(files,true);
     if(!state.source||!state.result)
-      bridgeStatus("Project loaded; select an exact image attachment to complete the mask.",true);
+      bridgeStatus("Project scene loaded. Sample scene colors or select slots, then press Make Mask.");
   }catch(error){
     const message=String(error?.message||error);
     if(/outdated|update required|missing bridge capability/i.test(message))bridgeNeedsUpdate=true;
