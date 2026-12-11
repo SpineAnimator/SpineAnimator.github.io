@@ -574,6 +574,28 @@ function intersects(points) {
   }
   return false;
 }
+export function availableAttachments(json) {
+  const result = [];
+  if (!json || !Array.isArray(json.slots)) return result;
+  const skins = Array.isArray(json.skins) ? json.skins :
+    Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+  const renderable = new Set(["region", "mesh", "linkedmesh"]);
+  for (const skin of skins) {
+    const attachmentsBySlot = skin.attachments || {};
+    for (const [slot, names] of Object.entries(attachmentsBySlot)) {
+      for (const [attachment, data] of Object.entries(names || {})) {
+        const type = data?.type || "region";
+        if (!renderable.has(type)) continue;
+        result.push({
+          skin: skin.name || "default", slot, attachment,
+          path: data.path || attachment, type, data
+        });
+      }
+    }
+  }
+  return result;
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
