@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, decodeSpineMeshGeometry, triangleAffineTransform } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, decodeSpineMeshGeometry, triangleAffineTransform, interpolateSpineMeshInfluences } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -290,4 +290,18 @@ test("maps source texture UV triangles to their Spine mesh destination triangle"
   assert.deepEqual(map([100,0]), [210,20]);
   assert.deepEqual(map([0,100]), [10,70]);
   assert.equal(triangleAffineTransform([[0,0],[1,1],[2,2]], [[0,0],[1,1],[2,2]]), null);
+});
+
+
+test("interpolates weighted mesh bone-local influences across a clipping triangle", () => {
+  const vertices = [
+    [{boneIndex:0,x:0,y:0,weight:1}],
+    [{boneIndex:1,x:10,y:0,weight:1}],
+    [{boneIndex:0,x:0,y:10,weight:0.5},{boneIndex:1,x:10,y:10,weight:0.5}]
+  ];
+  const result = interpolateSpineMeshInfluences(vertices,[0,1,2],[0.25,0.25,0.5]);
+  assert.deepEqual(result,[
+    {boneIndex:0,x:0,y:6.666666666666667,weight:0.5},
+    {boneIndex:1,x:10,y:6.666666666666667,weight:0.5}
+  ]);
 });
