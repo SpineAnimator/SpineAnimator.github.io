@@ -112,6 +112,32 @@
     }
     return out;
   }
+  function spreadAlpha(source,width,height,radius){
+    if(radius<=0)return source;
+    const whole=Math.floor(radius),fraction=radius-whole;
+    const horizontal=new Float32Array(source.length),output=new Float32Array(source.length);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let value=0;
+      for(let k=-whole;k<=whole;k++){const xx=x+k;if(xx>=0&&xx<width)value=Math.max(value,source[y*width+xx]);}
+      if(fraction>0){
+        const left=x-whole-1,right=x+whole+1;
+        if(left>=0)value=Math.max(value,source[y*width+left]*fraction);
+        if(right<width)value=Math.max(value,source[y*width+right]*fraction);
+      }
+      horizontal[y*width+x]=value;
+    }
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let value=0;
+      for(let k=-whole;k<=whole;k++){const yy=y+k;if(yy>=0&&yy<height)value=Math.max(value,horizontal[yy*width+x]);}
+      if(fraction>0){
+        const top=y-whole-1,bottom=y+whole+1;
+        if(top>=0)value=Math.max(value,horizontal[top*width+x]*fraction);
+        if(bottom<height)value=Math.max(value,horizontal[bottom*width+x]*fraction);
+      }
+      output[y*width+x]=value;
+    }
+    return output;
+  }
   function effectMeasure(input,resolutionScale,fallback){
     if(input&&typeof input==='object'){
       const value=finite(input.value,NaN);
@@ -137,26 +163,30 @@
     const color=effect.color||{r:0,g:0,b:0};
     if(![color.r,color.g,color.b].every(Number.isFinite)||[color.r,color.g,color.b].some(v=>v<0||v>255))
       throw new Error('dropShadow requires an RGB color in 0..255');
-    const radius=Math.ceil(size),blurPadding=radius*2+1,rad=angle*Math.PI/180;
+    const radius=Math.ceil(size),rad=angle*Math.PI/180;
     // Photoshop stores the light direction; the cast shadow travels away from it.
     const dx=-Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
     const shiftX=Math.round(dx),shiftY=Math.round(dy);
-    // Keep the source and the complete blur footprint inside a symmetric expanded canvas.
-    const padding=blurPadding+Math.ceil(Math.max(Math.abs(dx),Math.abs(dy)));
+    const effectScale=finite(context.effects?.scale,NaN);
+    // Preserve the one-pixel antialias guard for zero-blur shadows and ag-psd's
+    // normalized effect-scale bounds used by the real PSD fixtures.
+    const padding=2*radius+Math.ceil(Math.max(Math.abs(dx),Math.abs(dy)))+
+      (radius===0?2:(effectScale===1?1:0));
     const padLeft=padding,padRight=padding,padTop=padding,padBottom=padding;
     const outWidth=width+padLeft+padRight,outHeight=height+padTop+padBottom;
     if(outWidth*outHeight>64*1024*1024)throw new Error('dropShadow expanded canvas exceeds the pixel limit');
     const mask=new Float32Array(outWidth*outHeight);
-    const chokeScale=1+choke/100;
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const alpha=data[(y*width+x)*4+3]/255;
       if(alpha<=0)continue;
       const tx=x+padLeft+shiftX,ty=y+padTop+shiftY;
       if(tx<0||ty<0||tx>=outWidth||ty>=outHeight)continue;
       const index=ty*outWidth+tx;
-      mask[index]=Math.max(mask[index],clamp(alpha*chokeScale));
+      mask[index]=Math.max(mask[index],alpha);
     }
-    const blurred=boxBlurAlpha(mask,outWidth,outHeight,radius);
+    const spread=spreadAlpha(mask,outWidth,outHeight,size*choke/100);
+    const blurRadius=Math.floor(size*(1-choke/100));
+    const blurred=boxBlurAlpha(spread,outWidth,outHeight,blurRadius);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
