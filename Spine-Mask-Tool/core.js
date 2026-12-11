@@ -574,6 +574,45 @@ function intersects(points) {
   }
   return false;
 }
+
+// Preserve the complete authored hierarchy for the selection tree. Region
+// attachments are mask targets; mesh and other attachment types remain visible
+// in the tree but are not silently treated as region geometry.
+export function buildSpineHierarchy(json) {
+  if (!json || !Array.isArray(json.bones) || !Array.isArray(json.slots))
+    throw new TypeError("A Spine skeleton with bones and slots is required.");
+  const skins = Array.isArray(json.skins) ? json.skins :
+    Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+  const bySlot = new Map();
+  for (const skin of skins) {
+    for (const [slotName, entries] of Object.entries(skin.attachments || {})) {
+      if (!bySlot.has(slotName)) bySlot.set(slotName, new Map());
+      for (const [name, data] of Object.entries(entries || {})) {
+        const item = bySlot.get(slotName).get(name) || { name, types: new Set(), skins: [] };
+        item.types.add(data?.type || "region");
+        item.skins.push(skin.name || "default");
+        bySlot.get(slotName).set(name, item);
+      }
+    }
+  }
+  const slots = json.slots.map(slot => ({
+    name: slot.name,
+    bone: slot.bone,
+    attachments: [...(bySlot.get(slot.name) || new Map()).values()].map(item => ({
+      name: item.name,
+      type: [...item.types].join(" / "),
+      skins: [...new Set(item.skins)]
+    }))
+  }));
+  const bones = json.bones.map(bone => ({
+    name: bone.name,
+    parent: bone.parent || "",
+    slots: slots.filter(slot => slot.bone === bone.name)
+  }));
+  const boneNames = new Set(json.bones.map(bone => bone.name));
+  return { bones, orphanSlots: slots.filter(slot => !boneNames.has(slot.bone)) };
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
