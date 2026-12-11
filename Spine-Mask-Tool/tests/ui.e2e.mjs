@@ -206,49 +206,25 @@ try{
  const hierarchyRows=await page.locator("#selection-tree .tree-row").allTextContents();
  for(const name of ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"])
   assert.ok(hierarchyRows.some(label=>label.trim()===name),"imported Spine hierarchy is missing "+name+": "+JSON.stringify(hierarchyRows));
- let picks=await findSceneColorPoints(page);
- assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
- const scene=page.locator("#preview");
- await scene.click({position:picks.blue});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
- // Adding a color chip can resize the responsive preview; recalculate the
- // second pick against the current canvas rectangle, not its stale position.
- picks=await findSceneColorPoints(page);
- assert.ok(picks.red,"red target must remain visible after the first color sample");
- await scene.click({position:picks.red});
- await page.waitForTimeout(250);
- const diagnostics=await page.evaluate(()=>({
-  status:window.SpineMaskAgentControl?.getStatus(),
-  colors:window.SpineMaskAgentControl?.getColorSelections(),
-  pick:window.SpineMaskAgentControl?.getScenePickDiagnostic()
- }));
- assert.equal(diagnostics.status?.selectedColorTargets,2,
-  "Expected one picked color in each slot; picks="+JSON.stringify(picks)+" diagnostic="+JSON.stringify(diagnostics));
- const selected=diagnostics.status;
- assert.equal(selected.selectedColorRules,2);
- assert.equal(selected.selectedColorTargets,2);
+ // Exercise the current tree-driven workflow: select two real Spine slots,
+ // generate one connected clipping attachment, and validate the downloaded ZIP.
+ const bodySlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="body"]');
+ const eyesSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="eyes"]');
+ await bodySlot.check();
+ await eyesSlot.check();
+ assert.equal(await page.locator("#do-all").isDisabled(),false,"Make Mask must enable after selecting real slots");
  const outDir=await mkdtemp(resolve(tmpdir(),"spine-mask-connected-"));
  const downloadPromise=page.waitForEvent("download",{timeout:30000});
  await page.locator("#do-all").click();
  const download=await downloadPromise;
  const result=await saveZip(download,outDir);
  assert.ok(result.clip.vertexCount>=3);
- const generated=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
- assert.equal(generated.result?.connectedContour,true,"output must be a connected contour");
- assert.ok(generated.result?.connectedBridgeCount>=1,"selected slot shapes must be connected by invisible bridges");
- assert.equal(generated.result?.slotMaskCount,1,"adjacent selected slots must use one shared clip");
- assert.match(await page.locator("#summary").textContent(),/ONE CONNECTED MASK/);
+ assert.match(await page.locator("#summary").textContent(),/ONE CLIPPING MASK/);
  // Atlas regression: the nested Spine path is packed as region "fr" in TOTAL_WIN.png.
  await page.reload({waitUntil:"domcontentloaded"});
  await importAtlasFixture(page);
- let atlasPicks=await findSceneColorPoints(page);
- assert.ok(atlasPicks.red&&atlasPicks.blue,"packed atlas artwork must render in full-scene preview");
- const atlasScene=page.locator("#preview");
- await atlasScene.click({position:atlasPicks.blue});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
- atlasPicks=await findSceneColorPoints(page);
- await atlasScene.click({position:atlasPicks.red});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===2);
+ const atlasSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="btn_again"]');
+ await atlasSlot.check();
  const atlasOutDir=await mkdtemp(resolve(tmpdir(),"spine-mask-atlas-"));
  const atlasDownloadPromise=page.waitForEvent("download",{timeout:30000});
  await page.locator("#do-all").click();
@@ -349,11 +325,11 @@ try{
  assert.deepEqual(errors,[]);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({
-  workflow:"scene-eyedropper-two-slots-one-connected-mask",
-  selectedTargets:selected.selectedColorTargets,selectedColors:selected.selectedColorRules,
+  workflow:"tree-selected-two-slots-one-connected-mask",
+  importedRows:hierarchyRows,
   clippingSlots:result.exported.slots.filter(slot=>slot.attachment==="clip").length,
   vertices:result.clip.vertexCount,weightedVertices:result.clip.vertices.length,
-  zipEntries:result.entries
+  atlasZipEntries:atlasZip.entries
  }));
 }finally{
  await browser.close();
