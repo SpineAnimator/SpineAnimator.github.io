@@ -88,34 +88,44 @@
   }
   function radialBlurAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const output=new Float32Array(source.length);
-    let kernelArea=0;
-    const rows=[];
-    for(let dy=-radius;dy<=radius;dy++){
-      const horizontalRadius=Math.floor(Math.sqrt(Math.max(0,radius*radius-dy*dy)));
-      rows.push({dy,horizontalRadius});
-      kernelArea+=horizontalRadius*2+1;
+    const sigma=Math.max(0.5,radius/3),kernel=new Float32Array(radius*2+1);
+    let kernelSum=0;
+    for(let k=-radius;k<=radius;k++){const weight=Math.exp(-(k*k)/(2*sigma*sigma));kernel[k+radius]=weight;kernelSum+=weight;}
+    for(let i=0;i<kernel.length;i++)kernel[i]/=kernelSum;
+    const horizontal=new Float32Array(source.length),blurred=new Float32Array(source.length);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let sum=0;
+      for(let k=-radius;k<=radius;k++){const xx=x+k;if(xx>=0&&xx<width)sum+=source[y*width+xx]*kernel[k+radius];}
+      horizontal[y*width+x]=sum;
     }
-    for(const {dy,horizontalRadius} of rows){
-      for(let sy=0;sy<height;sy++){
-        const targetY=sy-dy;
-        if(targetY<0||targetY>=height)continue;
-        const sourceRow=sy*width,targetRow=targetY*width;
-        let sum=0;
-        for(let k=-horizontalRadius;k<=horizontalRadius;k++){
-          const x=k;
-          if(x>=0&&x<width)sum+=source[sourceRow+x];
-        }
-        for(let x=0;x<width;x++){
-          output[targetRow+x]+=sum;
-          const remove=x-horizontalRadius,add=x+horizontalRadius+1;
-          if(remove>=0)sum-=source[sourceRow+remove];
-          if(add<width)sum+=source[sourceRow+add];
-        }
-      }
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let sum=0;
+      for(let k=-radius;k<=radius;k++){const yy=y+k;if(yy>=0&&yy<height)sum+=horizontal[yy*width+x]*kernel[k+radius];}
+      blurred[y*width+x]=sum;
     }
-    for(let i=0;i<output.length;i++)output[i]/=kernelArea;
-    return output;
+    // Separable Gaussian kernels have square support. Clip the result to the
+    // Euclidean radius Photoshop's Size parameter defines.
+    const infinity=radius+2,distances=new Float32Array(source.length);
+    for(let i=0;i<source.length;i++)distances[i]=source[i]>0?0:infinity;
+    const diagonal=Math.SQRT2;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=y*width+x;let d=distances[i];
+      if(x>0)d=Math.min(d,distances[i-1]+1);
+      if(y>0)d=Math.min(d,distances[i-width]+1);
+      if(x>0&&y>0)d=Math.min(d,distances[i-width-1]+diagonal);
+      if(x+1<width&&y>0)d=Math.min(d,distances[i-width+1]+diagonal);
+      distances[i]=d;
+    }
+    for(let y=height-1;y>=0;y--)for(let x=width-1;x>=0;x--){
+      const i=y*width+x;let d=distances[i];
+      if(x+1<width)d=Math.min(d,distances[i+1]+1);
+      if(y+1<height)d=Math.min(d,distances[i+width]+1);
+      if(x+1<width&&y+1<height)d=Math.min(d,distances[i+width+1]+diagonal);
+      if(x>0&&y+1<height)d=Math.min(d,distances[i+width-1]+diagonal);
+      distances[i]=d;
+      if(d>radius+0.001)blurred[i]=0;
+    }
+    return blurred;
   }
   function spreadAlpha(source,width,height,radius){
     if(radius<=0)return source;
