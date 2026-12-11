@@ -207,32 +207,20 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
  const errors=[];page.on("pageerror",error=>errors.push(String(error)));
  await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
- assert.equal(await page.locator("#scene-select-mode").count(),0);
- assert.equal(await page.locator("#scene-color-mode").count(),0);
- assert.equal(await page.locator(".selection-panel").count(),0);
- assert.equal(await page.locator("#selection-tree").count(),0);
+ assert.equal(await page.locator("#selection-tree").count(),1,
+  "the imported project must expose its real bone/slot/attachment hierarchy");
  await importFixture(page);
- let picks=await findSceneColorPoints(page);
- assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
- const scene=page.locator("#scene-preview");
- await scene.click({position:picks.blue});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
- // Adding a color chip can resize the responsive preview; recalculate the
- // second pick against the current canvas rectangle, not its stale position.
- picks=await findSceneColorPoints(page);
- assert.ok(picks.red,"red target must remain visible after the first color sample");
- await scene.click({position:picks.red});
- await page.waitForTimeout(250);
- const diagnostics=await page.evaluate(()=>({
-  status:window.SpineMaskAgentControl?.getStatus(),
-  colors:window.SpineMaskAgentControl?.getColorSelections(),
-  pick:window.SpineMaskAgentControl?.getScenePickDiagnostic()
- }));
- assert.equal(diagnostics.status?.selectedColorTargets,2,
-  "Expected one picked color in each slot; picks="+JSON.stringify(picks)+" diagnostic="+JSON.stringify(diagnostics));
- const selected=diagnostics.status;
- assert.equal(selected.selectedColorRules,2);
- assert.equal(selected.selectedColorTargets,2);
+ const bodyTarget=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="body"]');
+ const eyesTarget=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="eyes"]');
+ await bodyTarget.waitFor({state:"attached"});
+ assert.equal(await bodyTarget.isEnabled(),true,"body slot must be selectable");
+ assert.equal(await eyesTarget.isEnabled(),true,"eyes slot must be selectable");
+ await bodyTarget.check();
+ await eyesTarget.check();
+ assert.equal(await page.locator("#do-all").isEnabled(),true,
+  "Make Mask must enable only after valid attachment targets are selected");
+ assert.match(await page.locator("#do-all").textContent(),/Make Mask · 2/);
+ const selected={selectedTargets:2};
  const outDir=await mkdtemp(resolve(tmpdir(),"spine-mask-connected-"));
  const downloadPromise=page.waitForEvent("download",{timeout:30000});
  await page.locator("#do-all").click();
@@ -247,14 +235,13 @@ try{
  // Atlas regression: the nested Spine path is packed as region "fr" in TOTAL_WIN.png.
  await page.reload({waitUntil:"domcontentloaded"});
  await importAtlasFixture(page);
- let atlasPicks=await findSceneColorPoints(page);
- assert.ok(atlasPicks.red&&atlasPicks.blue,"packed atlas artwork must render in full-scene preview");
- const atlasScene=page.locator("#scene-preview");
- await atlasScene.click({position:atlasPicks.blue});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
- atlasPicks=await findSceneColorPoints(page);
- await atlasScene.click({position:atlasPicks.red});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===2);
+ const atlasTarget=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="btn_again"]');
+ await atlasTarget.waitFor({state:"attached"});
+ assert.equal(await atlasTarget.isEnabled(),true,"the packed atlas attachment must appear in the selection tree");
+ assert.equal(await atlasTarget.isChecked(),true,
+  "a project with exactly one valid region attachment must safely preselect that attachment");
+ assert.equal(await page.locator("#do-all").isEnabled(),true,
+  "the single unambiguous atlas attachment must enable Make Mask");
  const atlasOutDir=await mkdtemp(resolve(tmpdir(),"spine-mask-atlas-"));
  const atlasDownloadPromise=page.waitForEvent("download",{timeout:30000});
  await page.locator("#do-all").click();
@@ -355,8 +342,8 @@ try{
  assert.deepEqual(errors,[]);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({
-  workflow:"scene-eyedropper-two-slots-one-connected-mask",
-  selectedTargets:selected.selectedColorTargets,selectedColors:selected.selectedColorRules,
+  workflow:"hierarchy-two-slots-one-connected-mask",
+  selectedTargets:selected.selectedTargets,
   clippingSlots:result.exported.slots.filter(slot=>slot.attachment==="clip").length,
   vertices:result.clip.vertexCount,weightedVertices:result.clip.vertices.length,
   zipEntries:result.entries
