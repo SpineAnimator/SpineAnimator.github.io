@@ -31,12 +31,12 @@ test("the Make Mask UI wires the safe default and explains empty selection", () 
   assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size(?:\s*&&\s*!state\.colorSelections\.length)?\)[\s\S]*?Select an object/);
 });
 
-test("saved .spine import uses the licensed server and skips automatic Bridge probing", () => {
+test("saved .spine import uses the local Bridge to read the project and referenced textures", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /submitSpineProject\(zip,[^,]+,"native-roundtrip"\)/);
-  assert.match(app, /\$\("quick-from-spine"\)\.addEventListener\("click",\s*\(\)\s*=>\s*\{\s*\$\("project-folder"\)\.click\(\)/);
-  assert.match(app, /no Bridge required/i);
-  assert.doesNotMatch(app, /setTimeout\(\(\)=>void connectEditor\(true\),500\)/);
+  assert.match(app, /await connectEditor\(false,true\)/);
+  assert.match(app, /requestBridge\(choose\?"choose_project":"open_project"/);
+  assert.match(app, /The local Spine Bridge did not return the selected project and its textures/);
+  assert.doesNotMatch(app, /convertSpineProjectOnServer\(imported,spineFiles\[0\]\)/);
 });
 
 
