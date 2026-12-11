@@ -206,6 +206,7 @@
     return output;
   }
   function fractionalGaussianBlur(source,width,height,radius){
+    if(radius>0&&radius<1)return source;
     const whole=Math.floor(radius),fraction=radius-whole;
     const low=gaussianBlurAlpha(source,width,height,whole);
     if(fraction===0)return low;
@@ -259,7 +260,7 @@
     }
     const spread=size*choke/100,blur=size-spread;
     const expanded=fractionalMaxFilter(mask,outWidth,outHeight,spread);
-    const blurred=fractionalBoxBlur(expanded,outWidth,outHeight,blur);
+    const blurred=fractionalGaussianBlur(expanded,outWidth,outHeight,blur);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
