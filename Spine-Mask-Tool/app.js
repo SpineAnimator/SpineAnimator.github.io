@@ -340,6 +340,175 @@ function composeSelectedArtwork(entries,colorSelections=state.colorSelections){
  ctx.setTransform(1,0,0,1,0,0);
  return{canvas,minX,maxY,scale,clipBone,selectedSlots,firstSlot:selectedSlots[0],lastSlot:selectedSlots.at(-1),items,boneData:bd};
 }
+
+function activeSceneSkinName(){
+ const skins=Array.isArray(state.json?.skins)?state.json.skins:
+  Object.entries(state.json?.skins||{}).map(([name,attachments])=>({name,attachments}));
+ const requested=String(state.json?.skeleton?.skin||"");
+ return skins.find(skin=>skin.name===requested)?.name||skins.find(skin=>skin.name==="default")?.name||skins[0]?.name||"default";
+}
+function activeSceneItems(){
+ if(!state.json)return[];
+ const slots=state.json.slots||[],skinName=activeSceneSkinName(),items=[];
+ state.missingSceneTextures=[];
+ for(let slotIndex=0;slotIndex<slots.length;slotIndex++){
+  const slot=slots[slotIndex];if(!slot.attachment||slot.attachment==="clip")continue;
+  const candidates=state.treeChoices.filter(entry=>entry.choice.slot===slot.name&&entry.choice.attachment===slot.attachment);
+  if(!candidates.length)continue;
+  const entry=candidates.find(item=>(item.choice.skin||"default")===skinName)||candidates[0];
+  try{
+   const asset=sourceForChoice(entry.choice);
+   if(!asset)throw Error("Texture is unavailable.");
+   items.push({entry,choice:entry.choice,slot,slotIndex,im:asset.image,file:asset.file});
+  }catch(error){
+   state.missingSceneTextures.push({slot:slot.name,attachment:slot.attachment,path:entry.choice.path,error:String(error.message||error)});
+  }
+ }
+ return items;
+}
+function renderImportedImageFallback(){
+ sceneCanvas.width=1000;sceneCanvas.height=600;sceneCtx.setTransform(1,0,0,1,0,0);
+ sceneCtx.clearRect(0,0,1000,600);sceneCtx.fillStyle="#101010";sceneCtx.fillRect(0,0,1000,600);
+ if(!state.json&&state.images.length){
+  const record=state.images[0],fit=Math.min(840/record.image.width,468/record.image.height);
+  const width=record.image.width*fit,height=record.image.height*fit,x=(1000-width)/2,y=(600-height)/2;
+  sceneCtx.drawImage(record.image,x,y,width,height);
+  state.scene={items:[],imageTiles:[{record,x,y,width,height}],previewFallback:true};return;
+ }
+ sceneCtx.fillStyle="#888";sceneCtx.font="16px system-ui";sceneCtx.textAlign="center";
+ sceneCtx.fillText(state.json?"No visible attachments in the active Spine skin":"Open a Spine project to preview its complete scene",500,300);
+ state.scene={items:[],imageTiles:[],previewFallback:true};
+}
+function drawSceneColorSelectionOverlay(scene){
+ const composition=scene.composition,scale=composition.scale*scene.fit;
+ for(const item of composition.items){
+  const rules=colorRulesForChoice(item.choice);if(!rules.length)continue;
+  const probe=document.createElement("canvas");probe.width=item.im.width;probe.height=item.im.height;
+  const context=probe.getContext("2d",{willReadFrequently:true});context.drawImage(item.im,0,0);
+  const imageData=context.getImageData(0,0,probe.width,probe.height),data=imageData.data;
+  const includes=rules.filter(rule=>rule.mode==="include"),excludes=rules.filter(rule=>rule.mode==="exclude");
+  const matches=(offset,rule)=>{
+   const r=data[offset]-rule.color[0],g=data[offset+1]-rule.color[1],b=data[offset+2]-rule.color[2];
+   const tolerance=Number(rule.tolerance??COLOR_SAMPLE_TOLERANCE);
+   return .299*r*r+.587*g*g+.114*b*b<=tolerance*tolerance;
+  };
+  for(let pixel=0;pixel<data.length;pixel+=4){
+   if(data[pixel+3]<24){data[pixel+3]=0;continue;}
+   if(excludes.some(rule=>matches(pixel,rule))){data[pixel]=255;data[pixel+1]=46;data[pixel+2]=46;data[pixel+3]=165;}
+   else if(includes.some(rule=>matches(pixel,rule))){data[pixel]=45;data[pixel+1]=255;data[pixel+2]=154;data[pixel+3]=160;}
+   else data[pixel+3]=0;
+  }
+  context.putImageData(imageData,0,0);
+  if(item.meshAttachment){
+   const overlayItem={...item,im:probe,maskImage:probe};
+   for(let i=0;i<item.mesh.triangles.length;i+=3)
+    drawMeshTriangle(sceneCtx,overlayItem,item.mesh.triangles.slice(i,i+3),scale,composition.minX,composition.maxY,scene.offsetX,scene.offsetY);
+  }else{
+   const m=item.m;
+   sceneCtx.save();sceneCtx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,
+    scene.offsetX+(m[4]-composition.minX)*scale,scene.offsetY+(composition.maxY-m[5])*scale);
+   sceneCtx.drawImage(probe,0,0);sceneCtx.restore();
+  }
+ }
+}
+function renderScenePreview(){
+ sceneCanvas.width=1000;sceneCanvas.height=600;sceneCtx.setTransform(1,0,0,1,0,0);
+ sceneCtx.clearRect(0,0,1000,600);sceneCtx.fillStyle="#101010";sceneCtx.fillRect(0,0,1000,600);
+ if(!state.json){renderImportedImageFallback();return;}
+ const entries=activeSceneItems();
+ if(!entries.length){renderImportedImageFallback();return;}
+ try{
+  const composition=composeSelectedArtwork(entries,[]);
+  const fit=Math.min(880/composition.canvas.width,492/composition.canvas.height);
+  const width=composition.canvas.width*fit,height=composition.canvas.height*fit;
+  const offsetX=(1000-width)/2,offsetY=(600-height)/2;
+  sceneCtx.drawImage(composition.canvas,offsetX,offsetY,width,height);
+  state.scene={items:composition.items,composition,fit,scale:composition.scale*fit,offsetX,offsetY,
+   width,height,minX:composition.minX,maxY:composition.maxY,activeSkin:activeSceneSkinName(),
+   missing:state.missingSceneTextures||[]};
+  drawSceneColorSelectionOverlay(state.scene);
+ }catch(error){
+  sceneCtx.fillStyle="#d5a0a0";sceneCtx.font="14px system-ui";sceneCtx.textAlign="center";
+  sceneCtx.fillText("Scene transform unavailable: "+String(error.message||error).slice(0,110),500,300);
+  state.scene={items:[],imageTiles:[],error:String(error.message||error),missing:state.missingSceneTextures||[]};
+ }
+}
+function scenePointFromEvent(event){
+ const rect=sceneCanvas.getBoundingClientRect();if(!rect.width||!rect.height||!state.scene)return null;
+ const fit=Math.min(rect.width/sceneCanvas.width,rect.height/sceneCanvas.height);
+ const drawWidth=sceneCanvas.width*fit,drawHeight=sceneCanvas.height*fit;
+ const left=rect.left+(rect.width-drawWidth)/2,top=rect.top+(rect.height-drawHeight)/2;
+ const x=event.clientX-left,y=event.clientY-top;
+ state.lastSceneEventMetrics={client:[event.clientX,event.clientY],rect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},
+  fit,drawWidth,drawHeight,left,top,inside:x>=0&&y>=0&&x<drawWidth&&y<drawHeight,local:[x,y]};
+ if(x<0||y<0||x>=drawWidth||y>=drawHeight)return null;
+ return{x:x/drawWidth*sceneCanvas.width,y:y/drawHeight*sceneCanvas.height};
+}
+function sceneHitAt(point){
+ const scene=state.scene;if(!scene||!point)return null;
+ if(!scene.composition){
+  for(let i=(scene.imageTiles||[]).length-1;i>=0;i--){
+   const tile=scene.imageTiles[i];
+   if(point.x<tile.x||point.y<tile.y||point.x>=tile.x+tile.width||point.y>=tile.y+tile.height)continue;
+   const x=Math.floor((point.x-tile.x)/tile.width*tile.record.image.width),y=Math.floor((point.y-tile.y)/tile.height*tile.record.image.height);
+   const sample=imagePixelAt(tile.record.image,x,y);if(sample.alpha>=24)return{item:{im:tile.record.image,file:tile.record.file,choice:null},x,y,alpha:sample.alpha};
+  }
+  return null;
+ }
+ const composition=scene.composition,localX=(point.x-scene.offsetX)/scene.fit,localY=(point.y-scene.offsetY)/scene.fit;
+ if(localX<0||localY<0||localX>=composition.canvas.width||localY>=composition.canvas.height)return null;
+ const world=[composition.minX+localX/composition.scale,composition.maxY-localY/composition.scale];
+ const items=[...composition.items].sort((a,b)=>b.slotIndex-a.slotIndex);
+ for(const item of items){
+  if(item.meshAttachment){
+   for(let i=item.mesh.triangles.length-3;i>=0;i-=3){
+    const triangle=item.mesh.triangles.slice(i,i+3);
+    const candidate=closestPointOnTriangle(world,...triangle.map(index=>item.mesh.vertices[index]));
+    if(!candidate||candidate.distance>1e-6)continue;
+    const uv=[0,0];
+    for(let j=0;j<3;j++){uv[0]+=item.mesh.uvs[triangle[j]*2]*candidate.barycentric[j];uv[1]+=item.mesh.uvs[triangle[j]*2+1]*candidate.barycentric[j];}
+    const x=uv[0]*item.im.width,y=uv[1]*item.im.height;
+    const sample=imagePixelAt(item.im,Math.max(0,Math.min(item.im.width-1,Math.floor(x))),Math.max(0,Math.min(item.im.height-1,Math.floor(y))));
+    const nearest=sample.alpha>=24?{x:Math.floor(x),y:Math.floor(y),alpha:sample.alpha}:nearestVisibleTexel(item.im,x,y,2);
+    if(nearest)return{item,x:nearest.x,y:nearest.y,alpha:nearest.alpha,world};
+   }
+  }else{
+   const local=pointThroughMatrix(invertMatrix(item.m),world);
+   const x=Math.floor(local[0]),y=Math.floor(local[1]);
+   if(x<0||y<0||x>=item.im.width||y>=item.im.height)continue;
+   const sample=imagePixelAt(item.im,x,y),nearest=sample.alpha>=24?{x,y,alpha:sample.alpha}:nearestVisibleTexel(item.im,local[0],local[1],2);
+   if(nearest)return{item,x:nearest.x,y:nearest.y,alpha:nearest.alpha,world};
+  }
+ }
+ return null;
+}
+function addSceneColorSample(hit,event){
+ const sample=imagePixelAt(hit.item.im,hit.x,hit.y);
+ if(sample.alpha<24){status("Transparent pixel. Sample visible artwork on the scene.",true);return false;}
+ const choice=hit.item.choice||null,target=choice?{choiceIndex:hit.item.entry?.choiceIndex,slot:choice.slot,
+  attachment:choice.attachment,skin:choice.skin||"default",path:choice.path||""}:null;
+ const targetKey=colorSelectionTargetKey(target),mode=event.altKey?"exclude":"include";
+ const existing=state.colorSelections.findIndex(rule=>rule.mode===mode&&colorSelectionTargetKey(rule.target)===targetKey&&colorSamplesMatch(rule,sample.color));
+ if(existing>=0){state.colorSelections.splice(existing,1);status("Removed "+mode+" color #"+colorHex(sample.color)+" on "+(target?.slot||"image")+".");}
+ else{
+  if(state.colorSelections.length>=24){status("The color selection is limited to 24 samples. Remove a sample before adding another.",true);return false;}
+  state.colorSelections.push({mode,color:sample.color,tolerance:COLOR_SAMPLE_TOLERANCE,target});
+  status((mode==="exclude"?"Excluded ":"Included ")+"color #"+colorHex(sample.color)+" on "+(target?.slot||"image")+". Sample other slots, then press Make Mask for one connected contour.");
+ }
+ state.source=hit.item.im;state.sourceFile=hit.item.file||null;return true;
+}
+function handleSceneColorPick(event){
+ const point=scenePointFromEvent(event),hit=sceneHitAt(point);
+ state.lastScenePickDiagnostic={received:true,canvasPoint:point||null,eventMetrics:state.lastSceneEventMetrics||null,
+  canvasSize:[sceneCanvas.width,sceneCanvas.height],hit:hit?.item?{slot:hit.item.choice?.slot||null,
+   attachment:hit.item.choice?.attachment||null,x:hit.x,y:hit.y,color:imagePixelAt(hit.item.im,hit.x,hit.y).color}:null};
+ if(!hit?.item){status("Click visible artwork in the full scene to sample a color.",true);return;}
+ if(!addSceneColorSample(hit,event))return;
+ state.lastScenePickDiagnostic.colorRules=state.colorSelections.length;
+ state.lastScenePickDiagnostic.targets=selectedColorEntries().map(entry=>entry.choice.slot);
+ state.editorOpenResult=null;state.actionErrorLabel=null;clearResult();
+ renderScenePreview();renderColorSelections();updateMakeButton();
+}
 function pointThroughMatrix(matrix,point){
  return[
   matrix[0]*point[0]+matrix[2]*point[1]+matrix[4],
