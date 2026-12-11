@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, decodeSpineMeshGeometry } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, decodeSpineMeshGeometry, triangleAffineTransform } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -279,4 +279,15 @@ test("rejects malformed weighted mesh streams and invalid triangle indices", () 
   assert.throws(() => decodeSpineMeshGeometry({
     type:"mesh",uvs:[0,0],triangles:[0,1,0],vertices:[0,0]
   }, {boneCount:1,slotBoneIndex:0,transformBone:()=>[0,0]}), /triangle index/);
+});
+
+
+test("maps source texture UV triangles to their Spine mesh destination triangle", () => {
+  const affine = triangleAffineTransform([[0,0],[100,0],[0,100]], [[10,20],[210,20],[10,70]]);
+  assert.ok(affine);
+  const map = ([x,y]) => [affine[0]*x+affine[2]*y+affine[4], affine[1]*x+affine[3]*y+affine[5]];
+  assert.deepEqual(map([0,0]), [10,20]);
+  assert.deepEqual(map([100,0]), [210,20]);
+  assert.deepEqual(map([0,100]), [10,70]);
+  assert.equal(triangleAffineTransform([[0,0],[1,1],[2,2]], [[0,0],[1,1],[2,2]]), null);
 });
