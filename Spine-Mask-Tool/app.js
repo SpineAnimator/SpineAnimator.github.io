@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, decodeSpineMeshGeometry } from "./core.js?v=all-attachments-20261211";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, decodeSpineMeshGeometry, triangleAffineTransform } from "./core.js?v=all-attachments-20261211";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
@@ -225,17 +225,9 @@ function drawMeshTriangle(ctx,item,triangle,scale,minX,maxY){
  const [ia,ib,ic]=triangle,uv=item.mesh.uvs,vertices=item.mesh.vertices;
  const source=[[uv[ia*2]*item.im.width,uv[ia*2+1]*item.im.height],[uv[ib*2]*item.im.width,uv[ib*2+1]*item.im.height],[uv[ic*2]*item.im.width,uv[ic*2+1]*item.im.height]];
  const target=[vertices[ia],vertices[ib],vertices[ic]].map(([x,y])=>[(x-minX)*scale,(maxY-y)*scale]);
- const [p0,p1,p2]=source,[q0,q1,q2]=target;
- const den=p0[0]*(p1[1]-p2[1])+p1[0]*(p2[1]-p0[1])+p2[0]*(p0[1]-p1[1]);
- if(Math.abs(den)<1e-8)return;
- const solve=axis=>[
-  (q0[axis]*(p1[1]-p2[1])+q1[axis]*(p2[1]-p0[1])+q2[axis]*(p0[1]-p1[1]))/den,
-  (q0[axis]*(p2[0]-p1[0])+q1[axis]*(p0[0]-p2[0])+q2[axis]*(p1[0]-p0[0]))/den,
-  (q0[axis]*(p1[0]*p2[1]-p2[0]*p1[1])+q1[axis]*(p2[0]*p0[1]-p0[0]*p2[1])+q2[axis]*(p0[0]*p1[1]-p1[0]*p0[1]))/den
- ];
- const [a,c,e]=solve(0),[b,d,f]=solve(1);
- if(![a,b,c,d,e,f].every(Number.isFinite))return;
- ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.moveTo(...q0);ctx.lineTo(...q1);ctx.lineTo(...q2);ctx.closePath();ctx.clip();
+ const affine=triangleAffineTransform(source,target);if(!affine)return;
+ const [a,b,c,d,e,f]=affine;
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.moveTo(...target[0]);ctx.lineTo(...target[1]);ctx.lineTo(...target[2]);ctx.closePath();ctx.clip();
  ctx.setTransform(a,b,c,d,e,f);ctx.drawImage(item.im,0,0);ctx.restore();
 }
 function composeSelectedArtwork(entries){
