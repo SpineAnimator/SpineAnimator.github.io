@@ -176,3 +176,12 @@ test("discovers Region, Mesh and LinkedMesh attachments without exposing non-ren
   assert.equal(choices[2].data.parent, "cape");
   assert.deepEqual(availableRegions(json).map(x => x.attachment), ["torso"]);
 });
+
+test("does not auto-select a lone Mesh or LinkedMesh as a Region", () => {
+  assert.equal(getUnambiguousRegionIndex([
+    { slot: "body", attachment: "cape", path: "cape", type: "mesh" }
+  ]), -1);
+  assert.equal(getUnambiguousRegionIndex([
+    { slot: "body", attachment: "cape", path: "cape", type: "linkedmesh" }
+  ]), -1);
+});
