@@ -258,7 +258,7 @@
       const index=ty*outWidth+tx;
       mask[index]=Math.max(mask[index],alpha);
     }
-    const spread=size*choke/100,blur=size-spread;
+    const spread=size*choke/100,rawBlur=size-spread,blur=rawBlur>5?rawBlur*1.125:rawBlur;
     const expanded=fractionalMaxFilter(mask,outWidth,outHeight,spread);
     const blurred=blur>5?fractionalGaussianBlur(expanded,outWidth,outHeight,blur):fractionalBoxBlur(expanded,outWidth,outHeight,blur);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
