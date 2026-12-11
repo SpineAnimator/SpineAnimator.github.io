@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../core.js', import.meta.url), 'utf8');
-const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, decodeSpineMeshGeometry, triangleAffineTransform, interpolateSpineMeshInfluences } = await import(
+const { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, normalizeSpineImagePath, getUnambiguousRegionIndex, decodeSpineMeshGeometry, triangleAffineTransform, interpolateSpineMeshInfluences, applyColorSelection } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -304,4 +304,19 @@ test("interpolates weighted mesh bone-local influences across a clipping triangl
     {boneIndex:0,x:0,y:5,weight:0.5},
     {boneIndex:1,x:10,y:5,weight:0.5}
   ]);
+});
+
+
+test("eyedropper includes selected colors and exclusions take precedence without mutating source", () => {
+  const pixels = new Uint8ClampedArray([
+    255,0,0,255, 250,4,3,255, 0,0,255,255, 0,0,0,0
+  ]);
+  const base = new Uint8Array([1,1,1,0]);
+  const result = applyColorSelection(base,{width:4,height:1,data:pixels},[
+    {mode:"include",color:[255,0,0],tolerance:24},
+    {mode:"include",color:[0,0,255],tolerance:24},
+    {mode:"exclude",color:[250,4,3],tolerance:2}
+  ]);
+  assert.deepEqual([...result],[1,0,1,0]);
+  assert.deepEqual([...base],[1,1,1,0]);
 });
