@@ -241,9 +241,15 @@ try{
  await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
  assert.equal(await page.locator("#scene-select-mode").count(),0);
  assert.equal(await page.locator("#scene-color-mode").count(),0);
- assert.equal(await page.locator(".selection-panel").count(),0);
- assert.equal(await page.locator("#selection-tree").count(),0);
+ assert.equal(await page.locator(".selection-panel").count(),1,
+  "the hierarchy selection panel must be available in the default view");
+ assert.equal(await page.locator("#selection-tree").count(),1,
+  "the slot and attachment tree must be available without switching to agent mode");
  await importFixture(page);
+ const selectable=await page.evaluate(()=>window.SpineMaskAgentControl?.getSelectableObjects()||[]);
+ assert.ok(selectable.some(item=>item.slot==="body"&&item.attachment==="body")&&
+  selectable.some(item=>item.slot==="eyes"&&item.attachment==="eyes"),
+  "imported Spine slots must appear as explicit selectable objects");
  let picks=await findSceneColorPoints(page);
  assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
  const scene=page.locator("#scene-preview");
