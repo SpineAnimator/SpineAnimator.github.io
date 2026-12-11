@@ -342,7 +342,8 @@ function normalizeAtlasAttachmentPaths(json,choices=state.choices||[]){
   const match=findAtlasRegion(state.atlases,choice);if(!match?.region?.name)continue;
   const skinName=choice.skin||"default";
   const skin=skinList?skinList.find(item=>(item.name||"default")===skinName):json.skins[skinName];
-  const attachment=skin?.attachments?.[choice.slot]?.[choice.attachment];
+  const attachments=skinList?skin?.attachments:(skin?.attachments||skin);
+  const attachment=attachments?.[choice.slot]?.[choice.attachment];
   if(attachment&&attachment.type!=="clipping")attachment.path=match.region.name;
  }
  return json;
