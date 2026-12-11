@@ -112,11 +112,24 @@
     }
     return out;
   }
-  function rasterizeDropShadow(data,width,height,effect){
+  function effectMeasure(input,resolutionScale,fallback){
+    if(input&&typeof input==='object'){
+      const value=finite(input.value,NaN);
+      if(!Number.isFinite(value))return fallback;
+      const units=String(input.units||'').toLowerCase();
+      return units==='pixel'||units==='pixels'?value:value*resolutionScale;
+    }
+    const value=finite(input,NaN);
+    return Number.isFinite(value)?value*resolutionScale:fallback;
+  }
+  function rasterizeDropShadow(data,width,height,effect,context={}){
     if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('blendMode='+effect.blendMode);
-    const size=finite(effect.size,NaN),distance=finite(effect.distance,NaN),angle=finite(effect.angle,NaN);
+    const resolutionScale=finite(context.resolutionScale,1);
+    const size=effectMeasure(effect.size,resolutionScale,NaN);
+    const distance=effectMeasure(effect.distance,resolutionScale,NaN);
+    const angle=effect.useGlobalLight===true?finite(context.globalAngle,NaN):finite(effect.angle,NaN);
     let opacity=finite(effect.opacity,1);
-    const choke=finite(effect.choke,0);
+    const choke=effectMeasure(effect.choke,1,0);
     if(opacity>1)opacity/=255;
     if(!Number.isFinite(size)||size<0||size>128||!Number.isFinite(distance)||distance<0||distance>4096||
        !Number.isFinite(angle)||!Number.isFinite(choke)||choke<0||choke>100||!Number.isFinite(opacity)||opacity<0||opacity>1)
@@ -194,7 +207,7 @@
     }
     for(const item of shadows){
       try{
-        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect);
+        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect,input);
         data=result.data;outputWidth=result.width;outputHeight=result.height;
         offset={x:offset.x+result.offset.x,y:offset.y+result.offset.y};
         if(!applied.includes('dropShadow'))applied.push('dropShadow');
