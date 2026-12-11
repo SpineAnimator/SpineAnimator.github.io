@@ -510,10 +510,19 @@
         context.globalAlpha = alpha; context.drawImage(original, 0, 0);
         const effectRasterizer = window.SpineLayerEffects;
         if (!effectRasterizer?.rasterizeLayerEffects) throw Error('PSD layer-effect rasterizer failed to load');
+        const resolutionInfo = psd.imageResources?.resolutionInfo;
+        const resolutionValue = Number.isFinite(resolutionInfo?.horizontalResolution) && resolutionInfo.horizontalResolution > 0
+          ? resolutionInfo.horizontalResolution : null;
+        const resolutionDpi = resolutionInfo?.horizontalResolutionUnit === 'PPI'
+          ? resolutionValue
+          : resolutionInfo?.horizontalResolutionUnit === 'PPCM' && resolutionValue !== null
+            ? resolutionValue * 2.54 : null;
+        const resolutionScale = resolutionDpi !== null ? resolutionDpi / 72 : 1;
         const effectResult = effectRasterizer.rasterizeLayerEffects({
           width: canvas.width, height: canvas.height,
           data: context.getImageData(0, 0, canvas.width, canvas.height).data,
-          effects: layer.effects
+          effects: layer.effects, resolutionScale,
+          globalAngle: psd.imageResources?.globalAngle
         });
         const effectWidth = Number(effectResult.width) || canvas.width;
         const effectHeight = Number(effectResult.height) || canvas.height;
