@@ -70,6 +70,20 @@ h1 { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-
 .file-zone small { display:block; font-size:12px; line-height:1.3; color:var(--muted); }
 .file-zone input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 .file-zone:hover,.dragging .file-zone { border-color:var(--accent); background:rgba(138,28,28,.20); }
+.scene-caption{color:var(--muted);font-size:12px;line-height:1.45}
+.scene-stage{position:relative;isolation:isolate;flex:1 1 auto;aspect-ratio:5/3;min-height:220px;overflow:hidden;display:grid;place-items:center;background:#101010;border:1px solid var(--border)}
+#scene-preview{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;cursor:crosshair;touch-action:pan-y}
+.image-preview-stage{position:relative;flex:0 0 140px;height:140px;min-height:110px;max-height:180px;border:1px solid var(--border);background:#0b0b0b}
+.image-preview-stage[hidden]{display:none!important}
+.image-preview-stage #preview{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none}
+.color-pick-panel{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:28px;padding:2px 0}
+.color-pick-help{flex:1 1 220px;min-width:180px;color:var(--muted);font-size:11px;line-height:1.4}
+.color-picks{display:flex;flex-wrap:wrap;gap:5px}
+.color-pick-chip{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:3px 7px 3px 22px;position:relative;font-size:10px;color:#ddd;border-color:#393939;background:#111}
+.color-pick-chip::before{content:"";position:absolute;left:6px;width:10px;height:10px;background:var(--sample-color);border:1px solid #777}
+.color-pick-chip.exclude{border-color:#7a4141}
+.color-pick-chip.exclude::after{content:"−";color:#ff9b9b;position:absolute;left:8px;top:3px;line-height:12px;font-weight:700}
+#clear-color-picks{min-height:26px;padding:3px 8px;font-size:10px}
 .stage { flex:1 1 auto; position:relative; min-height:180px; overflow:hidden; display:grid; place-items:center; background:transparent; border:0; }
 canvas { display:block; width:100%; height:100%; object-fit:contain; }
 .preview-meta { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; min-height:23px; }
@@ -223,7 +237,14 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <small>Spine project ZIP / JSON + images, or a single image</small>
         <input id="files" type="file" accept=".json,.spine,.skel,.zip,.atlas,.png,.webp,.jpg,.jpeg,image/*" multiple aria-label="Choose skeleton and images">
       </label>
-      <div class="stage"><canvas id="preview" width="600" height="400" aria-label="Source image and generated mask outline"></canvas></div>
+      <div class="scene-caption" id="scene-instructions">Full Spine scene · click colors to include them; Option/Alt-click to exclude. Sample multiple slots, then press Make Mask for one connected contour.</div>
+      <div class="scene-stage"><canvas id="scene-preview" width="1000" height="600" aria-label="Full assembled Spine scene. Click visible colors to include them; hold Option or Alt and click to exclude them."></canvas></div>
+      <div class="stage image-preview-stage" hidden><canvas id="preview" width="600" height="400" title="Internal color-analysis preview." aria-label="Internal color-analysis surface"></canvas></div>
+      <div class="color-pick-panel" aria-label="Eyedropper color selection">
+        <span id="color-pick-help" class="color-pick-help">No color samples selected.</span>
+        <div id="color-picks" class="color-picks" role="list" aria-live="polite"></div>
+        <button id="clear-color-picks" type="button" disabled>Clear colors</button>
+      </div>
       <div class="preview-meta">
         <span id="source-name" class="source">No image supplied</span>
         <span class="summary" id="summary">No mask generated.</span>
