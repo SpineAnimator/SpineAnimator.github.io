@@ -146,11 +146,70 @@
     }
     return output;
   }
+  function diskMaxFilterAlpha(source,width,height,radius){
+    const output=new Float32Array(source.length),limit=Math.ceil(radius);
+    const queue=new Int32Array(width+1);
+    for(let dy=-limit;dy<=limit;dy++){
+      const dx=Math.floor(Math.sqrt(Math.max(0,radius*radius-dy*dy)));
+      for(let y=0;y<height;y++){
+        const sy=y+dy;if(sy<0||sy>=height)continue;
+        const row=sy*width,out=y*width;
+        let head=0,tail=0,next=0;
+        for(let x=0;x<width;x++){
+          const right=Math.min(width-1,x+dx);
+          while(next<=right){
+            const value=source[row+next];
+            while(tail>head&&source[row+queue[tail-1]]<=value)tail--;
+            queue[tail++]=next++;
+          }
+          const left=x-dx;
+          while(tail>head&&queue[head]<left)head++;
+          const value=source[row+queue[head]];
+          if(value>output[out+x])output[out+x]=value;
+        }
+      }
+    }
+    return output;
+  }
   function fractionalMaxFilter(source,width,height,radius){
     const whole=Math.floor(radius),fraction=radius-whole;
-    const low=maxFilterAlpha(source,width,height,whole);
+    const low=diskMaxFilterAlpha(source,width,height,whole);
     if(fraction===0)return low;
-    const high=maxFilterAlpha(source,width,height,whole+1),output=new Float32Array(source.length);
+    const high=diskMaxFilterAlpha(source,width,height,whole+1),output=new Float32Array(source.length);
+    for(let i=0;i<output.length;i++)output[i]=low[i]*(1-fraction)+high[i]*fraction;
+    return output;
+  }
+  function gaussianBlurAlpha(source,width,height,radius){
+    if(radius<=0)return source;
+    const support=Math.ceil(radius),sigma=Math.max(0.25,radius/3),kernel=[];
+    let total=0;
+    for(let offset=-support;offset<=support;offset++){
+      const weight=Math.exp(-0.5*(offset/sigma)*(offset/sigma));
+      kernel.push(weight);total+=weight;
+    }
+    for(let i=0;i<kernel.length;i++)kernel[i]/=total;
+    const horizontal=new Float32Array(source.length),output=new Float32Array(source.length);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let sum=0;
+      for(let k=-support;k<=support;k++){
+        const xx=x+k;if(xx>=0&&xx<width)sum+=source[y*width+xx]*kernel[k+support];
+      }
+      horizontal[y*width+x]=sum;
+    }
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let sum=0;
+      for(let k=-support;k<=support;k++){
+        const yy=y+k;if(yy>=0&&yy<height)sum+=horizontal[yy*width+x]*kernel[k+support];
+      }
+      output[y*width+x]=sum;
+    }
+    return output;
+  }
+  function fractionalGaussianBlur(source,width,height,radius){
+    const whole=Math.floor(radius),fraction=radius-whole;
+    const low=gaussianBlurAlpha(source,width,height,whole);
+    if(fraction===0)return low;
+    const high=gaussianBlurAlpha(source,width,height,whole+1),output=new Float32Array(source.length);
     for(let i=0;i<output.length;i++)output[i]=low[i]*(1-fraction)+high[i]*fraction;
     return output;
   }
@@ -199,7 +258,7 @@
     }
     const spread=size*choke/100,blur=size-spread;
     const expanded=fractionalMaxFilter(mask,outWidth,outHeight,spread);
-    const blurred=fractionalBoxBlur(expanded,outWidth,outHeight,blur);
+    const blurred=fractionalGaussianBlur(expanded,outWidth,outHeight,blur);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
