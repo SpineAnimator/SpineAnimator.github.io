@@ -258,7 +258,7 @@
     }
     const spread=size*choke/100,blur=size-spread;
     const expanded=fractionalMaxFilter(mask,outWidth,outHeight,spread);
-    const blurred=fractionalGaussianBlur(expanded,outWidth,outHeight,blur);
+    const blurred=fractionalBoxBlur(expanded,outWidth,outHeight,blur);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
