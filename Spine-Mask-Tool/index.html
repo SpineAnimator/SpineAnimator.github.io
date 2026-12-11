@@ -248,13 +248,14 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         </div>
         <details class="helper" id="bridge-setup" hidden>
           <summary>Bridge setup</summary>
-          <p>Download and open the installer for your operating system:</p>
+          <p>Download the one-click installer for your operating system:</p>
+          <a id="bridge-install" class="install-button" href="https://github.com/SpineAnimator/Spine-Resize/releases/tag/spine-mask-bridge-v1">Download one-click installer</a>
           <ul>
-            <li><strong>Windows:</strong> download the EXE and double-click it.</li>
-            <li><strong>macOS:</strong> extract the ZIP and double-click <strong>INSTALL.command</strong>.</li>
+            <li><strong>Windows:</strong> double-click the downloaded EXE.</li>
+            <li><strong>macOS:</strong> extract the ZIP and double-click <strong>SpineMaskInstaller.app</strong>.</li>
             <li><strong>Linux:</strong> extract the TAR.GZ and double-click <strong>INSTALL.desktop</strong>.</li>
           </ul>
-          <p>The installer registers the local host, prepares a dedicated browser profile and loads the extension automatically. No terminal commands, Python setup, developer mode or manual extension loading are required. The original Chrome profile is not modified.</p>
+          <p>The installer configures the local host and dedicated browser profile automatically. You do not install an extension or agent separately. No terminal commands, Python setup, developer mode or manual extension loading are required. The original Chrome profile is not modified.</p>
           <p>Save the Spine project before importing it. The bridge reads the saved project and its referenced images, not unsaved editor memory. macOS Gatekeeper or Windows SmartScreen may show the standard OS confirmation because the installers are not signed with a paid publisher certificate.</p>
         </details>
       </div>
@@ -288,6 +289,7 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
     </div>
     <p id="quick-bridge-status" class="quick-bridge-status" role="status" aria-live="polite" hidden></p>
     <div class="quick-bridge-actions">
+      <a id="quick-install-bridge" class="install-button" href="https://github.com/SpineAnimator/Spine-Resize/releases/tag/spine-mask-bridge-v1">Download one-click installer</a>
       <button id="quick-choose-project" type="button" hidden>Choose project ZIP or JSON + images</button>
     </div>
   </div>
@@ -301,6 +303,6 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
   <div class="status-line"><p id="status" class="status" role="status" aria-live="polite"></p><a id="linux-result-link" hidden download="spine-mask-linux-native.zip">Download Linux ZIP</a></div>
 </main>
 
-<script type="module" src="./app.js?v=all-attachments-20261211"></script>
+<script type="module" src="./app.js?v=mesh-influence-transfer-20261211"></script>
 </body>
 </html>
