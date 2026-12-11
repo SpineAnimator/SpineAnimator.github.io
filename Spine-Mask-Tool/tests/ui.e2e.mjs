@@ -82,7 +82,7 @@ async function importFixture(page){
  const visibleNames=await page.locator("#selection-tree").innerText();
  for(const name of ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"])
   assert.ok(visibleNames.includes(name),`Imported hierarchy is missing ${name}`);
- assert.equal(await page.locator("#selection-tree input[type=checkbox]").count(),7,
+ assert.equal(await page.locator("#selection-tree input[type=checkbox]").count(),9,
   "Every bone and slot in the imported Spine JSON must have a hierarchy control");
 }
 
