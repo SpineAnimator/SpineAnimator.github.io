@@ -167,7 +167,7 @@ test("lists region, mesh, linked mesh and weighted mesh attachments across every
       }},
       {name:"alternate",attachments:{
         face:{
-          face_mesh:{type:"linkedmesh",path:"face",parent:"face_base"},
+          face_mesh:{type:"linkedmesh",parent:"face_base"},
           face_base:{type:"mesh",path:"face_base",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[0,0,10,0,10,10]},
           hitbox:{type:"boundingbox",vertexCount:4,vertices:[0,0,10,0,10,10,0,10]},
           guide:{type:"path",closed:false,constantSpeed:true,vertices:[0,0,10,10]},
