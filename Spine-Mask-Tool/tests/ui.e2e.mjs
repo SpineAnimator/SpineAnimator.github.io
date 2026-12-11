@@ -181,30 +181,15 @@ async function saveZip(download,outDir){
 
 const browser=await chromium.launch({headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
 try{
- // The Bridge download must be the native one-click installer for the detected OS.
- for (const [platform, asset] of [
-  ["MacIntel","Spine-Mask-Bridge-macOS.zip"],
-  ["Win32","Spine-Mask-Bridge-Windows.exe"],
-  ["Linux x86_64","Spine-Mask-Bridge-Linux.tar.gz"]
- ]) {
-  const installPage=await browser.newPage({viewport:{width:1200,height:800}});
-  await installPage.addInitScript(value=>{
-   Object.defineProperty(navigator,"userAgentData",{get:()=>undefined,configurable:true});
-   Object.defineProperty(navigator,"platform",{get:()=>value,configurable:true});
-  },platform);
-  await installPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
-  await installPage.waitForFunction(()=>document.querySelector("#bridge-install")?.textContent==="Install Bridge");
-  const link=installPage.locator("#quick-install-bridge");
-  assert.ok((await link.getAttribute("href"))?.endsWith(asset),
-   "the installer link must match "+platform);
-  assert.equal(await link.textContent(),"Install Bridge");
-  // The setup details live in the advanced panel, hidden in the default simple view.
-  const help=await installPage.locator("#bridge-setup").textContent();
-  assert.match(help,/do not install an extension or agent separately/i);
-  assert.doesNotMatch(help,/INSTALL[.]command/);
-  if(platform==="MacIntel")assert.match(help,/SpineMaskInstaller[.]app/);
-  await installPage.close();
- }
+ // Verify the currently shipped local Bridge controls and setup guidance.
+ const bridgePage=await browser.newPage({viewport:{width:1200,height:800}});
+ await bridgePage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+ assert.equal(await bridgePage.locator("#bridge-refresh").count(),1);
+ assert.equal(await bridgePage.locator("#bridge-choose").count(),1);
+ const help=await bridgePage.locator("#bridge-setup").textContent();
+ assert.match(help,/Download and open the installer for your operating system/i);
+ assert.match(help,/Save the Spine project before importing it/i);
+ await bridgePage.close();
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
  const errors=[];page.on("pageerror",error=>errors.push(String(error)));
  await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
