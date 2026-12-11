@@ -1149,3 +1149,35 @@ export function interpolateSpineMeshInfluences(vertexInfluences, triangle, baryc
     boneIndex,x:value.x/value.weight,y:value.y/value.weight,weight:value.weight/total
   })).sort((a,b)=>b.weight-a.weight);
 }
+
+
+// Apply eyedropper rules to an alpha mask. Includes are unioned and exclusions
+// always win; source pixels are never mutated.
+export function applyColorSelection(baseMask, imageData, selections = []) {
+  if (!baseMask || typeof baseMask.length !== "number") throw new TypeError("A binary base mask is required.");
+  const width=Number(imageData?.width),height=Number(imageData?.height),pixels=imageData?.data;
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
+     !pixels||pixels.length!==width*height*4||baseMask.length!==width*height)
+    throw new TypeError("Color selection image dimensions do not match the base mask.");
+  if(!Array.isArray(selections))throw new TypeError("Color selection rules must be an array.");
+  const rules=selections.map((rule,index)=>{
+    if(!rule||!["include","exclude"].includes(rule.mode)||!Array.isArray(rule.color)||
+       rule.color.length!==3||!rule.color.every(value=>Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=255))
+      throw new TypeError("Invalid eyedropper color rule at index "+index+".");
+    const tolerance=Math.max(0,Math.min(255,Number(rule.tolerance??24)));
+    if(!Number.isFinite(tolerance))throw new TypeError("Invalid color tolerance.");
+    return{mode:rule.mode,color:rule.color.map(Number),limit:tolerance*tolerance};
+  });
+  const included=rules.filter(rule=>rule.mode==="include"),excluded=rules.filter(rule=>rule.mode==="exclude");
+  const result=new Uint8Array(baseMask);if(!rules.length)return result;
+  const matches=(pixel,rule)=>{
+    const r=pixels[pixel*4]-rule.color[0],g=pixels[pixel*4+1]-rule.color[1],b=pixels[pixel*4+2]-rule.color[2];
+    return .299*r*r+.587*g*g+.114*b*b<=rule.limit;
+  };
+  for(let i=0;i<result.length;i++){
+    if(!result[i])continue;
+    const allowed=!included.length||included.some(rule=>matches(i,rule));
+    if(!allowed||excluded.some(rule=>matches(i,rule)))result[i]=0;
+  }
+  return result;
+}
