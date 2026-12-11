@@ -30,6 +30,8 @@ jobs:
           node --input-type=module --check < Spine-Mask-Tool/core.js
           node --input-type=module --check < Spine-Mask-Tool/app.js
           node --input-type=module --check < Spine-Mask-Tool/linux-api.js
+      - name: Run Spine Mask Tool unit tests
+        run: node --test Spine-Mask-Tool/tests/*.test.mjs
       - name: Verify SA agent contract
         run: |
           node --input-type=module <<'NODE'
