@@ -214,6 +214,7 @@
     return output;
   }
   function fractionalBoxBlur(source,width,height,radius){
+    if(radius>0&&radius<1)return source;
     const whole=Math.floor(radius),fraction=radius-whole;
     const low=boxBlurAlpha(source,width,height,whole);
     if(fraction===0)return low;
