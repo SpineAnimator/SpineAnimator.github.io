@@ -373,7 +373,7 @@ function weightedMaskVertices(composition,maskPoints){
   const boneIndex=bones.findIndex(b=>b.name===item.boneName);
   if(boneIndex<0)throw Error("Selected image bone is missing from the skeleton.");
   const imageCanvas=document.createElement("canvas");imageCanvas.width=item.im.width;imageCanvas.height=item.im.height;
-  const imageContext=imageCanvas.getContext("2d",{willReadFrequently:true});imageContext.drawImage(item.im,0,0);
+  const imageContext=imageCanvas.getContext("2d",{willReadFrequently:true});imageContext.drawImage(item.maskImage||item.im,0,0);
   const alpha=imageContext.getImageData(0,0,imageCanvas.width,imageCanvas.height).data;
   const boneWorld=composition.boneData.cache.get(item.boneName);
   if(!boneWorld)throw Error("Selected image bone transform is unavailable.");
