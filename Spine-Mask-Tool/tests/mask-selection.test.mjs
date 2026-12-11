@@ -195,3 +195,33 @@ test("lists region, mesh, linked mesh and weighted mesh attachments across every
   assert.equal(choices.find(x=>x.attachment==="guide").maskable,false);
   assert.equal(choices.find(x=>x.attachment==="mask").maskable,false);
 });
+
+
+test("Spine 4.3 linked meshes resolve source, source slot, skin, and inherited mesh geometry", async () => {
+  const core = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+  const json = {
+    slots: [{name:"body"},{name:"face"}],
+    skins: [
+      {name:"default",attachments:{
+        body:{
+          face_base:{type:"mesh",path:"textures/face-base",uvs:[0,0,1,0,1,1],
+            triangles:[0,1,2],vertices:[0,0,10,0,10,10]}
+        }
+      }},
+      {name:"alternate",attachments:{
+        face:{
+          face_variant:{type:"linkedmesh",source:"face_base",slot:"body",skin:"default",path:"textures/face-variant"}
+        }
+      }}
+    ]
+  };
+  const choice = core.availableRegions(json).find(x => x.attachment === "face_variant");
+  assert.ok(choice, "linked mesh must remain selectable");
+  assert.equal(choice.path, "textures/face-variant", "linked mesh may override the source texture path");
+  assert.equal(choice.sourceSlot, "body");
+  assert.equal(choice.sourceSkin, "default");
+  assert.equal(choice.sourceAttachment, "face_base");
+  assert.deepEqual(choice.meshData.uvs, [0,0,1,0,1,1]);
+  assert.deepEqual(choice.meshData.triangles, [0,1,2]);
+  assert.deepEqual(choice.meshData.vertices, [0,0,10,0,10,10]);
+});
