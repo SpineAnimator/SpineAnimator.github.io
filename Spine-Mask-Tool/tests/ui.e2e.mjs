@@ -54,13 +54,14 @@ function colorFixturePng(){
 function skeleton(){
  return {
   skeleton:{spine:"4.3.26",images:"./images/"},
-  bones:[{name:"root"},{name:"bodyBone",parent:"root"},{name:"eyesBone",parent:"root"}],
+  bones:[{name:"root"},{name:"bodyBone",parent:"root"},{name:"eyesBone",parent:"root"},{name:"emptyBone",parent:"root"}],
   slots:[
    {name:"body",bone:"bodyBone",attachment:"body"},
-   {name:"eyes",bone:"eyesBone",attachment:"eyes"}
+   {name:"eyes",bone:"eyesBone",attachment:"eyes"},
+   {name:"emptySlot",bone:"emptyBone"}
   ],
   skins:[{name:"default",attachments:{
-   body:{body:{type:"region",path:"body",width:48,height:48,x:-18,y:0}},
+   body:{body:{type:"region",path:"body",width:48,height:48,x:-18,y:0},bodyMesh:{type:"mesh",path:"bodyMesh",uvs:[0,0,1,0,1,1],triangles:[0,1,2],vertices:[-10,-10,10,-10,10,10],hull:3}},
    eyes:{eyes:{type:"region",path:"eyes",width:48,height:48,x:18,y:0}}
   }}],
   animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
@@ -215,7 +216,7 @@ try{
  assert.equal(await page.locator("#selection-tree").count(),1);
  await importFixture(page);
  const hierarchyRows=await page.locator("#selection-tree .tree-row").allTextContents();
- for(const name of ["root","bodyBone","eyesBone","body","eyes"])
+ for(const name of ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot","bodyMesh [mesh]"])
   assert.ok(hierarchyRows.some(label=>label.trim()===name),"imported Spine hierarchy is missing "+name+": "+JSON.stringify(hierarchyRows));
  let picks=await findSceneColorPoints(page);
  assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
