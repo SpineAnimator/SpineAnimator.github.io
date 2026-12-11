@@ -586,22 +586,21 @@ export function availableRegions(json) {
       for (const [attachment, raw] of Object.entries(names || {})) {
         const data = raw || {};
         const type = String(data.type || "region").toLowerCase();
-        if (!drawableTypes.has(type)) continue;
-        // Linked meshes inherit the texture path from their parent mesh when
-        // Spine omits an explicit path. Resolve within this skin/slot first.
-        let parent = data.parent;
-        let parentData = parent ? names?.[parent] : null;
-        if (!parentData && parent) {
-          for (const candidateSkin of skins) {
-            parentData = candidateSkin.attachments?.[slot]?.[parent];
-            if (parentData) break;
+        let parentData = null;
+        if (data.parent) {
+          parentData = names?.[data.parent] || null;
+          if (!parentData) {
+            for (const candidateSkin of skins) {
+              parentData = candidateSkin.attachments?.[slot]?.[data.parent] || null;
+              if (parentData) break;
+            }
           }
         }
-        const path = data.path || parentData?.path || parent || attachment;
+        const maskable = drawableTypes.has(type);
         result.push({
-          skin: skin.name || "default", slot, attachment, path, type, data,
-          parent: data.parent || null,
-          maskable: true
+          skin: skin.name || "default", slot, attachment,
+          path: data.path || parentData?.path || data.parent || attachment,
+          type, data, parent: data.parent || null, maskable
         });
       }
     }
