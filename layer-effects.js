@@ -86,31 +86,36 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
-  function boxBlurAlpha(source,width,height,radius){
+  function radialBlurAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const temp=new Float32Array(source.length),out=new Float32Array(source.length);
-    const kernel=radius*2+1;
-    for(let y=0;y<height;y++){
-      let sum=0;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<width)sum+=source[y*width+k];
-      for(let x=0;x<width;x++){
-        temp[y*width+x]=sum/kernel;
-        const remove=x-radius,add=x+radius+1;
-        if(remove>=0)sum-=source[y*width+remove];
-        if(add<width)sum+=source[y*width+add];
+    const output=new Float32Array(source.length);
+    let kernelArea=0;
+    const rows=[];
+    for(let dy=-radius;dy<=radius;dy++){
+      const horizontalRadius=Math.floor(Math.sqrt(Math.max(0,radius*radius-dy*dy)));
+      rows.push({dy,horizontalRadius});
+      kernelArea+=horizontalRadius*2+1;
+    }
+    for(const {dy,horizontalRadius} of rows){
+      for(let sy=0;sy<height;sy++){
+        const targetY=sy-dy;
+        if(targetY<0||targetY>=height)continue;
+        const sourceRow=sy*width,targetRow=targetY*width;
+        let sum=0;
+        for(let k=-horizontalRadius;k<=horizontalRadius;k++){
+          const x=k;
+          if(x>=0&&x<width)sum+=source[sourceRow+x];
+        }
+        for(let x=0;x<width;x++){
+          output[targetRow+x]+=sum;
+          const remove=x-horizontalRadius,add=x+horizontalRadius+1;
+          if(remove>=0)sum-=source[sourceRow+remove];
+          if(add<width)sum+=source[sourceRow+add];
+        }
       }
     }
-    for(let x=0;x<width;x++){
-      let sum=0;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<height)sum+=temp[k*width+x];
-      for(let y=0;y<height;y++){
-        out[y*width+x]=sum/kernel;
-        const remove=y-radius,add=y+radius+1;
-        if(remove>=0)sum-=temp[remove*width+x];
-        if(add<height)sum+=temp[add*width+x];
-      }
-    }
-    return out;
+    for(let i=0;i<output.length;i++)output[i]/=kernelArea;
+    return output;
   }
   function spreadAlpha(source,width,height,radius){
     if(radius<=0)return source;
@@ -194,7 +199,7 @@
     }
     const spread=spreadAlpha(mask,outWidth,outHeight,size*choke/100);
     const blurRadius=Math.floor(size*(1-choke/100));
-    const blurred=boxBlurAlpha(spread,outWidth,outHeight,blurRadius);
+    const blurred=radialBlurAlpha(spread,outWidth,outHeight,blurRadius);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
