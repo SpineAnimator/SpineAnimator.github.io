@@ -329,12 +329,12 @@ function weightedMaskVertices(composition,maskPoints){
      const x=baseX+dx,y=baseY+dy;if(x<0||y<0||x>=source.im.width||y>=source.im.height)continue;
      if(source.alpha[(y*source.im.width+x)*4+3]<8)continue;
      const candidate=pointThroughMatrix(source.m,[x+0.5,y+0.5]),distance=(candidate[0]-point[0])**2+(candidate[1]-point[1])**2;
-     if(!nearest||distance<nearest.distance)nearest={distance};
+     if(!nearest||distance<nearest.distance)nearest={distance,visible:true};
     }
     if(!nearest){
      const x=Math.max(0,Math.min(source.im.width-1,imagePoint[0])),y=Math.max(0,Math.min(source.im.height-1,imagePoint[1]));
      const candidate=pointThroughMatrix(source.m,[x+0.5,y+0.5]);
-     nearest={distance:(candidate[0]-point[0])**2+(candidate[1]-point[1])**2};
+     nearest={distance:(candidate[0]-point[0])**2+(candidate[1]-point[1])**2,visible:false};
     }
    }
    if(nearest&&(!best||nearest.distance<best.distance||(nearest.distance===best.distance&&source.slotIndex>best.source.slotIndex)))best={...nearest,source};
