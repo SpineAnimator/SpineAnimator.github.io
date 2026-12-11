@@ -144,7 +144,8 @@ function setTargets() {
   if (state.bridge && choices.length > 1)
     targetInput.add(new Option("Select exact Spine region...", ""));
   for (let i = 0; i < choices.length; i++) {
-    const c = choices[i], opt = document.createElement("option");
+    const c = choices[i]; if (!c.maskable) continue;
+    const opt = document.createElement("option");
     opt.value = String(i);
     opt.textContent = c.slot + " / " + c.attachment + " (" + c.skin + ")";
     targetInput.append(opt);
@@ -152,7 +153,7 @@ function setTargets() {
   state.choices = choices;
   $("target-row").hidden = choices.length === 0;
   if (state.json && choices.length === 0)
-    status("Skeleton loaded, but no drawable attachments found. Check the imported skins and attachments.", true);
+    status("Skeleton loaded, but no attachments were found in its skins.", true);
   renderSelectionTree();
 }
 
@@ -164,7 +165,7 @@ function updateMakeButton(){
  button.disabled=quickBusy||(!state.json&&!state.images.length&&!state.binary);
  if (state.json && !state.selectedChoiceIndexes.size) {
   button.disabled = true;
-  button.title = "Select an object in the tree before creating a mask.";
+  button.title = "Select a drawable image attachment (Region or Mesh) before creating a mask.";
   return;
  }
  const slots=state.json?.slots||[];
@@ -187,7 +188,7 @@ function renderSelectionTree(){
  const entriesForSlot=name=>state.treeChoices.filter(e=>e.choice.slot===name);
  const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{root.removeAttribute("data-auto-selected");for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;updateMakeButton();});return input;};
  const drawBone=(bone,parent,level)=>{const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(bone.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,bone.name,"bone",bone.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
-  for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment+(e.choice.type&&e.choice.type!=="region"?" ["+e.choice.type+"]":""),"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
+  for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment+(e.choice.type&&e.choice.type!=="region"?" ["+e.choice.type+"]":""),"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2).disabled=!e.choice.maskable;}
   for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
  };
  const boneNames=new Set((state.json.bones||[]).map(b=>b.name));for(const b of state.json.bones||[])if(!b.parent||!boneNames.has(b.parent))drawBone(b,root,0);
@@ -304,7 +305,7 @@ function weightedMaskVertices(composition,maskPoints){
  });
 }
 async function generateSelectedObjects(){
- const entries=state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex));if(!entries.length)throw Error("Select an object in the tree.");
+ const entries=state.treeChoices.filter(e=>e.choice.maskable&&state.selectedChoiceIndexes.has(e.choiceIndex));if(!entries.length)throw Error("Select an object in the tree.");
  const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked});
  const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
  const distinctBones=new Set(c.items.map(item=>item.boneName));
