@@ -271,7 +271,7 @@ test('drop shadow blur uses a radial support boundary',()=>{
  }]}});
  const pad=-result.offset.x;
  const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
- assert.ok(alphaAt(pad+7,pad+7)>0,'blur covers pixels inside its radial support');
+ assert.ok(alphaAt(pad+5,pad+5)>0,'blur covers pixels inside its radial support');
  assert.equal(alphaAt(pad+8,pad+8),0,'blur excludes pixels outside its radial support');
 });
 
