@@ -1094,3 +1094,23 @@ export function decodeSpineMeshGeometry(meshData, { boneCount, slotBoneIndex, tr
   if (triangles.length % 3) throw new Error("Mesh triangle list must contain complete triangles.");
   return { vertices, uvs: uvs.map(Number), triangles: triangles.map(Number), weighted };
 }
+
+
+// Return the Canvas2D affine matrix mapping three source UV pixels to a
+// destination triangle. Degenerate UV triangles are skipped by returning null.
+export function triangleAffineTransform(source, target) {
+  if (!Array.isArray(source) || !Array.isArray(target) || source.length !== 3 || target.length !== 3 ||
+      [...source, ...target].some(p => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) {
+    throw new TypeError("Triangle affine transform requires three finite source and destination points.");
+  }
+  const [p0,p1,p2]=source,[q0,q1,q2]=target;
+  const den=p0[0]*(p1[1]-p2[1])+p1[0]*(p2[1]-p0[1])+p2[0]*(p0[1]-p1[1]);
+  if (Math.abs(den)<1e-8) return null;
+  const solve=axis=>[
+    (q0[axis]*(p1[1]-p2[1])+q1[axis]*(p2[1]-p0[1])+q2[axis]*(p0[1]-p1[1]))/den,
+    (q0[axis]*(p2[0]-p1[0])+q1[axis]*(p0[0]-p2[0])+q2[axis]*(p1[0]-p0[0]))/den,
+    (q0[axis]*(p1[0]*p2[1]-p2[0]*p1[1])+q1[axis]*(p2[0]*p0[1]-p0[0]*p2[1])+q2[axis]*(p0[0]*p1[1]-p1[0]*p0[1]))/den
+  ];
+  const [a,c,e]=solve(0),[b,d,f]=solve(1);
+  return [a,b,c,d,e,f].every(Number.isFinite) ? [a,b,c,d,e,f] : null;
+}
