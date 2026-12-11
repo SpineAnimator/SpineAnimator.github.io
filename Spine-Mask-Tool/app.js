@@ -232,26 +232,18 @@ function setTargets() {
 function boneMap(){return new Map((state.json?.bones||[]).map(b=>[b.name,b]));}
 function descendantsOf(name){const map=boneMap(),out=new Set([name]);let changed=true;while(changed){changed=false;for(const b of map.values())if(b.parent&&out.has(b.parent)&&!out.has(b.name)){out.add(b.name);changed=true;}}return out;}
 function updateMakeButton(){
- const button=$("do-all"),n=state.selectedChoiceIndexes?.size||0;
- button.textContent=n?"Make Mask · "+n:"Make Mask";
- button.disabled=quickBusy||(!state.json&&!state.images.length&&!state.binary);
- if (state.json && !state.selectedChoiceIndexes.size) {
-  button.disabled = true;
-  button.title = "Select a drawable image attachment (Region or Mesh) before creating a mask.";
-  return;
- }
- const slots=state.json?.slots||[];
- const chosen=[...new Set(state.treeChoices.filter(e=>e.choice.maskable&&state.selectedChoiceIndexes.has(e.choiceIndex)).map(e=>e.choice.slot))];
- const indices=chosen.map(name=>slots.findIndex(slot=>slot.name===name)).filter(i=>i>=0).sort((x,y)=>x-y);
- const hasGap=indices.length>1&&indices.at(-1)-indices[0]+1>indices.length;
- button.title=hasGap
-  ?"One mask covers the range from the first to the last selected slot; intermediate slots are clipped inside the contour."
-  :"";
+ const button=$("do-all"),colorEntries=selectedColorEntries(),n=state.selectedChoiceIndexes?.size||0;
+ const colorCount=colorEntries.length;
+ button.textContent="Make Mask"+(colorCount?" · "+colorCount+" color targets":n?" · "+n:"");
+ const canMake=colorCount>0||n>0||(!state.json&&!!state.images.length)||!!state.binary;
+ button.disabled=quickBusy||!canMake;
+ button.title=colorCount?"Sampled colors from "+colorCount+" Spine objects will form one connected clipping contour.":
+  state.json&&!n?"Select an attachment or sample colors on the full scene before making a mask.":"";
 }
 function syncTreeChecks(){const root=$("selection-tree");if(!root)return;for(const box of root.querySelectorAll('input[type="checkbox"]')){const type=box.dataset.treeType,id=box.dataset.treeId;let keys=[];if(type==="bone"){const d=descendantsOf(id);keys=state.treeChoices.filter(e=>{const s=state.json.slots.find(x=>x.name===e.choice.slot);return e.choice.maskable&&s&&d.has(s.bone);}).map(e=>e.choiceIndex);}else if(type==="slot")keys=state.treeChoices.filter(e=>e.choice.maskable&&e.choice.slot===id).map(e=>e.choiceIndex);else keys=[Number(id)];const count=keys.filter(k=>state.selectedChoiceIndexes.has(k)).length;box.checked=keys.length>0&&count===keys.length;box.indeterminate=count>0&&count<keys.length;}}
 function renderSelectionTree(){
  const root=$("selection-tree");if(!root)return;root.replaceChildren();state.selectedChoiceIndexes=new Set();state.treeChoices=[];
- if(!state.json)return;
+ if(!state.json){renderScenePreview();renderColorSelections();updateMakeButton();return;}
  const slots=state.json.slots||[],seen=new Set();
  for(let i=0;i<(state.choices||[]).length;i++){const c=state.choices[i],k=c.skin+"|"+c.slot+"|"+c.attachment+"|"+c.path+"|"+c.type;if(seen.has(k))continue;seen.add(k);state.treeChoices.push({choiceIndex:i,choice:c});}
  const automaticIndex = getUnambiguousRegionIndex(state.treeChoices);
@@ -270,7 +262,7 @@ function renderSelectionTree(){
  if (automaticIndex >= 0) root.dataset.autoSelected = "true";
  else root.removeAttribute("data-auto-selected");
  syncTreeChecks();
- updateMakeButton();
+ renderScenePreview();renderColorSelections();updateMakeButton();
 }
 function multiplyMatrix(a,b){return[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
 function invertMatrix(m){const z=m[0]*m[3]-m[1]*m[2];if(Math.abs(z)<1e-10)throw Error("Invalid bone transform.");const a=m[3]/z,b=-m[1]/z,c=-m[2]/z,d=m[0]/z;return[a,b,c,d,-a*m[4]-c*m[5],-b*m[4]-d*m[5]];}
@@ -296,10 +288,10 @@ function setupBoneMatrices(){
  return{bones,cache};
 }
 function commonBone(names,data){const chains=names.map(n=>{const a=[];let b=data.bones.get(n);while(b){a.push(b.name);b=b.parent?data.bones.get(b.parent):null;}return a;});return(chains[0]||[]).find(n=>chains.every(c=>c.includes(n)));}
-function drawMeshTriangle(ctx,item,triangle,scale,minX,maxY){
+function drawMeshTriangle(ctx,item,triangle,scale,minX,maxY,offsetX=0,offsetY=0){
  const [ia,ib,ic]=triangle,uv=item.mesh.uvs,vertices=item.mesh.vertices;
  const source=[[uv[ia*2]*item.im.width,uv[ia*2+1]*item.im.height],[uv[ib*2]*item.im.width,uv[ib*2+1]*item.im.height],[uv[ic*2]*item.im.width,uv[ic*2+1]*item.im.height]];
- const target=[vertices[ia],vertices[ib],vertices[ic]].map(([x,y])=>[(x-minX)*scale,(maxY-y)*scale]);
+ const target=[vertices[ia],vertices[ib],vertices[ic]].map(([x,y])=>[offsetX+(x-minX)*scale,offsetY+(maxY-y)*scale]);
  const affine=triangleAffineTransform(source,target);if(!affine)return;
  const [a,b,c,d,e,f]=affine;
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.moveTo(...target[0]);ctx.lineTo(...target[1]);ctx.lineTo(...target[2]);ctx.closePath();ctx.clip();
@@ -591,8 +583,11 @@ function weightedMaskVertices(composition,maskPoints){
  });
 }
 async function generateSelectedObjects(){
- const entries=state.treeChoices.filter(e=>e.choice.maskable&&state.selectedChoiceIndexes.has(e.choiceIndex));if(!entries.length)throw Error("Select an object in the tree.");
- const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked});
+ const colorEntries=selectedColorEntries();
+ const entries=colorEntries.length?colorEntries:state.treeChoices.filter(e=>e.choice.maskable&&state.selectedChoiceIndexes.has(e.choiceIndex));
+ if(!entries.length)throw Error("Select an object in the tree or sample colors on the full scene.");
+ const c=composeSelectedArtwork(entries,colorEntries.length?state.colorSelections:[]),ctx=c.canvas.getContext("2d",{willReadFrequently:true});
+ const mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:colorEntries.length?false:$("highlight-edges").checked,bridgeWidth:2});
  const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
  const distinctBones=new Set(c.items.map(item=>item.boneName));
  const requiresWeighted=distinctBones.size>1||c.items.some(item=>item.meshAttachment&&item.mesh.weighted);
