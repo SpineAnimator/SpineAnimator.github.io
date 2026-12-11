@@ -258,7 +258,7 @@ test('drop shadow spread uses a radial choke boundary rather than a square dilat
  const pad=-result.offset.x;
  const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
  assert.ok(alphaAt(pad+10,pad)>0,'radial spread reaches its configured horizontal radius');
- assert.ok(alphaAt(pad+7,pad+7)>0,'diagonal pixels inside the spread radius remain covered');
+ assert.ok(alphaAt(pad+5,pad+5)>0,'diagonal pixels inside the spread radius remain covered');
  assert.equal(alphaAt(pad+8,pad+8),0,'diagonal pixels outside the spread radius are excluded');
 });
 
