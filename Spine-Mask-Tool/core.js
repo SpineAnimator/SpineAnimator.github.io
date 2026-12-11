@@ -579,28 +579,64 @@ export function availableRegions(json) {
   if (!json || !Array.isArray(json.slots)) return result;
   const skins = Array.isArray(json.skins) ? json.skins :
     Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+  const skinByName = new Map(skins.map(skin => [skin.name || "default", skin]));
   const drawableTypes = new Set(["region", "mesh", "linkedmesh", "weightedmesh"]);
+  const resolveMesh = (skinName, slotName, attachmentName, seen = new Set()) => {
+    const key = skinName + "\u0000" + slotName + "\u0000" + attachmentName;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    const sourceSkin = skinByName.get(skinName);
+    const sourceData = sourceSkin?.attachments?.[slotName]?.[attachmentName] || null;
+    if (!sourceData) return null;
+    const sourceType = String(sourceData.type || "region").toLowerCase();
+    if (sourceType !== "linkedmesh") {
+      return { data: sourceData, skin: skinName, slot: slotName, attachment: attachmentName };
+    }
+    const sourceName = sourceData.source || sourceData.parent;
+    if (!sourceName) return null;
+    let nextSkin = sourceSkin?.name || skinName;
+    let nextSlot = slotName;
+    if (sourceData.source) {
+      nextSkin = sourceData.skin || "default";
+      nextSlot = sourceData.slot || slotName;
+    } else if (sourceData.skin) {
+      nextSkin = sourceData.skin;
+    }
+    let resolved = resolveMesh(nextSkin, nextSlot, sourceName, seen);
+    // Legacy parent-based exports often omit skin while keeping the parent
+    // beside the linked mesh. Preserve that historical lookup as fallback.
+    if (!resolved && !sourceData.source && !sourceData.skin)
+      resolved = resolveMesh(skinName, slotName, sourceName, seen);
+    return resolved;
+  };
   for (const skin of skins) {
+    const skinName = skin.name || "default";
     const bySlot = skin.attachments || {};
     for (const [slot, names] of Object.entries(bySlot)) {
       for (const [attachment, raw] of Object.entries(names || {})) {
         const data = raw || {};
         const type = String(data.type || "region").toLowerCase();
-        let parentData = null;
-        if (data.parent) {
-          parentData = names?.[data.parent] || null;
-          if (!parentData) {
-            for (const candidateSkin of skins) {
-              parentData = candidateSkin.attachments?.[slot]?.[data.parent] || null;
-              if (parentData) break;
-            }
-          }
+        const sourceName = data.source || data.parent || null;
+        let resolved = null;
+        if (type === "linkedmesh" && sourceName) {
+          let sourceSkin = data.source ? (data.skin || "default") : (data.skin || skinName);
+          let sourceSlot = data.source ? (data.slot || slot) : slot;
+          resolved = resolveMesh(sourceSkin, sourceSlot, sourceName);
+          if (!resolved && !data.source && !data.skin)
+            resolved = resolveMesh(skinName, slot, sourceName);
+        } else if (type === "mesh" || type === "weightedmesh") {
+          resolved = { data, skin: skinName, slot, attachment };
         }
+        const meshData = resolved?.data || (type === "mesh" || type === "weightedmesh" ? data : null);
         const maskable = drawableTypes.has(type);
         result.push({
-          skin: skin.name || "default", slot, attachment,
-          path: data.path || parentData?.path || data.parent || attachment,
-          type, data, parent: data.parent || null, maskable
+          skin: skinName, slot, attachment,
+          path: data.path || meshData?.path || sourceName || attachment,
+          type, data, parent: data.parent || null,
+          source: data.source || null, sourceAttachment: resolved?.attachment || sourceName,
+          sourceSkin: resolved?.skin || (data.source ? (data.skin || "default") : skinName),
+          sourceSlot: resolved?.slot || (data.source ? (data.slot || slot) : slot),
+          meshData, maskable
         });
       }
     }
