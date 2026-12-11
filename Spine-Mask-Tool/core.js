@@ -1049,7 +1049,7 @@ export function decodeSpineMeshGeometry(meshData, { boneCount, slotBoneIndex, tr
   const vertexCount = uvs.length / 2;
   const weighted = String(meshData.type || "").toLowerCase() === "weightedmesh" ||
     rawVertices.length !== uvs.length;
-  const vertices = [];
+  const vertices = [], vertexInfluences = [];
   if (!weighted) {
     if (rawVertices.length !== uvs.length || !Number.isInteger(slotBoneIndex) || slotBoneIndex < 0) {
       throw new Error("Unweighted mesh vertex count or slot bone is invalid.");
@@ -1061,6 +1061,7 @@ export function decodeSpineMeshGeometry(meshData, { boneCount, slotBoneIndex, tr
       if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))
         throw new Error("Mesh bone transform returned an invalid point.");
       vertices.push(point);
+      vertexInfluences.push([{ boneIndex: slotBoneIndex, x, y, weight: 1 }]);
     }
   } else {
     let cursor = 0;
@@ -1069,6 +1070,7 @@ export function decodeSpineMeshGeometry(meshData, { boneCount, slotBoneIndex, tr
       if (!Number.isInteger(influenceCount) || influenceCount < 1 || cursor + influenceCount * 4 > rawVertices.length)
         throw new Error("Weighted mesh vertex influence stream is malformed.");
       let worldX = 0, worldY = 0, totalWeight = 0;
+      const influences = [];
       for (let j = 0; j < influenceCount; j++) {
         const boneIndex = Number(rawVertices[cursor++]);
         const x = Number(rawVertices[cursor++]), y = Number(rawVertices[cursor++]);
@@ -1082,9 +1084,11 @@ export function decodeSpineMeshGeometry(meshData, { boneCount, slotBoneIndex, tr
         worldX += point[0] * weight;
         worldY += point[1] * weight;
         totalWeight += weight;
+        influences.push({ boneIndex, x, y, weight });
       }
       if (Math.abs(totalWeight - 1) > 0.001) throw new Error("Weighted mesh influence weights must sum to 1.");
       vertices.push([worldX, worldY]);
+      vertexInfluences.push(influences);
     }
     if (vertices.length !== vertexCount) throw new Error("Weighted mesh vertex count does not match its UV count.");
   }
@@ -1092,7 +1096,7 @@ export function decodeSpineMeshGeometry(meshData, { boneCount, slotBoneIndex, tr
   for (const index of triangles) if (!Number.isInteger(Number(index)) || Number(index) < 0 || Number(index) >= vertexCount)
     throw new Error("Mesh triangle index is outside the vertex array.");
   if (triangles.length % 3) throw new Error("Mesh triangle list must contain complete triangles.");
-  return { vertices, uvs: uvs.map(Number), triangles: triangles.map(Number), weighted };
+  return { vertices, vertexInfluences, uvs: uvs.map(Number), triangles: triangles.map(Number), weighted };
 }
 
 
@@ -1113,4 +1117,35 @@ export function triangleAffineTransform(source, target) {
   ];
   const [a,c,e]=solve(0),[b,d,f]=solve(1);
   return [a,b,c,d,e,f].every(Number.isFinite) ? [a,b,c,d,e,f] : null;
+}
+
+
+// Interpolate original Spine bone-local influences over one mesh triangle.
+// The returned influence list is suitable for a weighted clipping vertex.
+export function interpolateSpineMeshInfluences(vertexInfluences, triangle, barycentric) {
+  if (!Array.isArray(vertexInfluences) || !Array.isArray(triangle) || triangle.length !== 3 ||
+      !Array.isArray(barycentric) || barycentric.length !== 3 ||
+      !barycentric.every(Number.isFinite) || barycentric.some(v => v < -1e-6) ||
+      Math.abs(barycentric.reduce((a,b)=>a+b,0)-1)>0.001) {
+    throw new TypeError("Mesh influence interpolation requires one triangle and normalized barycentric weights.");
+  }
+  const merged = new Map();
+  for (let i=0;i<3;i++) {
+    const influences=vertexInfluences[triangle[i]];
+    if (!Array.isArray(influences) || !influences.length) throw new Error("Mesh vertex has no bone influences.");
+    for (const influence of influences) {
+      const contribution=barycentric[i]*influence.weight;
+      if (contribution<=0) continue;
+      const current=merged.get(influence.boneIndex)||{weight:0,x:0,y:0};
+      current.x+=influence.x*contribution;
+      current.y+=influence.y*contribution;
+      current.weight+=contribution;
+      merged.set(influence.boneIndex,current);
+    }
+  }
+  const total=[...merged.values()].reduce((sum,value)=>sum+value.weight,0);
+  if (!(total>0)) throw new Error("Interpolated mesh influences have zero total weight.");
+  return [...merged.entries()].map(([boneIndex,value])=>({
+    boneIndex,x:value.x/value.weight,y:value.y/value.weight,weight:value.weight/total
+  })).sort((a,b)=>b.weight-a.weight);
 }
