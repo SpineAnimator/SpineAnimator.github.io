@@ -1008,7 +1008,7 @@ async function doEverything() {
     status("This binary Spine project needs the native Bridge or an exported JSON with images.", true);
     return;
   }
-  if (state.json && !state.selectedChoiceIndexes.size) {
+  if (state.json && !state.selectedChoiceIndexes.size && !state.colorSelections.length) {
     $("do-all").textContent = "Select an object";
     return;
   }
@@ -1119,6 +1119,8 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       return $("highlight-edges").checked;
     },
     loadFiles:async files=>importProjectFiles(files,true),
+    getColorSelections:()=>state.colorSelections.map(rule=>({...rule,color:[...rule.color]})),
+    getScenePickDiagnostic:()=>state.lastScenePickDiagnostic,
     getSelectableObjects:()=>state.treeChoices.map(entry=>{
       const slot=(state.json?.slots||[]).find(item=>item.name===entry.choice.slot);
       return {choiceIndex:entry.choiceIndex,slot:entry.choice.slot,attachment:entry.choice.attachment,
@@ -1143,7 +1145,7 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
       if(new Set(matched.map(x=>x.choiceIndex)).size!==matched.length)
         throw Error("Duplicate mask targets are not allowed.");
       state.selectedChoiceIndexes=new Set(matched.map(x=>x.choiceIndex));
-      syncTreeChecks();updateMakeButton();clearResult();
+      syncTreeChecks();renderScenePreview();updateMakeButton();clearResult();
       return matched.map(entry=>({choiceIndex:entry.choiceIndex,slot:entry.choice.slot,
         attachment:entry.choice.attachment,skin:entry.choice.skin,path:entry.choice.path}));
     },
@@ -1166,7 +1168,7 @@ Object.defineProperty(window,"SpineMaskAgentControl",{
     verifyLinuxCI:()=>verifyLinuxZip(),
     getLinuxStatus:()=>state.linuxCI||{status:"idle"},
     getStatus:()=>({ready:!!state.result,mode:$("highlight-edges").checked?"light-faces":"silhouette",
-      selectedTargets:state.selectedChoiceIndexes.size,
+      selectedTargets:state.selectedChoiceIndexes.size,selectedColorTargets:selectedColorEntries().length,selectedColorRules:state.colorSelections.length,
       result:state.result?{vertices:state.result.mask.stats.vertices,
         highlightApplied:state.result.mask.stats.highlightApplied,
         mobileQualityPassed:state.result.mask.stats.mobileQualityPassed,
@@ -1193,7 +1195,7 @@ $("download-png").addEventListener("click", async () => {
   if (blob) downloadBlob(blob, "image.png");
 });
 $("reset").addEventListener("click", () => {
-  state.images = []; state.atlases = []; state.json = null; state.binary = null; state.source = null;
+  state.images = []; state.atlases = []; state.json = null; state.binary = null; state.source = null; state.colorSelections=[];state.scene=null;state.lastScenePickDiagnostic=null;
   state.bridge = null;
   state.sourceFile = null; state.choices = []; filesInput.value = "";
   $("project-files").value=""; $("project-folder").value="";
