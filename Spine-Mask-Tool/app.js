@@ -62,6 +62,77 @@ function clearResult() {
 
   $("summary").textContent = "No mask generated.";
 }
+const COLOR_SAMPLE_TOLERANCE = 24;
+function colorSelectionTargetKey(target){
+ if(!target||typeof target.slot!=="string"||typeof target.attachment!=="string")return "";
+ return [target.slot,target.attachment,target.skin||"default",target.path||""].join("\\u0000");
+}
+function selectedColorEntries(){
+ const targets=new Map();
+ for(const rule of state.colorSelections||[]){
+  if(!rule.target)continue;
+  const key=colorSelectionTargetKey(rule.target);if(!key)continue;
+  const entry=state.treeChoices.find(item=>item.choice.slot===rule.target.slot&&
+   item.choice.attachment===rule.target.attachment&&(item.choice.skin||"default")===(rule.target.skin||"default")&&
+   (rule.target.path===undefined||(item.choice.path||"")===rule.target.path));
+  if(!entry)throw Error("The sampled Spine target is no longer present: "+rule.target.slot+"/"+rule.target.attachment);
+  targets.set(key,entry);
+ }
+ return [...targets.values()];
+}
+function colorRulesForChoice(choice){
+ const key=colorSelectionTargetKey({slot:choice.slot,attachment:choice.attachment,skin:choice.skin||"default",path:choice.path||""});
+ return(state.colorSelections||[]).filter(rule=>colorSelectionTargetKey(rule.target)===key);
+}
+function colorFilteredArtwork(image,rules){
+ if(!rules.length)return image;
+ const work=document.createElement("canvas");work.width=image.width;work.height=image.height;
+ const context=work.getContext("2d",{willReadFrequently:true});context.drawImage(image,0,0);
+ const pixels=context.getImageData(0,0,work.width,work.height),base=new Uint8Array(work.width*work.height);
+ for(let index=0;index<base.length;index++)base[index]=pixels.data[index*4+3]>=24?1:0;
+ const selected=applyColorSelection(base,{width:work.width,height:work.height,data:pixels.data},rules);
+ for(let index=0;index<selected.length;index++)if(!selected[index])pixels.data[index*4+3]=0;
+ context.putImageData(pixels,0,0);return work;
+}
+function colorHex(color){return color.map(value=>Math.max(0,Math.min(255,Math.round(value))).toString(16).padStart(2,"0")).join("").toUpperCase();}
+function colorSamplesMatch(rule,color){return rule.color.every((value,i)=>Math.abs(value-color[i])<=2);}
+function renderColorSelections(){
+ const root=$("color-picks");if(!root)return;root.replaceChildren();
+ state.colorSelections.forEach((rule,index)=>{
+  const button=document.createElement("button");button.type="button";button.className="color-pick-chip "+rule.mode;
+  button.dataset.colorIndex=String(index);button.style.setProperty("--sample-color","rgb("+rule.color.join(",")+")");
+  const sign=rule.mode==="exclude"?"−":"+";
+  button.textContent=sign+" #"+colorHex(rule.color)+(rule.target?.slot?" · "+rule.target.slot:"")+" ×";
+  button.title="Remove this "+rule.mode+" color sample"+(rule.target?.slot?" on "+rule.target.slot+"/"+rule.target.attachment:"");
+  root.append(button);
+ });
+ $("clear-color-picks").disabled=state.colorSelections.length===0;
+ $("color-pick-help").textContent=state.colorSelections.length?
+  state.colorSelections.length+(state.colorSelections.length===1?" color sample selected":" color samples selected"):
+  "No color samples selected.";
+}
+function imagePixelAt(source,x,y){
+ const probe=document.createElement("canvas");probe.width=1;probe.height=1;
+ const probeContext=probe.getContext("2d",{willReadFrequently:true});probeContext.imageSmoothingEnabled=false;
+ probeContext.drawImage(source,x,y,1,1,0,0,1,1);
+ const pixel=probeContext.getImageData(0,0,1,1).data;
+ return{color:[pixel[0],pixel[1],pixel[2]],alpha:pixel[3]};
+}
+function nearestVisibleTexel(source,localX,localY,radius=2){
+ const centerX=Math.floor(localX),centerY=Math.floor(localY),left=Math.max(0,centerX-radius),top=Math.max(0,centerY-radius);
+ const right=Math.min(source.width-1,centerX+radius),bottom=Math.min(source.height-1,centerY+radius);
+ if(right<left||bottom<top)return null;
+ const width=right-left+1,height=bottom-top+1,probe=document.createElement("canvas");probe.width=width;probe.height=height;
+ const context=probe.getContext("2d",{willReadFrequently:true});context.imageSmoothingEnabled=false;
+ context.drawImage(source,left,top,width,height,0,0,width,height);
+ const pixels=context.getImageData(0,0,width,height).data;let best=null;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const index=(y*width+x)*4,alpha=pixels[index+3];if(alpha<24)continue;
+  const sourceX=left+x,sourceY=top+y,distance=(sourceX+.5-localX)**2+(sourceY+.5-localY)**2;
+  if(!best||distance<best.distance)best={distance,x:sourceX,y:sourceY,alpha};
+ }
+ return best?{x:best.x,y:best.y,alpha:best.alpha}:null;
+}
 function basename(x) { return String(x || "").replace(/\\/g, "/").split("/").pop().replace(/\.[^.]+$/, "").toLowerCase(); }
 function sourceForChoice(c) {
   const names = [basename(c.path), basename(c.attachment)];
