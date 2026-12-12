@@ -145,18 +145,17 @@ legacy
 
 test("Make Mask resolves selected region attachments through the imported atlas page", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion,\s*remapSelectedAtlasAttachmentPaths\s*\}\s*from\s*["\']\.\/core\.js\?v=spine-atlas-path-remap-20261212/);
+  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion,\s*remapSelectedAtlasAttachmentPaths\s*\}\s*from\s*["']\.\/core\.js\?v=spine-atlas-path-remap-20261212/);
   assert.match(app, /parseSpineAtlas\(await file\.text\(\)\)/);
   assert.match(app, /findAtlasRegion\(state\.atlases,\s*c\)/);
   assert.match(app, /context\.rotate\(rotation === 90 \? -Math\.PI \/ 2/);
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
+  assert.match(app, /remapSelectedAtlasAttachmentPaths\(state\.json,entries\.map\(entry=>entry\.choice\),state\.atlases\)/);
 });
 
-
-
 test("rewrites selected nested Spine attachment paths to the exact matched atlas region name", () => {
-  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion,\s*remapSelectedAtlasAttachmentPaths\s*\}\s*from\s*["\']\.\/core\.js\?v=spine-atlas-path-remap-20261212/);
+  const parsed = parseSpineAtlas(`TOTAL_WIN.png
 size: 48, 48
 format: RGBA8888
 filter: Linear,Linear
