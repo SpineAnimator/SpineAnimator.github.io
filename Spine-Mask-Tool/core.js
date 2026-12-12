@@ -991,6 +991,26 @@ export function parseSpineAtlas(source) {
   return { pages, regions: pages.flatMap(p => p.regions) };
 }
 
+export function remapSelectedAtlasAttachmentPaths(original, targets, atlases) {
+  const json = normalizeSpineImagePath(original);
+  const skins = Array.isArray(json.skins)
+    ? json.skins
+    : Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+  for (const target of targets || []) {
+    if (!target || typeof target.slot !== "string" || typeof target.attachment !== "string")
+      throw new TypeError("Atlas path remapping requires exact selected Spine attachments.");
+    const match = findAtlasRegion(atlases, target);
+    if (!match) continue;
+    const skinName = target.skin || "default";
+    const skin = skins.find(item => (item.name || "default") === skinName);
+    const attachment = skin?.attachments?.[target.slot]?.[target.attachment];
+    if (!attachment || typeof attachment !== "object")
+      throw new Error("Selected Spine attachment is missing from skin " + skinName + ": " + target.slot + "/" + target.attachment);
+    attachment.path = match.region.name;
+  }
+  return json;
+}
+
 export function findAtlasRegion(atlases, choice) {
   const exactPaths = [choice?.path].filter(Boolean).map(atlasWithoutExtension);
   const attachmentNames = [choice?.attachment].filter(Boolean).map(atlasWithoutExtension);
