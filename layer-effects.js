@@ -1,7 +1,7 @@
 (function(root){
   'use strict';
   const SUPPORTED=new Set(['gradientOverlay','solidFill','dropShadow']);
-  function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
+  function finite(value,fallback){if(value===null||value===undefined||value==='')return fallback;let number;try{number=Number(value);}catch(_){return fallback;}return Number.isFinite(number)?number:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
   function stopValue(stops,t,valueKey,defaultValue){
@@ -112,155 +112,81 @@
     }
     return out;
   }
-  function maxFilterAlpha(source,width,height,radius){
+  function dilateAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const horizontal=new Float32Array(source.length),output=new Float32Array(source.length);
-    const queue=new Int32Array(Math.max(width,height)+1);
-    for(let y=0;y<height;y++){
-      let head=0,tail=0,next=0;
-      for(let x=0;x<width;x++){
-        const right=Math.min(width-1,x+radius);
-        while(next<=right){
-          const value=source[y*width+next];
-          while(tail>head&&source[y*width+queue[tail-1]]<=value)tail--;
-          queue[tail++]=next++;
-        }
-        const left=x-radius;
-        while(tail>head&&queue[head]<left)head++;
-        horizontal[y*width+x]=source[y*width+queue[head]];
-      }
-    }
-    for(let x=0;x<width;x++){
-      let head=0,tail=0,next=0;
-      for(let y=0;y<height;y++){
-        const bottom=Math.min(height-1,y+radius);
-        while(next<=bottom){
-          const value=horizontal[next*width+x];
-          while(tail>head&&horizontal[queue[tail-1]*width+x]<=value)tail--;
-          queue[tail++]=next++;
-        }
-        const top=y-radius;
-        while(tail>head&&queue[head]<top)head++;
-        output[y*width+x]=horizontal[queue[head]*width+x];
-      }
-    }
-    return output;
-  }
-  function diskMaxFilterAlpha(source,width,height,radius){
-    const output=new Float32Array(source.length),limit=Math.ceil(radius);
-    const queue=new Int32Array(width+1);
-    for(let dy=-limit;dy<=limit;dy++){
-      const dx=Math.floor(Math.sqrt(Math.max(0,radius*radius-dy*dy)));
-      for(let y=0;y<height;y++){
-        const sy=y+dy;if(sy<0||sy>=height)continue;
-        const row=sy*width,out=y*width;
-        let head=0,tail=0,next=0;
-        for(let x=0;x<width;x++){
-          const right=Math.min(width-1,x+dx);
-          while(next<=right){
-            const value=source[row+next];
-            while(tail>head&&source[row+queue[tail-1]]<=value)tail--;
-            queue[tail++]=next++;
+    const whole=Math.floor(radius),fraction=radius-whole;
+    function pass(input,w,h,horizontal){
+      const output=new Float32Array(input.length),lineLength=horizontal?w:h,lineCount=horizontal?h:w;
+      for(let line=0;line<lineCount;line++){
+        const deque=new Int32Array(lineLength+1);let head=0,tail=0,right=-1;
+        const at=i=>horizontal?line*w+i:i*w+line;
+        for(let i=0;i<lineLength;i++){
+          const left=i-whole,rightBound=i+whole;
+          while(right<rightBound&&right+1<lineLength){
+            right++;
+            const value=input[at(right)];
+            while(tail>head&&input[at(deque[tail-1])]<=value)tail--;
+            deque[tail++]=right;
           }
-          const left=x-dx;
-          while(tail>head&&queue[head]<left)head++;
-          const value=source[row+queue[head]];
-          if(value>output[out+x])output[out+x]=value;
+          while(head<tail&&deque[head]<left)head++;
+          let value=tail>head?input[at(deque[head])]:0;
+          if(fraction>0){
+            if(left-1>=0)value=Math.max(value,input[at(left-1)]*fraction);
+            if(rightBound+1<lineLength)value=Math.max(value,input[at(rightBound+1)]*fraction);
+          }
+          output[at(i)]=value;
         }
       }
+      return output;
     }
-    return output;
+    return pass(pass(source,width,height,true),width,height,false);
   }
-  function fractionalMaxFilter(source,width,height,radius){
-    const whole=Math.floor(radius),fraction=radius-whole;
-    const low=diskMaxFilterAlpha(source,width,height,whole);
-    if(fraction===0)return low;
-    const high=diskMaxFilterAlpha(source,width,height,whole+1),output=new Float32Array(source.length);
-    for(let i=0;i<output.length;i++)output[i]=low[i]*(1-fraction)+high[i]*fraction;
-    return output;
+  function measure(effectValue,resolutionScale){
+    const object=effectValue&&typeof effectValue==='object'&&Object.prototype.hasOwnProperty.call(effectValue,'value');
+    const raw=object?effectValue.value:effectValue;
+    const value=finite(raw,NaN);
+    const unit=object?String(effectValue.units||'').toLowerCase():'';
+    const unitless=!(object&&unit.includes('pixel'));
+    return {value:unitless?value*resolutionScale:value,unitless};
   }
-  function gaussianBlurAlpha(source,width,height,radius){
-    if(radius<=0)return source;
-    const support=Math.ceil(radius),sigma=Math.max(0.25,radius/3),kernel=[];
-    let total=0;
-    for(let offset=-support;offset<=support;offset++){
-      const weight=Math.exp(-0.5*(offset/sigma)*(offset/sigma));
-      kernel.push(weight);total+=weight;
-    }
-    for(let i=0;i<kernel.length;i++)kernel[i]/=total;
-    const horizontal=new Float32Array(source.length),output=new Float32Array(source.length);
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      let sum=0;
-      for(let k=-support;k<=support;k++){
-        const xx=x+k;if(xx>=0&&xx<width)sum+=source[y*width+xx]*kernel[k+support];
-      }
-      horizontal[y*width+x]=sum;
-    }
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      let sum=0;
-      for(let k=-support;k<=support;k++){
-        const yy=y+k;if(yy>=0&&yy<height)sum+=horizontal[yy*width+x]*kernel[k+support];
-      }
-      output[y*width+x]=sum;
-    }
-    return output;
-  }
-  function fractionalGaussianBlur(source,width,height,radius){
-    if(radius>0&&radius<1)return source;
-    const whole=Math.floor(radius),fraction=radius-whole;
-    const low=gaussianBlurAlpha(source,width,height,whole);
-    if(fraction===0)return low;
-    const high=gaussianBlurAlpha(source,width,height,whole+1),output=new Float32Array(source.length);
-    for(let i=0;i<output.length;i++)output[i]=low[i]*(1-fraction)+high[i]*fraction;
-    return output;
-  }
-  function fractionalBoxBlur(source,width,height,radius){
-    if(radius>0&&radius<1)return source;
-    const whole=Math.floor(radius),fraction=radius-whole;
-    const low=boxBlurAlpha(source,width,height,whole);
-    if(fraction===0)return low;
-    const high=boxBlurAlpha(source,width,height,whole+1),output=new Float32Array(source.length);
-    for(let i=0;i<output.length;i++)output[i]=low[i]*(1-fraction)+high[i]*fraction;
-    return output;
-  }
-  function rasterizeDropShadow(data,width,height,effect,globalAngle=0,resolutionScale=1){
+  function rasterizeDropShadow(data,width,height,effect,resolutionScale=1,effectScalePresent=false,globalAngle=0){
     if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('blendMode='+effect.blendMode);
-    const measurement=(raw,fallback=NaN)=>{
-      if(raw&&typeof raw==='object'&&Number.isFinite(raw.value)){
-        const units=String(raw.units||'').toLowerCase();
-        if(units==='pixels'||units==='pixel'||units==='px')return raw.value;
-        return raw.value*resolutionScale;
-      }
-      return Number.isFinite(raw)?raw*resolutionScale:fallback;
-    };
-    const size=measurement(effect.size),distance=measurement(effect.distance),angle=finite(effect.useGlobalLight===true?globalAngle:effect.angle,NaN);
+    resolutionScale=finite(resolutionScale,1);
+    const sizeMeasure=measure(effect.size,resolutionScale);
+    const distanceMeasure=measure(effect.distance,resolutionScale);
+    const size=sizeMeasure.value,distance=distanceMeasure.value;
+    const angle=finite(effect.useGlobalLight?globalAngle:effect.angle,NaN);
     let opacity=finite(effect.opacity,1);
-    const choke=measurement(effect.choke,0);
     if(opacity>1)opacity/=255;
+    const chokeValue=effect.choke&&typeof effect.choke==='object'&&Object.prototype.hasOwnProperty.call(effect.choke,'value')
+      ? effect.choke.value : effect.choke;
+    const choke=finite(chokeValue,0);
     if(!Number.isFinite(size)||size<0||size>128||!Number.isFinite(distance)||distance<0||distance>4096||
-       !Number.isFinite(angle)||!Number.isFinite(choke)||choke<0||choke>100||!Number.isFinite(opacity)||opacity<0||opacity>1)
+       !Number.isFinite(angle)||!Number.isFinite(choke)||choke<0||choke>100||!Number.isFinite(opacity)||opacity<0||opacity>1||
+       !Number.isFinite(resolutionScale)||resolutionScale<=0||resolutionScale>100)
       throw new Error('dropShadow requires valid size, distance, angle, choke and opacity');
-    const color=effect.color||{r:0,g:0,b:0};
+    const rawColor=effect.color||{r:0,g:0,b:0};
+    const color={r:finite(rawColor.r,NaN),g:finite(rawColor.g,NaN),b:finite(rawColor.b,NaN)};
     if(![color.r,color.g,color.b].every(Number.isFinite)||[color.r,color.g,color.b].some(v=>v<0||v>255))
       throw new Error('dropShadow requires an RGB color in 0..255');
-    const rad=angle*Math.PI/180;
-    const dx=-Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
+    const spreadRadius=size*choke/100,blurRadius=Math.max(0,size-spreadRadius);
+    const rad=angle*Math.PI/180,dx=-Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
     const shiftX=Math.round(dx),shiftY=Math.round(dy);
-    const pad=Math.ceil(size+Math.abs(dx)+Math.abs(dy))+2;
-    const outWidth=width+pad*2,outHeight=height+pad*2;
+    const padding=Math.ceil(size+distance+2+(effectScalePresent?1:0));
+    const padLeft=padding,padRight=padding,padTop=padding,padBottom=padding;
+    const outWidth=width+padLeft+padRight,outHeight=height+padTop+padBottom;
     if(outWidth*outHeight>64*1024*1024)throw new Error('dropShadow expanded canvas exceeds the pixel limit');
     const mask=new Float32Array(outWidth*outHeight);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const alpha=data[(y*width+x)*4+3]/255;
       if(alpha<=0)continue;
-      const tx=x+pad+shiftX,ty=y+pad+shiftY;
+      const tx=x+padLeft+shiftX,ty=y+padTop+shiftY;
       if(tx<0||ty<0||tx>=outWidth||ty>=outHeight)continue;
       const index=ty*outWidth+tx;
       mask[index]=Math.max(mask[index],alpha);
     }
-    const spread=size*choke/100,rawBlur=size-spread,blur=rawBlur>5?rawBlur*1.125:rawBlur;
-    const expanded=fractionalMaxFilter(mask,outWidth,outHeight,spread);
-    const blurred=blur>5?fractionalGaussianBlur(expanded,outWidth,outHeight,blur):fractionalBoxBlur(expanded,outWidth,outHeight,blur);
+    const spread=dilateAlpha(mask,outWidth,outHeight,spreadRadius);
+    const blurred=boxBlurAlpha(spread,outWidth,outHeight,Math.floor(blurRadius));
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
@@ -270,7 +196,7 @@
       output[p+3]=Math.round(alpha*255);
     }
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      const src=(y*width+x)*4,dst=((y+pad)*outWidth+x+pad)*4;
+      const src=(y*width+x)*4,dst=((y+padTop)*outWidth+x+padLeft)*4;
       const sourceAlpha=data[src+3]/255;
       if(sourceAlpha<=0)continue;
       const destAlpha=output[dst+3]/255,combined=sourceAlpha+destAlpha*(1-sourceAlpha);
@@ -279,7 +205,7 @@
       output[dst+2]=Math.round((data[src+2]*sourceAlpha+output[dst+2]*destAlpha*(1-sourceAlpha))/combined);
       output[dst+3]=Math.round(combined*255);
     }
-    return {data:output,width:outWidth,height:outHeight,offset:{x:-pad,y:-pad}};
+    return {data:output,width:outWidth,height:outHeight,offset:{x:-padLeft,y:-padTop}};
   }
   function applyLayerOpacity(data,width,height,opacity){
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
@@ -311,7 +237,7 @@
     }
     for(const item of shadows){
       try{
-        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect,finite(input.globalAngle,0),finite(input.resolutionScale,1));
+        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect,finite(input.resolutionScale,1),Number.isFinite(Number(effects.scale)),finite(input.globalAngle,0));
         data=result.data;outputWidth=result.width;outputHeight=result.height;
         offset={x:offset.x+result.offset.x,y:offset.y+result.offset.y};
         if(!applied.includes('dropShadow'))applied.push('dropShadow');
