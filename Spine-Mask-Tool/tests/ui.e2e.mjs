@@ -237,15 +237,13 @@ try{
  assert.equal(atlasZip.exported.skins[0].attachments.btn_again.fr.path,"fr",
   "exported attachment path must target the packed atlas region name");
  assert.equal(atlasZip.exported.slots.find(slot=>slot.attachment==="clip")?.attachment,"clip");
- // Native .spine import must use the local project picker and read referenced artwork.
+ // Native .spine import must stream the selected binary to the local Bridge
+ // and render the returned Spine JSON hierarchy without sending it to a server.
  const nativePage=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
- const nativeResources={
-  "skeleton.json":Buffer.from(JSON.stringify(skeleton())),
-  "images/body.png":colorFixturePng(),
-  "images/eyes.png":colorFixturePng()
- };
- const nativeEncoded=Object.fromEntries(Object.entries(nativeResources).map(([key,value])=>[key,value.toString("base64")]));
- await nativePage.addInitScript(({resources})=>{
+ const nativeJson=JSON.stringify(skeleton());
+ const nativeBytes=Buffer.from(nativeJson);
+ const nativeEncoded=nativeBytes.toString("base64");
+ await nativePage.addInitScript(({nativeEncoded,nativeSize})=>{
   window.__nativeBridgeRequests=[];
   window.addEventListener("message",event=>{
    const request=event.data;
@@ -254,45 +252,30 @@ try{
    const response={channel:"spine-mask-native-v1",type:"response",id:request.id,ok:true,result:null};
    if(request.method==="ping")response.result={connected:true,protocol:"spinemask/1",platform:"Linux",
     capabilities:["multi-slot-clipping","weighted-clipping","atlas-region-page-textures"]};
-   else if(request.method==="open_project")response.result={connected:true,open:false,reason:"no_unambiguous_open_spine_project"};
-   else if(request.method==="choose_project")response.result={connected:true,open:true,session:"fixture-session",
-    source:"fixture.spine",files:Object.entries(resources).map(([key,base64])=>{
-     const binary=atob(base64);return {key,name:key.split("/").pop(),size:binary.length};
-    })};
-   else if(request.method==="read_chunk"){
-    const base64=resources[request.params.key];
-    if(!base64){response.ok=false;response.error="FILE_NOT_IN_CURRENT_PROJECT";}
-    else{
-     const binary=atob(base64),offset=request.params.offset;
-     const chunk=binary.slice(offset,offset+48*1024);
-     response.result={key:request.params.key,offset,total:binary.length,
-      base64:btoa(chunk)};
-    }
+   else if(request.method==="begin_import")response.result={session:"fixture-import-session"};
+   else if(request.method==="import_chunk")response.result={written:request.params.offset+atob(request.params.base64).length};
+   else if(request.method==="finish_import")response.result={session:"fixture-import-session",size:nativeSize};
+   else if(request.method==="read_import_chunk"){
+    const offset=request.params.offset,chunk=atob(nativeEncoded).slice(offset,offset+48*1024);
+    response.result={offset,total:nativeSize,base64:btoa(chunk)};
    }else{response.ok=false;response.error="UNEXPECTED_BRIDGE_METHOD:"+request.method;}
    setTimeout(()=>window.postMessage(response,location.origin),0);
   });
- },{resources:nativeEncoded});
+ },{nativeEncoded,nativeSize:nativeBytes.length});
  await nativePage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
  await nativePage.locator("#project-files").setInputFiles({
   name:"fixture.spine",mimeType:"application/octet-stream",buffer:Buffer.from("native Spine project fixture")
  });
- await nativePage.waitForFunction(()=>{
-  const canvas=document.querySelector("#preview");
-  if(!canvas)return false;
-  const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  let colored=0;
-  for(let i=0;i<pixels.length;i+=4)if(pixels[i]>100||pixels[i+2]>100)colored++;
-  return colored>500;
- },{timeout:10000});
+ await nativePage.waitForFunction(()=>[
+  "root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"
+ ].every(name=>(document.querySelector("#selection-tree")?.textContent||"").includes(name)));
  const nativeBridgeCalls=await nativePage.evaluate(()=>window.__nativeBridgeRequests);
- assert.ok(nativeBridgeCalls.includes("choose_project"),
-  "uploading .spine must ask the local Bridge to select the saved project");
- assert.ok(nativeBridgeCalls.includes("read_chunk"),
-  "native import must read the skeleton and referenced images from the local project");
- assert.equal(nativeBridgeCalls.includes("begin_import"),false,
-  "uploading only .spine bytes cannot provide the referenced local textures");
- assert.match(await nativePage.locator("#bridge-status").textContent(),/Project scene loaded/,
-  "the complete project scene must be assembled after native import");
+ for(const method of ["ping","begin_import","import_chunk","finish_import","read_import_chunk"])
+  assert.ok(nativeBridgeCalls.includes(method),"native .spine import must call "+method);
+ assert.equal(nativeBridgeCalls.includes("choose_project"),false,
+  "binary .spine import streams the selected file; it does not invoke the project picker");
+ assert.equal(nativeBridgeCalls.includes("read_chunk"),false,
+  "binary .spine import reads the converted JSON result, not project-folder files");
  await nativePage.close();
  // A legacy installed host must produce explicit restart-and-reinstall guidance.
  const outdatedPage=await browser.newPage({viewport:{width:1440,height:900}});
