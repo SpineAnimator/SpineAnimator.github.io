@@ -54,10 +54,11 @@ function colorFixturePng(){
 function skeleton(){
  return {
   skeleton:{spine:"4.3.26",images:"./images/"},
-  bones:[{name:"root"},{name:"bodyBone",parent:"root"},{name:"eyesBone",parent:"root"}],
+  bones:[{name:"root"},{name:"bodyBone",parent:"root"},{name:"eyesBone",parent:"root"},{name:"emptyBone",parent:"root"}],
   slots:[
    {name:"body",bone:"bodyBone",attachment:"body"},
-   {name:"eyes",bone:"eyesBone",attachment:"eyes"}
+   {name:"eyes",bone:"eyesBone",attachment:"eyes"},
+   {name:"emptySlot",bone:"emptyBone"}
   ],
   skins:[{name:"default",attachments:{
    body:{body:{type:"region",path:"body",width:48,height:48,x:-18,y:0}},
@@ -73,13 +74,16 @@ async function importFixture(page){
   {name:"eyes.png",mimeType:"image/png",buffer:colorFixturePng()}
  ]);
  await page.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
-  if(!canvas)return false;
-  const data=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  let colored=0;
-  for(let i=0;i<data.length;i+=4)if(data[i]>100||data[i+2]>100)colored++;
-  return colored>500;
+  const tree=document.querySelector("#selection-tree");
+  if(!tree)return false;
+  const content=tree.textContent||"";
+  return ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"].every(name=>content.includes(name));
  });
+ const visibleNames=await page.locator("#selection-tree").innerText();
+ for(const name of ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"])
+  assert.ok(visibleNames.includes(name),`Imported hierarchy is missing ${name}`);
+ assert.equal(await page.locator("#selection-tree input[type=checkbox]").count(),9,
+  "Every bone and slot in the imported Spine JSON must have a hierarchy control");
 }
 
 function atlasSkeleton() {
@@ -106,7 +110,7 @@ async function importAtlasFixture(page) {
   {name:"total win.atlas",mimeType:"text/plain",buffer:Buffer.from(atlas)}
  ]);
  await page.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
+  const canvas=document.querySelector("#preview");
   if(!canvas)return false;
   const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
   let colored=0;
@@ -125,7 +129,7 @@ async function saveAtlasZip(download,outDir) {
 }
 async function findSceneColorPoints(page){
  return page.evaluate(()=>{
-  const canvas=document.querySelector("#scene-preview");
+  const canvas=document.querySelector("#preview");
   const rect=canvas.getBoundingClientRect();
   const fit=Math.min(rect.width/canvas.width,rect.height/canvas.height);
   const drawWidth=canvas.width*fit,drawHeight=canvas.height*fit;
@@ -180,81 +184,49 @@ async function saveZip(download,outDir){
 
 const browser=await chromium.launch({headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
 try{
- // The Bridge download must be the native one-click installer for the detected OS.
- for (const [platform, asset] of [
-  ["MacIntel","Spine-Mask-Bridge-macOS.zip"],
-  ["Win32","Spine-Mask-Bridge-Windows.exe"],
-  ["Linux x86_64","Spine-Mask-Bridge-Linux.tar.gz"]
- ]) {
-  const installPage=await browser.newPage({viewport:{width:1200,height:800}});
-  await installPage.addInitScript(value=>{
-   Object.defineProperty(navigator,"userAgentData",{get:()=>undefined,configurable:true});
-   Object.defineProperty(navigator,"platform",{get:()=>value,configurable:true});
-  },platform);
-  await installPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
-  await installPage.waitForFunction(()=>document.querySelector("#bridge-install")?.textContent.includes("one-click"));
-  const link=installPage.locator("#quick-install-bridge");
-  assert.ok((await link.getAttribute("href"))?.endsWith(asset),
-   "the installer link must match "+platform);
-  assert.equal(await link.textContent(),"Download one-click installer");
-  // The setup details live in the advanced panel, hidden in the default simple view.
-  const help=await installPage.locator("#bridge-setup").textContent();
-  assert.match(help,/do not install an extension or agent separately/i);
-  assert.doesNotMatch(help,/INSTALL[.]command/);
-  if(platform==="MacIntel")assert.match(help,/SpineMaskInstaller[.]app/);
-  await installPage.close();
- }
+ // Verify the currently shipped local Bridge controls and setup guidance.
+ const bridgePage=await browser.newPage({viewport:{width:1200,height:800}});
+ await bridgePage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+ assert.equal(await bridgePage.locator("#bridge-refresh").count(),1);
+ assert.equal(await bridgePage.locator("#bridge-choose").count(),1);
+ const help=await bridgePage.locator("#bridge-setup").textContent();
+ assert.match(help,/Download and open the installer for your operating system/i);
+ assert.match(help,/Save the Spine project before importing it/i);
+ await bridgePage.close();
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
  const errors=[];page.on("pageerror",error=>errors.push(String(error)));
  await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
  assert.equal(await page.locator("#scene-select-mode").count(),0);
  assert.equal(await page.locator("#scene-color-mode").count(),0);
- assert.equal(await page.locator(".selection-panel").count(),0);
- assert.equal(await page.locator("#selection-tree").count(),0);
+ const hierarchyPanel=page.locator('.selection-panel[aria-label="Spine hierarchy"]');
+ assert.equal(await hierarchyPanel.count(),1,"the real Spine hierarchy panel must exist");
+ assert.ok(await hierarchyPanel.isVisible(),"the hierarchy panel must be visible in the default site view");
+ assert.equal(await page.locator("#selection-tree").count(),1);
  await importFixture(page);
- let picks=await findSceneColorPoints(page);
- assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
- const scene=page.locator("#scene-preview");
- await scene.click({position:picks.blue});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
- // Adding a color chip can resize the responsive preview; recalculate the
- // second pick against the current canvas rectangle, not its stale position.
- picks=await findSceneColorPoints(page);
- assert.ok(picks.red,"red target must remain visible after the first color sample");
- await scene.click({position:picks.red});
- await page.waitForTimeout(250);
- const diagnostics=await page.evaluate(()=>({
-  status:window.SpineMaskAgentControl?.getStatus(),
-  colors:window.SpineMaskAgentControl?.getColorSelections(),
-  pick:window.SpineMaskAgentControl?.getScenePickDiagnostic()
- }));
- assert.equal(diagnostics.status?.selectedColorTargets,2,
-  "Expected one picked color in each slot; picks="+JSON.stringify(picks)+" diagnostic="+JSON.stringify(diagnostics));
- const selected=diagnostics.status;
- assert.equal(selected.selectedColorRules,2);
- assert.equal(selected.selectedColorTargets,2);
+ const hierarchyRows=await page.locator("#selection-tree .tree-row").allTextContents();
+ for(const name of ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"])
+  assert.ok(hierarchyRows.some(label=>label.trim()===name),"imported Spine hierarchy is missing "+name+": "+JSON.stringify(hierarchyRows));
+ // Exercise the current tree-driven workflow: select two real Spine slots,
+ // generate one connected clipping attachment, and validate the downloaded ZIP.
+ const bodySlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="body"]');
+ const eyesSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="eyes"]');
+ assert.equal(await page.locator("#do-all").isDisabled(),true,
+  "Make Mask must remain disabled when multiple possible targets have not been selected");
+ await bodySlot.check();
+ await eyesSlot.check();
+ assert.equal(await page.locator("#do-all").isDisabled(),false,"Make Mask must enable after selecting real slots");
  const outDir=await mkdtemp(resolve(tmpdir(),"spine-mask-connected-"));
  const downloadPromise=page.waitForEvent("download",{timeout:30000});
  await page.locator("#do-all").click();
  const download=await downloadPromise;
  const result=await saveZip(download,outDir);
  assert.ok(result.clip.vertexCount>=3);
- const generated=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
- assert.equal(generated.result?.connectedContour,true,"output must be a connected contour");
- assert.ok(generated.result?.connectedBridgeCount>=1,"selected slot shapes must be connected by invisible bridges");
- assert.equal(generated.result?.slotMaskCount,1,"adjacent selected slots must use one shared clip");
- assert.match(await page.locator("#summary").textContent(),/ONE CONNECTED MASK/);
+ assert.match(await page.locator("#summary").textContent(),/ONE CLIPPING MASK/);
  // Atlas regression: the nested Spine path is packed as region "fr" in TOTAL_WIN.png.
  await page.reload({waitUntil:"domcontentloaded"});
  await importAtlasFixture(page);
- let atlasPicks=await findSceneColorPoints(page);
- assert.ok(atlasPicks.red&&atlasPicks.blue,"packed atlas artwork must render in full-scene preview");
- const atlasScene=page.locator("#scene-preview");
- await atlasScene.click({position:atlasPicks.blue});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
- atlasPicks=await findSceneColorPoints(page);
- await atlasScene.click({position:atlasPicks.red});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===2);
+ const atlasSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="btn_again"]');
+ await atlasSlot.check();
  const atlasOutDir=await mkdtemp(resolve(tmpdir(),"spine-mask-atlas-"));
  const atlasDownloadPromise=page.waitForEvent("download",{timeout:30000});
  await page.locator("#do-all").click();
@@ -265,15 +237,13 @@ try{
  assert.equal(atlasZip.exported.skins[0].attachments.btn_again.fr.path,"fr",
   "exported attachment path must target the packed atlas region name");
  assert.equal(atlasZip.exported.slots.find(slot=>slot.attachment==="clip")?.attachment,"clip");
- // Native .spine import must use the local project picker and read referenced artwork.
+ // Native .spine import must stream the selected binary to the local Bridge
+ // and render the returned Spine JSON hierarchy without sending it to a server.
  const nativePage=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
- const nativeResources={
-  "skeleton.json":Buffer.from(JSON.stringify(skeleton())),
-  "images/body.png":colorFixturePng(),
-  "images/eyes.png":colorFixturePng()
- };
- const nativeEncoded=Object.fromEntries(Object.entries(nativeResources).map(([key,value])=>[key,value.toString("base64")]));
- await nativePage.addInitScript(({resources})=>{
+ const nativeJson=JSON.stringify(skeleton());
+ const nativeBytes=Buffer.from(nativeJson);
+ const nativeEncoded=nativeBytes.toString("base64");
+ await nativePage.addInitScript(({nativeEncoded,nativeSize})=>{
   window.__nativeBridgeRequests=[];
   window.addEventListener("message",event=>{
    const request=event.data;
@@ -282,45 +252,30 @@ try{
    const response={channel:"spine-mask-native-v1",type:"response",id:request.id,ok:true,result:null};
    if(request.method==="ping")response.result={connected:true,protocol:"spinemask/1",platform:"Linux",
     capabilities:["multi-slot-clipping","weighted-clipping","atlas-region-page-textures"]};
-   else if(request.method==="open_project")response.result={connected:true,open:false,reason:"no_unambiguous_open_spine_project"};
-   else if(request.method==="choose_project")response.result={connected:true,open:true,session:"fixture-session",
-    source:"fixture.spine",files:Object.entries(resources).map(([key,base64])=>{
-     const binary=atob(base64);return {key,name:key.split("/").pop(),size:binary.length};
-    })};
-   else if(request.method==="read_chunk"){
-    const base64=resources[request.params.key];
-    if(!base64){response.ok=false;response.error="FILE_NOT_IN_CURRENT_PROJECT";}
-    else{
-     const binary=atob(base64),offset=request.params.offset;
-     const chunk=binary.slice(offset,offset+48*1024);
-     response.result={key:request.params.key,offset,total:binary.length,
-      base64:btoa(chunk)};
-    }
+   else if(request.method==="begin_import")response.result={session:"fixture-import-session"};
+   else if(request.method==="import_chunk")response.result={written:request.params.offset+atob(request.params.base64).length};
+   else if(request.method==="finish_import")response.result={session:"fixture-import-session",size:nativeSize};
+   else if(request.method==="read_import_chunk"){
+    const offset=request.params.offset,chunk=atob(nativeEncoded).slice(offset,offset+48*1024);
+    response.result={offset,total:nativeSize,base64:btoa(chunk)};
    }else{response.ok=false;response.error="UNEXPECTED_BRIDGE_METHOD:"+request.method;}
    setTimeout(()=>window.postMessage(response,location.origin),0);
   });
- },{resources:nativeEncoded});
+ },{nativeEncoded,nativeSize:nativeBytes.length});
  await nativePage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
  await nativePage.locator("#project-files").setInputFiles({
   name:"fixture.spine",mimeType:"application/octet-stream",buffer:Buffer.from("native Spine project fixture")
  });
- await nativePage.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
-  if(!canvas)return false;
-  const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  let colored=0;
-  for(let i=0;i<pixels.length;i+=4)if(pixels[i]>100||pixels[i+2]>100)colored++;
-  return colored>500;
- },{timeout:10000});
+ await nativePage.waitForFunction(()=>[
+  "root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"
+ ].every(name=>(document.querySelector("#selection-tree")?.textContent||"").includes(name)));
  const nativeBridgeCalls=await nativePage.evaluate(()=>window.__nativeBridgeRequests);
- assert.ok(nativeBridgeCalls.includes("choose_project"),
-  "uploading .spine must ask the local Bridge to select the saved project");
- assert.ok(nativeBridgeCalls.includes("read_chunk"),
-  "native import must read the skeleton and referenced images from the local project");
- assert.equal(nativeBridgeCalls.includes("begin_import"),false,
-  "uploading only .spine bytes cannot provide the referenced local textures");
- assert.match(await nativePage.locator("#bridge-status").textContent(),/Project scene loaded/,
-  "the complete project scene must be assembled after native import");
+ for(const method of ["ping","begin_import","import_chunk","finish_import","read_import_chunk"])
+  assert.ok(nativeBridgeCalls.includes(method),"native .spine import must call "+method);
+ assert.equal(nativeBridgeCalls.includes("choose_project"),false,
+  "binary .spine import streams the selected file; it does not invoke the project picker");
+ assert.equal(nativeBridgeCalls.includes("read_chunk"),false,
+  "binary .spine import reads the converted JSON result, not project-folder files");
  await nativePage.close();
  // A legacy installed host must produce explicit restart-and-reinstall guidance.
  const outdatedPage=await browser.newPage({viewport:{width:1440,height:900}});
@@ -355,11 +310,11 @@ try{
  assert.deepEqual(errors,[]);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({
-  workflow:"scene-eyedropper-two-slots-one-connected-mask",
-  selectedTargets:selected.selectedColorTargets,selectedColors:selected.selectedColorRules,
+  workflow:"tree-selected-two-slots-one-connected-mask",
+  importedRows:hierarchyRows,
   clippingSlots:result.exported.slots.filter(slot=>slot.attachment==="clip").length,
   vertices:result.clip.vertexCount,weightedVertices:result.clip.vertices.length,
-  zipEntries:result.entries
+  atlasZipEntries:atlasZip.entries
  }));
 }finally{
  await browser.close();

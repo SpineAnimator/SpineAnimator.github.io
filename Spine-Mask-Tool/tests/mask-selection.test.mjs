@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const source = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
-const { getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } = await import(
+const { getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, remapSelectedAtlasAttachmentPaths } = await import(
   "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 );
 
@@ -145,10 +145,50 @@ legacy
 
 test("Make Mask resolves selected region attachments through the imported atlas page", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion\s*\}\s*from\s*["']\.\/core\.js\?v=atlas-region-textures-20261209/);
+  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion,\s*remapSelectedAtlasAttachmentPaths\s*\}\s*from\s*["']\.\/core\.js\?v=spine-atlas-path-remap-20261212/);
   assert.match(app, /parseSpineAtlas\(await file\.text\(\)\)/);
   assert.match(app, /findAtlasRegion\(state\.atlases,\s*c\)/);
   assert.match(app, /context\.rotate\(rotation === 90 \? -Math\.PI \/ 2/);
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
+  assert.match(app, /remapSelectedAtlasAttachmentPaths\(state\.json,entries\.map\(entry=>entry\.choice\),state\.atlases\)/);
+});
+
+test("rewrites selected nested Spine attachment paths to the exact matched atlas region name", () => {
+  const parsed = parseSpineAtlas(`TOTAL_WIN.png
+size: 48, 48
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+fr
+  rotate: false
+  xy: 0, 0
+  size: 48, 48
+`);
+  const atlases = [{ file: { name: "total win.atlas" }, parsed }];
+  const original = {
+    skeleton: { spine: "4.3.26" },
+    slots: [{ name: "btn_again", bone: "root", attachment: "fr" }],
+    skins: [{ name: "default", attachments: {
+      btn_again: { fr: { type: "region", path: "total win/editable/btn_again/fr" } }
+    } }]
+  };
+  const result = remapSelectedAtlasAttachmentPaths(original, [{
+    skin: "default", slot: "btn_again", attachment: "fr",
+    path: "total win/editable/btn_again/fr"
+  }], atlases);
+  assert.equal(result.skins[0].attachments.btn_again.fr.path, "fr");
+  assert.equal(original.skins[0].attachments.btn_again.fr.path, "total win/editable/btn_again/fr",
+    "source JSON must remain unchanged");
+});
+
+test("preserves imported atlas metadata in the exported Spine ZIP", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /for\s*\(const atlas of state\.atlases\)[\s\S]*?safeImagePath\(atlas\.file\)[\s\S]*?atlas\.file\.arrayBuffer\(\)[\s\S]*?output\.push\(\[path,buffer\]\)/);
+});
+
+test("published page references the current hierarchy-driven app bundle", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /app\.js\?v=spine-hierarchy-tree-20261211/);
+  assert.match(html, /id="selection-tree"/);
 });
