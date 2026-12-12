@@ -153,6 +153,12 @@ test("Make Mask resolves selected region attachments through the imported atlas 
   assert.match(app, /sourceForChoice\(selected\)/);
 });
 
+
+test("preserves imported atlas metadata in the exported Spine ZIP", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /for\s*\(const atlas of state\.atlases\)[\s\S]*?safeImagePath\(atlas\.file\)[\s\S]*?atlas\.file\.arrayBuffer\(\)[\s\S]*?output\.push\(\[path,buffer\]\)/);
+});
+
 test("published page references the current hierarchy-driven app bundle", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /app\.js\?v=spine-hierarchy-tree-20261211/);
