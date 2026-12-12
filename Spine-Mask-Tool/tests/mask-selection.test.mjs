@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const source = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
-const { getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } = await import(
+const { getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, remapSelectedAtlasAttachmentPaths } = await import(
   "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 );
 
@@ -153,6 +153,35 @@ test("Make Mask resolves selected region attachments through the imported atlas 
   assert.match(app, /sourceForChoice\(selected\)/);
 });
 
+
+
+test("rewrites selected nested Spine attachment paths to the exact matched atlas region name", () => {
+  const parsed = parseSpineAtlas(`TOTAL_WIN.png
+size: 48, 48
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+fr
+  rotate: false
+  xy: 0, 0
+  size: 48, 48
+`);
+  const atlases = [{ file: { name: "total win.atlas" }, parsed }];
+  const original = {
+    skeleton: { spine: "4.3.26" },
+    slots: [{ name: "btn_again", bone: "root", attachment: "fr" }],
+    skins: [{ name: "default", attachments: {
+      btn_again: { fr: { type: "region", path: "total win/editable/btn_again/fr" } }
+    } }]
+  };
+  const result = remapSelectedAtlasAttachmentPaths(original, [{
+    skin: "default", slot: "btn_again", attachment: "fr",
+    path: "total win/editable/btn_again/fr"
+  }], atlases);
+  assert.equal(result.skins[0].attachments.btn_again.fr.path, "fr");
+  assert.equal(original.skins[0].attachments.btn_again.fr.path, "total win/editable/btn_again/fr",
+    "source JSON must remain unchanged");
+});
 
 test("preserves imported atlas metadata in the exported Spine ZIP", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
