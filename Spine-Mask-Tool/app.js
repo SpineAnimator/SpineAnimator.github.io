@@ -1001,6 +1001,17 @@ async function buildPreservedSpineProjectZip(){
     if(total>128*1024*1024)throw Error("Project ZIP exceeds 128 MB.");
     output.push([path,buffer]);seen.add(key);
   }
+  // Preserve the original atlas text alongside its packed page textures.
+  // Spine resolves region names/paths from this metadata after re-import.
+  for(const atlas of state.atlases){
+    const path=safeImagePath(atlas.file);
+    const key=path.toLowerCase();
+    if(seen.has(key))throw Error("Duplicate atlas path in Spine project: "+path);
+    const buffer=new Uint8Array(await atlas.file.arrayBuffer());
+    total+=buffer.length;
+    if(total>128*1024*1024)throw Error("Project ZIP exceeds 128 MB.");
+    output.push([path,buffer]);seen.add(key);
+  }
   if(state.result.imageOnly){
     const canvas=document.createElement("canvas");
     canvas.width=state.source.width;canvas.height=state.source.height;
