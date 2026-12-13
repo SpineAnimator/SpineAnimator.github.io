@@ -1384,13 +1384,20 @@ try {
       const actual = context.getImageData(0, 0, output.width, output.height).data;
       const expected = referenceCanvas.getContext('2d').getImageData(0, 0, output.width, output.height).data;
       let mismatchPixels = 0, maxChannelDelta = 0, absoluteDeltaSum = 0;
+      const channelMismatchPixels = [0, 0, 0, 0], channelAbsoluteDeltaSum = [0, 0, 0, 0];
+      const channelMaxDelta = [0, 0, 0, 0];
       for (let p = 0; p < actual.length; p += 4) {
         let pixelDelta = 0;
-        for (let channel = 0; channel < 3; channel++) {
+        for (let channel = 0; channel < 4; channel++) {
           const delta = Math.abs(actual[p + channel] - expected[p + channel]);
-          if (delta > pixelDelta) pixelDelta = delta;
+          if (channel < 3) {
+            if (delta > pixelDelta) pixelDelta = delta;
+            absoluteDeltaSum += delta;
+          }
+          if (delta > 2) channelMismatchPixels[channel]++;
+          channelAbsoluteDeltaSum[channel] += delta;
+          if (delta > channelMaxDelta[channel]) channelMaxDelta[channel] = delta;
           if (delta > maxChannelDelta) maxChannelDelta = delta;
-          absoluteDeltaSum += delta;
         }
         if (pixelDelta > 2) mismatchPixels++;
       }
@@ -1399,7 +1406,12 @@ try {
         mismatchPixels, mismatchRatio: mismatchPixels / totalPixels,
         matchRatio: 1 - mismatchPixels / totalPixels,
         meanAbsoluteChannelDelta: absoluteDeltaSum / (totalPixels * 3),
-        maxChannelDelta
+        maxChannelDelta,
+        channelParity: {
+          mismatchPixels: channelMismatchPixels,
+          meanAbsoluteDelta: channelAbsoluteDeltaSum.map(value => value / totalPixels),
+          maxDelta: channelMaxDelta
+        }
       };
     };
     const emptyCanvas = document.createElement('canvas');
@@ -1506,6 +1518,37 @@ try {
         actualBounds: actualPixels ? { left: actualLeft, top: actualTop, right: actualRight, bottom: actualBottom } : null
       };
     };
+    const backgroundData = backgroundCanvas.getContext('2d').getImageData(0, 0, reference.width, reference.height).data;
+    const effectRawData = effectCanvas.getContext('2d').getImageData(0, 0, effect.width, effect.height).data;
+    const shadowColor = group.effects?.dropShadow?.color || (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow[0]?.color : null);
+    const shadowRgb = [shadowColor?.r, shadowColor?.g, shadowColor?.b].map(value => Number.isFinite(value) ? value : 0);
+    const shadowAlphaParity = { comparedPixels: 0, mismatchPixels: 0, meanAbsoluteAlphaDelta: 0, maxAlphaDelta: 0 };
+    let alphaDeltaSum = 0;
+    const effectOriginX = groupLeft + effect.offset.x, effectOriginY = groupTop + effect.offset.y;
+    for (let y = 0; y < reference.height; y++) for (let x = 0; x < reference.width; x++) {
+      if (!outsideSource(x, y)) continue;
+      const p = (y * reference.width + x) * 4;
+      const denominator = shadowRgb.reduce((sum, color, channel) => {
+        const delta = color - backgroundData[p + channel];
+        return sum + delta * delta;
+      }, 0);
+      if (denominator < 1) continue;
+      const numerator = shadowRgb.reduce((sum, color, channel) =>
+        sum + (referenceData[p + channel] - backgroundData[p + channel]) * (color - backgroundData[p + channel]), 0);
+      const expectedAlpha = Math.max(0, Math.min(1, numerator / denominator));
+      const fx = x - effectOriginX, fy = y - effectOriginY;
+      const actualAlpha = fx >= 0 && fy >= 0 && fx < effect.width && fy < effect.height
+        ? effectRawData[(fy * effect.width + fx) * 4 + 3] / 255 : 0;
+      const delta = Math.abs(expectedAlpha - actualAlpha);
+      shadowAlphaParity.comparedPixels++;
+      if (delta > 2 / 255) shadowAlphaParity.mismatchPixels++;
+      alphaDeltaSum += delta;
+      if (delta > shadowAlphaParity.maxAlphaDelta) shadowAlphaParity.maxAlphaDelta = delta;
+    }
+    shadowAlphaParity.meanAbsoluteAlphaDelta = shadowAlphaParity.comparedPixels
+      ? alphaDeltaSum / shadowAlphaParity.comparedPixels : 0;
+    shadowAlphaParity.maxAlphaDelta = Math.round(shadowAlphaParity.maxAlphaDelta * 255) / 255;
+    shadowAlphaParity.meanAbsoluteAlphaDelta = Math.round(shadowAlphaParity.meanAbsoluteAlphaDelta * 255 * 1000) / 1000;
     const activeShadowCount = (Array.isArray(group.effects?.dropShadow) ? group.effects.dropShadow : [group.effects?.dropShadow])
       .filter(item => item?.enabled === true).length;
     return {
@@ -1521,7 +1564,8 @@ try {
       baselineOnly: backgroundOnly, backgroundSourceParity, layerSourceParity,
       baselineOrders, baselineBest, orders, best,
       expectedShadowMask: { pixels: expectedShadowPixels, bounds: expectedShadowPixels ? { left: expectedLeft, top: expectedTop, right: expectedRight, bottom: expectedBottom } : null },
-      actualShadowMask: shadowMaskMetrics(effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y)
+      actualShadowMask: shadowMaskMetrics(effectCanvas, groupLeft + effect.offset.x, groupTop + effect.offset.y),
+      shadowAlphaParity
     };
   }, { base64: referencePsd.toString('base64'), assets: referenceAssets });
   console.log('INDEPENDENT_REAL_PSD_DROP_SHADOW_PARITY', JSON.stringify(referenceShadowParity));
