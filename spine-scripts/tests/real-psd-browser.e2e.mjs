@@ -1384,13 +1384,20 @@ try {
       const actual = context.getImageData(0, 0, output.width, output.height).data;
       const expected = referenceCanvas.getContext('2d').getImageData(0, 0, output.width, output.height).data;
       let mismatchPixels = 0, maxChannelDelta = 0, absoluteDeltaSum = 0;
+      const channelMismatchPixels = [0, 0, 0, 0], channelAbsoluteDeltaSum = [0, 0, 0, 0];
+      const channelMaxDelta = [0, 0, 0, 0];
       for (let p = 0; p < actual.length; p += 4) {
         let pixelDelta = 0;
-        for (let channel = 0; channel < 3; channel++) {
+        for (let channel = 0; channel < 4; channel++) {
           const delta = Math.abs(actual[p + channel] - expected[p + channel]);
-          if (delta > pixelDelta) pixelDelta = delta;
+          if (channel < 3) {
+            if (delta > pixelDelta) pixelDelta = delta;
+            absoluteDeltaSum += delta;
+          }
+          if (delta > 2) channelMismatchPixels[channel]++;
+          channelAbsoluteDeltaSum[channel] += delta;
+          if (delta > channelMaxDelta[channel]) channelMaxDelta[channel] = delta;
           if (delta > maxChannelDelta) maxChannelDelta = delta;
-          absoluteDeltaSum += delta;
         }
         if (pixelDelta > 2) mismatchPixels++;
       }
@@ -1399,7 +1406,12 @@ try {
         mismatchPixels, mismatchRatio: mismatchPixels / totalPixels,
         matchRatio: 1 - mismatchPixels / totalPixels,
         meanAbsoluteChannelDelta: absoluteDeltaSum / (totalPixels * 3),
-        maxChannelDelta
+        maxChannelDelta,
+        channelParity: {
+          mismatchPixels: channelMismatchPixels,
+          meanAbsoluteDelta: channelAbsoluteDeltaSum.map(value => value / totalPixels),
+          maxDelta: channelMaxDelta
+        }
       };
     };
     const emptyCanvas = document.createElement('canvas');
