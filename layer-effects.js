@@ -106,8 +106,8 @@
   }
   function boxBlurAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const first=Math.floor(radius/3),second=Math.floor(radius/3),third=radius-first-second;
-    const radii=[first,second,third].filter(value=>value>0);
+    const first=Math.floor(radius/2),second=radius-first;
+    const radii=[first,second].filter(value=>value>0);
     let output=source;
     for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,true);
     for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,false);
