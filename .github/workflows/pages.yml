@@ -53,6 +53,10 @@ jobs:
         run: node --test Spine-Mask-Tool/tests/mask-executor.test.mjs
       - name: Run single-region selection contract tests
         run: node --test Spine-Mask-Tool/tests/mask-selection.test.mjs
+      - name: Run Region, Mesh and Linked Mesh selection tests
+        run: node --test Spine-Mask-Tool/tests/mesh-selection.test.mjs
+      - name: Verify repeated Make Mask cleans generated clipping attachments
+        run: node --test Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       - name: Run root PSD drop-shadow regression tests
         run: node --test spine-scripts/tests/root-psd-drop-shadow.test.mjs
       # UI E2E clicks quick-from-spine; an unavailable native bridge opens project-files directly.
@@ -60,16 +64,49 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/mask-tool-e2e" --no-audit --no-fund playwright
       - name: Install Chromium for real UI E2E
         run: "$RUNNER_TEMP/mask-tool-e2e/node_modules/.bin/playwright install --with-deps chromium"
+      - name: Detect PSD pipeline changes
+        id: changed-scope
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then base="$PR_BASE_SHA"; else base="$PUSH_BASE_SHA"; fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "psd_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$base" "$GITHUB_SHA" | grep -Eq '^(spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$)'; then
+            echo "psd_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "psd_changed=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Capture sanitized drop-shadow metadata from pinned PSD E2E fixture
+        if: steps.changed-scope.outputs.psd_changed == 'true'
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
         run: node spine-scripts/tests/real-psd-browser.e2e.mjs
-      - name: Exercise real Make Mask UI and project ZIP in Chromium
+      - name: Serve this branch for the Make Mask browser E2E
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory . > "$RUNNER_TEMP/mask-tool-pages.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/mask-tool-pages.pid"
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/Spine-Mask-Tool/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/mask-tool-pages.log"
+          exit 1
+      - name: Exercise multi-object, Mesh UV and weighted clipping in Chromium
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
+          SPINE_MASK_TEST_URL: http://127.0.0.1:8765/Spine-Mask-Tool/
         run: node Spine-Mask-Tool/tests/ui.e2e.mjs
       # Covers adapter regression plus real ag-psd parsing through the explicit composition parity gate.
       - name: Exercise root PSD Drop Shadow handling with parser adapter fixture in Chromium
+        if: steps.changed-scope.outputs.psd_changed == 'true'
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
         run: node spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs
@@ -77,7 +114,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -nE 'SOURCE_REPO_TOKEN|spine-animator-private|RUNNER_TOKEN|secrets[.]' Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/core.js; then
+          if grep -nE 'SOURCE_REPO_TOKEN|spine-animator-private|RUNNER_TOKEN|secrets[.]' Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/core.js; then
             echo '::error::Private repository or secret dependency detected'
             exit 1
           fi
@@ -86,8 +123,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs spine-scripts/tests/real-psd-browser.e2e.mjs spine-scripts/tests/root-psd-drop-shadow.test.mjs spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 36
+          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs spine-scripts/tests/real-psd-browser.e2e.mjs spine-scripts/tests/root-psd-drop-shadow.test.mjs spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 38
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
@@ -463,8 +500,8 @@ jobs:
           console.log('MASK_TOOL_AUTO_LIGHT_FACE_PASS',faces.stats);
 
           NODE
-          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 36 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
+          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/index.html spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 38 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
           test -s index.html && test -s app.js
           grep -Fq '<span class="version">v.1.4.3</span>' index.html || { echo "::error::Expected authoritative public source version v1.4.3"; exit 1; }
           grep -Fq 'src="./app.js' index.html || { echo "::error::Missing audited app.js reference"; exit 1; }

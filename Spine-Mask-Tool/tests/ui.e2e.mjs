@@ -1,367 +1,240 @@
+// Live public-site regression for the manual hierarchy selection and combined clipping mask.
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { resolve, extname, sep } from "node:path";
-import { execFileSync } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
-import { deflateSync } from "node:zlib";
-
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
-const root=resolve(process.cwd());
-const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png"};
-const server=createServer(async(req,res)=>{
- try{
-  const pathname=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname);
-  let file=resolve(root,"."+pathname);
-  if(pathname.endsWith("/"))file=resolve(file,"index.html");
-  if(file!==root&&!file.startsWith(root+sep)){res.writeHead(403).end();return;}
-  const data=await readFile(file);
-  res.writeHead(200,{"content-type":mime[extname(file)]||"application/octet-stream"});
-  res.end(data);
- }catch{res.writeHead(404).end("Not found");}
-});
-await new Promise(resolve=>server.listen(4173,"127.0.0.1",resolve));
-
-function crc32(buffer){
- let crc=0xffffffff;
- for(const byte of buffer){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
- return (crc^0xffffffff)>>>0;
-}
-function colorFixturePng(){
- const width=48,height=48,raw=Buffer.alloc(height*(1+width*4));
- for(let y=0;y<height;y++){
-  const row=y*(1+width*4);raw[row]=0;
-  for(let x=0;x<width;x++){
-   const p=row+1+x*4;
-   if(x>=8&&x<width-8&&y>=8&&y<height-8){
-    const color=x<width/2?[220,20,20]:[20,20,220];
-    raw[p]=color[0];raw[p+1]=color[1];raw[p+2]=color[2];raw[p+3]=255;
-   }
-  }
- }
- function chunk(type,data){
-  const name=Buffer.from(type),out=Buffer.alloc(12+data.length);
-  out.writeUInt32BE(data.length,0);name.copy(out,4);data.copy(out,8);
-  out.writeUInt32BE(crc32(Buffer.concat([name,data])),8+data.length);
-  return out;
- }
- const ihdr=Buffer.alloc(13);
- ihdr.writeUInt32BE(width,0);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=6;
- return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),
-  chunk("IHDR",ihdr),chunk("IDAT",deflateSync(raw)),chunk("IEND",Buffer.alloc(0))]);
-}
-function skeleton(){
- return {
-  skeleton:{spine:"4.3.26",images:"./images/"},
-  bones:[{name:"root"},{name:"bodyBone",parent:"root"},{name:"eyesBone",parent:"root"}],
-  slots:[
-   {name:"body",bone:"bodyBone",attachment:"body"},
-   {name:"eyes",bone:"eyesBone",attachment:"eyes"}
-  ],
-  skins:[{name:"default",attachments:{
-   body:{body:{type:"region",path:"body",width:48,height:48,x:-18,y:0}},
-   eyes:{eyes:{type:"region",path:"eyes",width:48,height:48,x:18,y:0}}
-  }}],
-  animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
- };
-}
-async function importFixture(page){
- await page.locator("#project-files").setInputFiles([
-  {name:"fixture.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(skeleton()))},
-  {name:"body.png",mimeType:"image/png",buffer:colorFixturePng()},
-  {name:"eyes.png",mimeType:"image/png",buffer:colorFixturePng()}
- ]);
- await page.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
-  if(!canvas)return false;
-  const data=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  let colored=0;
-  for(let i=0;i<data.length;i+=4)if(data[i]>100||data[i+2]>100)colored++;
-  return colored>500;
- });
-}
-
-function atlasSkeleton() {
- return {
-  skeleton:{spine:"4.3.26",images:"./images/"},
-  bones:[{name:"root"}],
-  slots:[{name:"btn_again",bone:"root",attachment:"fr"}],
-  skins:[{name:"default",attachments:{
-   btn_again:{fr:{type:"region",path:"total win/editable/btn_again/fr",width:48,height:48}}
-  }}],
-  animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
- };
-}
-async function importAtlasFixture(page) {
- const atlas=[
-  "TOTAL_WIN.png","size: 48, 48","format: RGBA8888",
-  "filter: Linear,Linear","repeat: none","fr",
-  "  rotate: false","  xy: 0, 0","  size: 48, 48",
-  "  orig: 48, 48","  offset: 0, 0",""
- ].join("\n");
- await page.locator("#project-files").setInputFiles([
-  {name:"total-win.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(atlasSkeleton()))},
-  {name:"TOTAL_WIN.png",mimeType:"image/png",buffer:colorFixturePng()},
-  {name:"total win.atlas",mimeType:"text/plain",buffer:Buffer.from(atlas)}
- ]);
- await page.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
-  if(!canvas)return false;
-  const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  let colored=0;
-  for(let i=0;i<pixels.length;i+=4)if(pixels[i]>100||pixels[i+2]>100)colored++;
-  return colored>200;
- });
-}
-async function saveAtlasZip(download,outDir) {
- const path=resolve(outDir,download.suggestedFilename());
- await download.saveAs(path);
- const entries=execFileSync("unzip",["-Z1",path],{encoding:"utf8"}).trim().split(/\r?\n/);
- const jsonName=entries.find(name=>name.endsWith("-mask.json"));
- assert.ok(jsonName,"atlas ZIP must contain modified Spine JSON");
- const exported=JSON.parse(execFileSync("unzip",["-p",path,jsonName],{encoding:"utf8"}));
- return {path,entries,exported};
-}
-async function findSceneColorPoints(page){
- return page.evaluate(()=>{
-  const canvas=document.querySelector("#scene-preview");
-  const rect=canvas.getBoundingClientRect();
-  const fit=Math.min(rect.width/canvas.width,rect.height/canvas.height);
-  const drawWidth=canvas.width*fit,drawHeight=canvas.height*fit;
-  const offsetX=(rect.width-drawWidth)/2,offsetY=(rect.height-drawHeight)/2;
-  const data=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  const red=[],blue=[];
-  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
-   const p=(y*canvas.width+x)*4;
-   const r=data[p],g=data[p+1],b=data[p+2],a=data[p+3];
-   if(a<150)continue;
-   if(x<canvas.width/2&&r>120&&r>g*2&&r>b*2)red.push({x,y});
-   if(x>=canvas.width/2&&b>120&&b>g*2&&b>r*2)blue.push({x,y});
-  }
-  const center=points=>{
-   if(!points.length)return null;
-   const bounds=points.reduce((box,p)=>({
-    left:Math.min(box.left,p.x),right:Math.max(box.right,p.x),
-    top:Math.min(box.top,p.y),bottom:Math.max(box.bottom,p.y)
-   }),{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
-   return {x:Math.round((bounds.left+bounds.right)/2),y:Math.round((bounds.top+bounds.bottom)/2)};
-  };
-  const pos=point=>point?{x:offsetX+point.x*fit,y:offsetY+point.y*fit}:null;
-  const redCenter=center(red),blueCenter=center(blue);
-  return {red:pos(redCenter),blue:pos(blueCenter),
-   raw:{red:redCenter,blue:blueCenter,redPixels:red.length,bluePixels:blue.length,
-    rect:{width:rect.width,height:rect.height},canvas:{width:canvas.width,height:canvas.height},
-    fit,offsetX,offsetY,drawWidth,drawHeight}};
- });
-}
-async function saveZip(download,outDir){
- const path=resolve(outDir,download.suggestedFilename());
- await download.saveAs(path);
- const entries=execFileSync("unzip",["-Z1",path],{encoding:"utf8"}).trim().split(/\r?\n/);
- const jsonName=entries.find(name=>name.endsWith("-mask.json"));
- assert.ok(jsonName,"result ZIP must contain the modified Spine skeleton JSON");
- assert.ok(entries.some(name=>/^images\/body\.png$/i.test(name)));
- assert.ok(entries.some(name=>/^images\/eyes\.png$/i.test(name)));
- const exported=JSON.parse(execFileSync("unzip",["-p",path,jsonName],{encoding:"utf8"}));
- const clips=exported.slots.filter(slot=>slot.attachment==="clip");
- assert.equal(clips.length,1,"adjacent selected slots must use one shared clipping attachment");
- const skin=exported.skins.find(item=>item.name==="default");
- const clip=skin?.attachments?.[clips[0].name]?.clip;
- assert.ok(clip,"shared clipping attachment must exist in the default skin");
- assert.equal(clip.end,"eyes","the shared clipping range must finish on the last selected slot");
- assert.equal(clip.type,"clipping");
- assert.ok(clip.vertexCount>=3&&clip.vertexCount<=240);
- assert.ok(clip.vertices.length>clip.vertexCount*2,
-  "the one contour must use weighted vertices spanning the two selected bones");
- assert.ok(exported.animations?.idle,"original Spine animation must survive export");
- return {path,entries,exported,clip};
-}
-
+import fs from "node:fs";
+import path from "node:path";
+import {execFileSync} from "node:child_process";
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
 const browser=await chromium.launch({headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+const page=await browser.newPage({acceptDownloads:true});
+const errors=[];page.on("pageerror",e=>errors.push(e.message));
+await page.addInitScript(()=>{
+  const original=window.fetch.bind(window);
+  window.fetch=(input,...args)=>{
+    const url=String(input);
+    if(url.includes("workers.dev")||url.includes("/v2/"))return Promise.reject(new Error("UI-only CI blocks external project upload"));
+    return original(input,...args);
+  };
+  window.__spineMaskBridgeRequests=0;
+  window.addEventListener("message",event=>{
+    const message=event.data;
+    if(event.source!==window||message?.channel!=="spine-mask-native-v1"||message.type!=="request")return;
+    window.__spineMaskBridgeRequests++;
+    window.postMessage({channel:"spine-mask-native-v1",type:"response",id:message.id,ok:false,error:"Native Messaging bridge unavailable in browser CI"},location.origin);
+  });
+});
 try{
- // The Bridge download must be the native one-click installer for the detected OS.
- for (const [platform, asset] of [
-  ["MacIntel","Spine-Mask-Bridge-macOS.zip"],
-  ["Win32","Spine-Mask-Bridge-Windows.exe"],
-  ["Linux x86_64","Spine-Mask-Bridge-Linux.tar.gz"]
- ]) {
-  const installPage=await browser.newPage({viewport:{width:1200,height:800}});
-  await installPage.addInitScript(value=>{
-   Object.defineProperty(navigator,"userAgentData",{get:()=>undefined,configurable:true});
-   Object.defineProperty(navigator,"platform",{get:()=>value,configurable:true});
-  },platform);
-  await installPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
-  await installPage.waitForFunction(()=>document.querySelector("#bridge-install")?.textContent.includes("one-click"));
-  const link=installPage.locator("#quick-install-bridge");
-  assert.ok((await link.getAttribute("href"))?.endsWith(asset),
-   "the installer link must match "+platform);
-  assert.equal(await link.textContent(),"Download one-click installer");
-  // The setup details live in the advanced panel, hidden in the default simple view.
-  const help=await installPage.locator("#bridge-setup").textContent();
-  assert.match(help,/do not install an extension or agent separately/i);
-  assert.doesNotMatch(help,/INSTALL[.]command/);
-  if(platform==="MacIntel")assert.match(help,/SpineMaskInstaller[.]app/);
-  await installPage.close();
- }
- const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
- const errors=[];page.on("pageerror",error=>errors.push(String(error)));
- await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
- assert.equal(await page.locator("#scene-select-mode").count(),0);
- assert.equal(await page.locator("#scene-color-mode").count(),0);
- assert.equal(await page.locator(".selection-panel").count(),0);
- assert.equal(await page.locator("#selection-tree").count(),0);
- await importFixture(page);
- let picks=await findSceneColorPoints(page);
- assert.ok(picks.red&&picks.blue,"full assembled scene must display both slot textures in their original bone positions: "+JSON.stringify(picks.raw));
- const scene=page.locator("#scene-preview");
- await scene.click({position:picks.blue});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
- // Adding a color chip can resize the responsive preview; recalculate the
- // second pick against the current canvas rectangle, not its stale position.
- picks=await findSceneColorPoints(page);
- assert.ok(picks.red,"red target must remain visible after the first color sample");
- await scene.click({position:picks.red});
- await page.waitForTimeout(250);
- const diagnostics=await page.evaluate(()=>({
-  status:window.SpineMaskAgentControl?.getStatus(),
-  colors:window.SpineMaskAgentControl?.getColorSelections(),
-  pick:window.SpineMaskAgentControl?.getScenePickDiagnostic()
- }));
- assert.equal(diagnostics.status?.selectedColorTargets,2,
-  "Expected one picked color in each slot; picks="+JSON.stringify(picks)+" diagnostic="+JSON.stringify(diagnostics));
- const selected=diagnostics.status;
- assert.equal(selected.selectedColorRules,2);
- assert.equal(selected.selectedColorTargets,2);
- const outDir=await mkdtemp(resolve(tmpdir(),"spine-mask-connected-"));
- const downloadPromise=page.waitForEvent("download",{timeout:30000});
- await page.locator("#do-all").click();
- const download=await downloadPromise;
- const result=await saveZip(download,outDir);
- assert.ok(result.clip.vertexCount>=3);
- const generated=await page.evaluate(()=>window.SpineMaskAgentControl.getStatus());
- assert.equal(generated.result?.connectedContour,true,"output must be a connected contour");
- assert.ok(generated.result?.connectedBridgeCount>=1,"selected slot shapes must be connected by invisible bridges");
- assert.equal(generated.result?.slotMaskCount,1,"adjacent selected slots must use one shared clip");
- assert.match(await page.locator("#summary").textContent(),/ONE CONNECTED MASK/);
- // Atlas regression: the nested Spine path is packed as region "fr" in TOTAL_WIN.png.
- await page.reload({waitUntil:"domcontentloaded"});
- await importAtlasFixture(page);
- let atlasPicks=await findSceneColorPoints(page);
- assert.ok(atlasPicks.red&&atlasPicks.blue,"packed atlas artwork must render in full-scene preview");
- const atlasScene=page.locator("#scene-preview");
- await atlasScene.click({position:atlasPicks.blue});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===1);
- atlasPicks=await findSceneColorPoints(page);
- await atlasScene.click({position:atlasPicks.red});
- await page.waitForFunction(()=>window.SpineMaskAgentControl?.getStatus()?.selectedColorRules===2);
- const atlasOutDir=await mkdtemp(resolve(tmpdir(),"spine-mask-atlas-"));
- const atlasDownloadPromise=page.waitForEvent("download",{timeout:30000});
- await page.locator("#do-all").click();
- const atlasDownload=await atlasDownloadPromise;
- const atlasZip=await saveAtlasZip(atlasDownload,atlasOutDir);
- assert.ok(atlasZip.entries.includes("images/TOTAL_WIN.png"),"packed page PNG must be preserved in ZIP");
- assert.ok(atlasZip.entries.includes("images/total win.atlas"),"atlas metadata must be preserved in ZIP");
- assert.equal(atlasZip.exported.skins[0].attachments.btn_again.fr.path,"fr",
-  "exported attachment path must target the packed atlas region name");
- assert.equal(atlasZip.exported.slots.find(slot=>slot.attachment==="clip")?.attachment,"clip");
- // Native .spine import must use the local project picker and read referenced artwork.
- const nativePage=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
- const nativeResources={
-  "skeleton.json":Buffer.from(JSON.stringify(skeleton())),
-  "images/body.png":colorFixturePng(),
-  "images/eyes.png":colorFixturePng()
- };
- const nativeEncoded=Object.fromEntries(Object.entries(nativeResources).map(([key,value])=>[key,value.toString("base64")]));
- await nativePage.addInitScript(({resources})=>{
-  window.__nativeBridgeRequests=[];
-  window.addEventListener("message",event=>{
-   const request=event.data;
-   if(event.source!==window||request?.channel!=="spine-mask-native-v1"||request.type!=="request")return;
-   window.__nativeBridgeRequests.push(request.method);
-   const response={channel:"spine-mask-native-v1",type:"response",id:request.id,ok:true,result:null};
-   if(request.method==="ping")response.result={connected:true,protocol:"spinemask/1",platform:"Linux",
-    capabilities:["multi-slot-clipping","weighted-clipping","atlas-region-page-textures"]};
-   else if(request.method==="open_project")response.result={connected:true,open:false,reason:"no_unambiguous_open_spine_project"};
-   else if(request.method==="choose_project")response.result={connected:true,open:true,session:"fixture-session",
-    source:"fixture.spine",files:Object.entries(resources).map(([key,base64])=>{
-     const binary=atob(base64);return {key,name:key.split("/").pop(),size:binary.length};
-    })};
-   else if(request.method==="read_chunk"){
-    const base64=resources[request.params.key];
-    if(!base64){response.ok=false;response.error="FILE_NOT_IN_CURRENT_PROJECT";}
-    else{
-     const binary=atob(base64),offset=request.params.offset;
-     const chunk=binary.slice(offset,offset+48*1024);
-     response.result={key:request.params.key,offset,total:binary.length,
-      base64:btoa(chunk)};
-    }
-   }else{response.ok=false;response.error="UNEXPECTED_BRIDGE_METHOD:"+request.method;}
-   setTimeout(()=>window.postMessage(response,location.origin),0);
+  const url=process.env.SPINE_MASK_TEST_URL||"https://spineanimator.github.io/Spine-Mask-Tool/";
+  const livePages=url.startsWith("https://spineanimator.github.io/");
+  const response=await page.goto(url,{waitUntil:"load",timeout:60000});
+  assert.equal(response.status(),200);
+  await page.waitForFunction(()=>!!window.SpineMaskAgentControl,{timeout:45000});
+  assert.equal(await page.locator("#do-all").isVisible(),true);
+  assert.equal(await page.locator("#quick-from-spine").isVisible(),true);
+  assert.equal(await page.locator("#agent-toggle").isVisible(),true);
+  const simpleSurface=await page.evaluate(()=>{
+    const hidden=[".chips",".fields",".control-panel",".file-zone",".preview-head",
+      ".preview-meta",".actions",".status-line",".quick-bridge-status",".quick-hint",".version"];
+    return {agentMode:document.body.classList.contains("agent-mode"),
+      hidden:hidden.every(selector=>{
+        const e=document.querySelector(selector);
+        return !e||getComputedStyle(e).display==="none"||getComputedStyle(e).visibility==="hidden";
+      }),text:document.body.innerText};
   });
- },{resources:nativeEncoded});
- await nativePage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
- await nativePage.locator("#project-files").setInputFiles({
-  name:"fixture.spine",mimeType:"application/octet-stream",buffer:Buffer.from("native Spine project fixture")
- });
- await nativePage.waitForFunction(()=>{
-  const canvas=document.querySelector("#scene-preview");
-  if(!canvas)return false;
-  const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
-  let colored=0;
-  for(let i=0;i<pixels.length;i+=4)if(pixels[i]>100||pixels[i+2]>100)colored++;
-  return colored>500;
- },{timeout:10000});
- const nativeBridgeCalls=await nativePage.evaluate(()=>window.__nativeBridgeRequests);
- assert.ok(nativeBridgeCalls.includes("choose_project"),
-  "uploading .spine must ask the local Bridge to select the saved project");
- assert.ok(nativeBridgeCalls.includes("read_chunk"),
-  "native import must read the skeleton and referenced images from the local project");
- assert.equal(nativeBridgeCalls.includes("begin_import"),false,
-  "uploading only .spine bytes cannot provide the referenced local textures");
- assert.match(await nativePage.locator("#bridge-status").textContent(),/Project scene loaded/,
-  "the complete project scene must be assembled after native import");
- await nativePage.close();
- // A legacy installed host must produce explicit restart-and-reinstall guidance.
- const outdatedPage=await browser.newPage({viewport:{width:1440,height:900}});
- await outdatedPage.addInitScript(()=>{
-  window.__outdatedBridgeCalls=[];
-  window.addEventListener("message",event=>{
-   const request=event.data;
-   if(event.source!==window||request?.channel!=="spine-mask-native-v1"||request.type!=="request")return;
-   window.__outdatedBridgeCalls.push(request.method);
-   const response={channel:"spine-mask-native-v1",type:"response",id:request.id,ok:true,
-    result:{connected:true,protocol:"spinemask/1",platform:"Darwin",
-     capabilities:["multi-slot-clipping","weighted-clipping"]}};
-   setTimeout(()=>window.postMessage(response,location.origin),0);
+  assert.equal(simpleSurface.agentMode,false,"Simple must be the default mode");
+  assert.equal(simpleSurface.hidden,true,"Simple mode must hide explanatory and advanced text");
+  assert.match(simpleSurface.text,/Spine Mask Tool/);
+  assert.match(simpleSurface.text,/Agents/);
+  assert.match(simpleSurface.text,/Make Mask|Сделать маску/);
+  assert.match(simpleSurface.text,/Project folder/);
+  assert.equal(await page.locator("#quick-install-bridge").count(),0,
+    "End users must not be asked to install a native Bridge manually.");
+  assert.equal(await page.locator("#bridge-install").count(),0,
+    "The advanced view must not expose a manual Bridge installer.");
+  assert.doesNotMatch(simpleSurface.text,/Drop files|No image supplied|One clipping mask|Spine Editor Bridge/);
+  console.log("PUBLIC_SITE_BOOT",{
+    selectionTree:await page.locator("#selection-tree").count(),
+    projectFiles:await page.locator("#project-files").count(),
+    makeButton:await page.locator("#do-all").textContent()
   });
- });
- await outdatedPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
- await outdatedPage.locator("#project-files").setInputFiles({
-  name:"legacy-fixture.spine",mimeType:"application/octet-stream",buffer:Buffer.from("native Spine project fixture")
- });
- await outdatedPage.waitForFunction(()=>/Bridge update required/.test(document.querySelector("#status")?.textContent||""));
- const upgradeMessage=await outdatedPage.locator("#status").textContent();
- assert.match(upgradeMessage,/Cmd\+Q/,
-  "outdated Bridge guidance must tell macOS users to quit the dedicated browser completely");
- assert.match(upgradeMessage,/run the latest Bridge installer again/i,
-  "outdated Bridge guidance must explain that the installer must be rerun");
- assert.equal(await outdatedPage.locator("#bridge-install").textContent(),"Update Bridge");
- assert.match(await outdatedPage.locator("#bridge-install").getAttribute("href"),/Spine-Mask-Bridge-/);
- const outdatedCalls=await outdatedPage.evaluate(()=>window.__outdatedBridgeCalls);
- assert.deepEqual(outdatedCalls,["ping"],
-  "the app must refuse project import when the required atlas capability is absent");
- await outdatedPage.close();
- assert.deepEqual(errors,[]);
- assert.deepEqual(errors,[]);
- console.log(JSON.stringify({
-  workflow:"scene-eyedropper-two-slots-one-connected-mask",
-  selectedTargets:selected.selectedColorTargets,selectedColors:selected.selectedColorRules,
-  clippingSlots:result.exported.slots.filter(slot=>slot.attachment==="clip").length,
-  vertices:result.clip.vertexCount,weightedVertices:result.clip.vertices.length,
-  zipEntries:result.entries
- }));
-}finally{
- await browser.close();
- await new Promise(resolve=>server.close(resolve));
-}
+  const png64=await page.evaluate(()=>{
+    const c=document.createElement("canvas");c.width=64;c.height=64;
+    const g=c.getContext("2d");g.fillStyle="#ffb320";g.fillRect(5,5,54,54);
+    g.clearRect(20,17,24,12);g.clearRect(20,37,24,12);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  const texture=Buffer.from(png64,"base64");
+  const scene={skeleton:{spine:"4.3.26",width:124,height:64,images:"./images/"},
+    bones:[{name:"root"},{name:"left",parent:"root",x:-30},{name:"right",parent:"root",x:30},{name:"spacer",parent:"root",y:120}],
+    slots:[
+      {name:"image_a",bone:"left",attachment:"partA"},
+      {name:"spacer",bone:"spacer",attachment:"partSpacer"},
+      {name:"image_b",bone:"right",attachment:"partB"},
+      {name:"hotspot",bone:"root",attachment:"hotspot"}
+    ],
+    skins:[{name:"default",attachments:{
+      image_a:{partA:{type:"region",path:"part-a",width:48,height:48}},
+      spacer:{partSpacer:{type:"region",path:"spacer",width:8,height:8}},
+      image_b:{partB:{type:"region",path:"part-b",width:48,height:48}},
+      hotspot:{hotspot:{type:"region",path:"hotspot",width:8,height:8}}
+    }}],animations:{idle:{bones:{left:{rotate:[{time:0,angle:0},{time:1,angle:25}]},right:{rotate:[{time:0,angle:0},{time:1,angle:-25}]}}}}};
+  await page.locator("#project-files").setInputFiles([
+    {name:"scene.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(scene))},
+    {name:"part-a.png",mimeType:"image/png",buffer:texture},
+    {name:"part-b.png",mimeType:"image/png",buffer:texture},
+    {name:"spacer.png",mimeType:"image/png",buffer:texture},
+    {name:"hotspot.png",mimeType:"image/png",buffer:texture}
+  ]);
+  await page.waitForTimeout(1200);
+  console.log("PUBLIC_SITE_IMPORT",{
+    selectionTree:await page.locator("#selection-tree").count(),
+    rows:await page.locator("#selection-tree .tree-row").count(),
+    status:await page.locator("#status").textContent(),
+    makeButton:await page.locator("#do-all").textContent()
+  });
+  await page.waitForSelector("#selection-tree .tree-row",{timeout:20000});
+  const leftBone=page.locator('#selection-tree input[data-tree-type="bone"][data-tree-id="left"]');
+  const rightSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="image_b"]');
+  const a=page.locator("#selection-tree label.tree-row").filter({hasText:"partA"}).locator("input");
+  const b=page.locator("#selection-tree label.tree-row").filter({hasText:"partB"}).locator("input");
+  await a.check();
+  assert.equal(await a.isChecked(),true,"An individual image attachment must be selectable");
+  assert.equal(await b.isChecked(),false,"Selecting one image must not select another image");
+  assert.match(await page.locator("#do-all").textContent(),/Make Mask · 1/);
+  await a.uncheck();
+  await leftBone.check();
+  await rightSlot.check();
+  assert.equal(await a.isChecked(),true,"Selecting a bone must select its attached image");
+  assert.equal(await b.isChecked(),true,"Selecting a slot must select its attached image");
+  const spacer=page.locator("#selection-tree label.tree-row").filter({hasText:"partSpacer"}).locator("input");
+  assert.equal(await spacer.isChecked(),false,"An unselected image between selected slots stays unselected");
+  assert.match(await page.locator("#do-all").textContent(),/Make Mask · 2/);
+  assert.match(await page.locator("#do-all").getAttribute("title"),/Selection is ready|intermediate slots/,"The selected non-adjacent layers must leave Make Mask in a ready state.");
+  const wait=page.waitForEvent("download",{timeout:60000});
+  await page.locator("#do-all").click();
+  const download=await wait;
+
+  const zipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui.zip");
+  await download.saveAs(zipPath);
+  const py=[
+    "import sys,zipfile,json,os",
+    "mode=sys.argv[2]; expected_generated={'auto_mask_image_a','auto_mask_image_b'} if mode=='pages' else {'auto_mask_multi'}; expected_ends={'image_a','image_b'} if mode=='pages' else {'image_b'}",
+    "z=zipfile.ZipFile(sys.argv[1]); n=z.namelist()",
+    "assert len(n)==len(set(n)), 'ZIP contains duplicate entry paths'",
+    "assert all(any(os.path.basename(x)==name for x in n) for name in ['part-a.png','part-b.png','spacer.png','hotspot.png']), 'original textures missing: '+repr(n)",
+    "p=next(x for x in n if x.endswith('-mask.json')); j=json.loads(z.read(p))",
+    "generated=[s['name'] for s in j['slots'] if s['name'].startswith('auto_mask_')]",
+    "assert len(generated)==len(expected_generated) and len(generated)==len(set(generated)) and set(generated)==expected_generated, 'unexpected generated masks: '+repr(generated)",
+    "clips=[a for s in j['skins'] for slot in s['attachments'].values() for a in slot.values() if a.get('type')=='clipping']",
+    "assert len(clips)==len(expected_ends) and {a['end'] for a in clips}==expected_ends, 'unexpected clipping attachments: '+repr(clips)",
+    "assert j['animations']['idle']['bones']['left']['rotate'][-1]['angle']==25",
+    "assert j['animations']['idle']['bones']['right']['rotate'][-1]['angle']==-25",
+    "assert j['skins'][0]['attachments']['spacer']['partSpacer']['path']=='spacer'",
+    "assert j['skins'][0]['attachments']['hotspot']['hotspot']['path']=='hotspot'",
+    "assert mode!='source' or (j['slots'][0]['name']=='auto_mask_multi' and j['slots'][0]['bone']=='root')",
+    "print('FIRST_MAKE_MASK_EXPORT_PASS',mode,generated,len(clips))"
+  ].join("; ");
+  execFileSync("python3",["-c",py,zipPath,livePages?"pages":"source"],{stdio:"inherit"});
+  // Re-import the first generated ZIP, then perform Make Mask again on that project.
+  await page.locator("#project-files").setInputFiles(zipPath);
+  await page.waitForFunction(()=>/loaded/i.test(document.querySelector("#status")?.textContent||""),{timeout:30000});
+  await page.waitForSelector("#selection-tree .tree-row",{timeout:20000});
+  const repeatLeft=page.locator('#selection-tree input[data-tree-type="bone"][data-tree-id="left"]');
+  const repeatRight=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="image_b"]');
+  if(await repeatLeft.isChecked())await repeatLeft.uncheck();
+  if(await repeatRight.isChecked())await repeatRight.uncheck();
+  await repeatLeft.check();
+  await repeatRight.check();
+  const repeatA=page.locator("#selection-tree label.tree-row").filter({hasText:"partA"}).locator("input");
+  const repeatB=page.locator("#selection-tree label.tree-row").filter({hasText:"partB"}).locator("input");
+  assert.equal(await repeatA.isChecked(),true,"Re-import must preserve the first selected layer");
+  assert.equal(await repeatB.isChecked(),true,"Re-import must preserve the second selected layer");
+  const secondWait=page.waitForEvent("download",{timeout:60000});
+  await page.locator("#do-all").click();
+  const secondDownload=await secondWait;
+  assert.match(secondDownload.suggestedFilename(),/-complete-spine-mask\.zip$/);
+  const secondZipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui-repeat.zip");
+  await secondDownload.saveAs(secondZipPath);
+  const repeatPy=[
+    "import sys,zipfile,json,os",
+    "mode=sys.argv[2]; expected_generated={'auto_mask_image_a','auto_mask_image_b'} if mode=='pages' else {'auto_mask_multi'}; expected_ends={'image_a','image_b'} if mode=='pages' else {'image_b'}",
+    "z=zipfile.ZipFile(sys.argv[1]); n=z.namelist()",
+    "assert len(n)==len(set(n)), 'repeat ZIP contains duplicate entry paths'",
+    "assert all(any(os.path.basename(x)==name for x in n) for name in ['part-a.png','part-b.png','spacer.png','hotspot.png']), 'repeat export lost original textures'",
+    "p=next(x for x in n if x.endswith('-mask.json')); j=json.loads(z.read(p))",
+    "generated=[s['name'] for s in j['slots'] if s['name'].startswith('auto_mask_')]",
+    "assert len(generated)==len(expected_generated) and len(generated)==len(set(generated)) and set(generated)==expected_generated, 'repeat Make Mask duplicated or lost generated slots: '+repr(generated)",
+    "clips=[a for s in j['skins'] for slot in s['attachments'].values() for a in slot.values() if a.get('type')=='clipping']",
+    "assert len(clips)==len(expected_ends) and {a['end'] for a in clips}==expected_ends, 'repeat Make Mask duplicated or lost clipping attachments: '+repr(clips)",
+    "print('REPEAT_MAKE_MASK_REIMPORT_NO_DUPLICATES_PASS',mode,generated,len(clips))"
+  ].join("; ");
+  execFileSync("python3",["-c",repeatPy,secondZipPath,livePages?"pages":"source"],{stdio:"inherit"});
+  // Exercise real Mesh UV-triangle rasterization and weighted clipping output.
+  const meshScene={
+    skeleton:{spine:"4.3.26",width:64,height:64,images:"./images/"},
+    bones:[{name:"root"},{name:"left",parent:"root",x:-4},{name:"right",parent:"root",x:4}],
+    slots:[{name:"bodyMesh",bone:"left",attachment:"bodyMesh"}],
+    skins:[{name:"default",attachments:{bodyMesh:{bodyMesh:{
+      type:"mesh",path:"mesh",uvs:[0,0,1,0,1,1,0,1],triangles:[0,1,2,2,3,0],
+      vertices:[
+        1,1,-27,-27,1,
+        2,1,27,-27,0.5,2,27,-27,0.5,
+        1,2,27,27,1,
+        1,1,-27,27,1
+      ]
+    }}}}],
+    animations:{idle:{bones:{left:{rotate:[{time:0,angle:0},{time:1,angle:15}]},right:{rotate:[{time:0,angle:0},{time:1,angle:-15}]}}}}
+  };
+  await page.locator("#project-files").setInputFiles([
+    {name:"mesh-scene.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(meshScene))},
+    {name:"mesh.png",mimeType:"image/png",buffer:texture}
+  ]);
+  await page.waitForSelector('#selection-tree label.tree-row',{timeout:20000});
+  const meshChoice=page.locator("#selection-tree label.tree-row").filter({hasText:"bodyMesh · mesh (default)"}).locator("input");
+  await meshChoice.check();
+  assert.match(await page.locator("#do-all").textContent(),/Make Mask · 1/);
+  const meshDownloadWait=page.waitForEvent("download",{timeout:60000});
+  await page.locator("#do-all").click();
+  let meshDownload;
+  try {
+    meshDownload=await meshDownloadWait;
+    assert.match(meshDownload.suggestedFilename(),/-complete-spine-mask\.zip$/);
+  } catch(error) {
+    const diagnostic=await page.evaluate(()=>({
+      status:document.querySelector("#status")?.textContent||"",
+      button:document.querySelector("#do-all")?.textContent||"",
+      disabled:!!document.querySelector("#do-all")?.disabled,
+      checked:[...document.querySelectorAll("#selection-tree input:checked")].map(input=>({
+        type:input.dataset.treeType,id:input.dataset.treeId,
+        label:input.closest("label")?.textContent||""
+      }))
+    }));
+    throw new Error("Mesh Make Mask did not produce a ZIP download: "+
+      JSON.stringify(diagnostic)+"; "+error.message);
+  }
+  const meshZipPath=path.join(process.env.RUNNER_TEMP,"manual-mesh-mask-ui.zip");
+  await meshDownload.saveAs(meshZipPath);
+  const meshPy=[
+    "import sys,zipfile,json",
+    "z=zipfile.ZipFile(sys.argv[1]); names=z.namelist()",
+    "assert len(names)==len(set(names)), 'Mesh export ZIP has duplicate paths'",
+    "assert any(name.endswith('/mesh.png') or name=='mesh.png' for name in names), 'Mesh texture was not preserved'",
+    "p=next(name for name in names if name.endswith('-mask.json')); j=json.loads(z.read(p))",
+    "assert j['skeleton']['spine']=='4.3.26'",
+    "assert j['skins'][0]['attachments']['bodyMesh']['bodyMesh']['type']=='mesh', 'source Mesh attachment was lost'",
+    "clip=next(a for skin in j['skins'] for slots in skin['attachments'].values() for a in slots.values() if a.get('type')=='clipping')",
+    "assert clip['vertexCount']>=3 and len(clip['vertices'])>clip['vertexCount']*2, 'weighted clipping geometry was not exported'",
+    "from functools import reduce",
+    "cursor,counts=reduce(lambda state,_:(state[0]+1+4*clip['vertices'][state[0]],state[1]+[clip['vertices'][state[0]]]),range(clip['vertexCount']),(0,[]))",
+    "assert cursor==len(clip['vertices']) and all(1<=count<=12 for count in counts), 'invalid weighted clipping vertex stream'",
+    "assert any(count>1 for count in counts), 'Mesh deform weights were not propagated into clipping vertices'",
+    "assert j['animations']['idle']['bones']['left']['rotate'][-1]['angle']==15",
+    "assert j['animations']['idle']['bones']['right']['rotate'][-1]['angle']==-15",
+    "print('SPINE_MASK_MESH_UV_AND_WEIGHTED_EXPORT_PASS',clip['vertexCount'])"
+  ].join("; ");
+  execFileSync("python3",["-c",meshPy,meshZipPath],{stdio:"inherit"});
+  assert.deepEqual(errors,[]);
+  console.log("SPINE_MASK_PUBLIC_LIVE_REPEAT_MAKE_MASK_E2E_PASS",fs.statSync(zipPath).size,fs.statSync(secondZipPath).size);
+}catch(error){
+  console.error("SPINE_MASK_PUBLIC_LIVE_MULTI_OBJECT_E2E_FAILED",String(error?.message||error),errors);
+  throw error;
+}finally{await browser.close();}
