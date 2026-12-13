@@ -36,7 +36,7 @@ assert.ok(app.includes('never rename, merge or invent source layers'),'AI instru
 assert.ok(app.includes('source-layer-map'),'UI must disclose source-layer metadata output');
 assert.ok(app.includes('no non-static numeric transform keyframes'),'static plans must be rejected before ZIP export');
 assert.ok(app.includes('const auditStatus=best.mismatchPixels===0?\'exact\':visualEquivalent?\'equivalent\':\'mismatch\''),'layer reconstruction must use the premultiplied visual parity status');
-assert.ok(app.includes('if(auditStatus===\'mismatch\')addUnsupported(\'PSD composite\''),'composite reconstruction below the 95 percent visual parity gate must remain fail-closed');
+assert.ok(app.includes('if(auditStatus===\'mismatch\'){')&&app.includes('addUnsupported(\'PSD composite\''),'composite reconstruction below the 95 percent visual parity gate must remain fail-closed');
 assert.ok(app.includes('best.visualMismatchOver2Ratio<=0.05'),'PSD visual parity must require at least 95 percent pixels within two premultiplied channel values');
 for(const feature of ['layer.adjustment','layer.text','layer.smartObject','layer.mask','layer.vectorMask','layer.effects','layer.clipping','layer.blendMode','layer.opacity'])
   assert.ok(app.includes(feature),'unsupported PSD feature must fail closed: '+feature);

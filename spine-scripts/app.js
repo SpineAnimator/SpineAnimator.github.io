@@ -27,14 +27,59 @@
     if(on){let i=0;const paint=()=>{$('processingTitle').textContent=messages[i%messages.length][0];$('processingSub').textContent=messages[i%messages.length][1];i++;};paint();state.timer=setInterval(paint,1250);}
   }
   function bytesLabel(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
-  function canvasOf(value){
+  function pixelDataToRgba8(data,width,height,sourceLabel='unknown PSD image source'){
+    const expectedLength=width*height*4;
+    if(!Number.isSafeInteger(expectedLength)||expectedLength<4||data?.length!==expectedLength){
+      const diagnostic={source:sourceLabel,width,height,dataType:data?.constructor?.name||typeof data,
+        dataLength:data?.length??null,expectedLength,bytesPerElement:data?.BYTES_PER_ELEMENT||null};
+      window.__saPsdImageDataSourceFailure=diagnostic;
+      throw Error('PSD pixel buffer does not match RGBA geometry: '+JSON.stringify(diagnostic));
+    }
+    if(data instanceof Uint8ClampedArray)return data;
+    const rgba=new Uint8ClampedArray(expectedLength);
+    if(data instanceof Uint8Array){
+      rgba.set(data);
+      return rgba;
+    }
+    if(data instanceof Uint16Array){
+      // ag-psd stores 16-bit RGBA samples in 0..65535; match its canvas conversion.
+      for(let i=0;i<expectedLength;i++)rgba[i]=data[i]>>>8;
+      return rgba;
+    }
+    if(data instanceof Float32Array){
+      // ag-psd stores 32-bit RGB in linear 0..1 and alpha in linear 0..1.
+      for(let i=0;i<expectedLength;i+=4){
+        for(let channel=0;channel<3;channel++){
+          const linear=Math.max(0,Math.min(1,Number.isFinite(data[i+channel])?data[i+channel]:0));
+          rgba[i+channel]=Math.round(Math.pow(linear,1/2.2)*255);
+        }
+        const alpha=Math.max(0,Math.min(1,Number.isFinite(data[i+3])?data[i+3]:0));
+        rgba[i+3]=Math.round(alpha*255);
+      }
+      return rgba;
+    }
+    const diagnostic={source:sourceLabel,width,height,dataType:data?.constructor?.name||typeof data,
+      dataLength:data.length,expectedLength,bytesPerElement:data.BYTES_PER_ELEMENT||null};
+    window.__saPsdImageDataSourceFailure=diagnostic;
+    throw Error('Unsupported PSD pixel buffer semantics: '+JSON.stringify(diagnostic));
+  }
+  function pixelDataSemantics(data){
+    if(data instanceof Float32Array)return 'float32-linear-rgb-alpha-0..1';
+    if(data instanceof Uint16Array)return 'uint16-rgba-0..65535';
+    if(data instanceof Uint8ClampedArray)return 'uint8clamped-rgba-0..255';
+    if(data instanceof Uint8Array)return 'uint8-rgba-0..255';
+    return data?.constructor?.name||'unknown';
+  }
+  function canvasOf(value,sourceLabel='unknown PSD image source'){
     if(!value)return null;
     if(value instanceof HTMLCanvasElement)return value;
     const image=value.imageData||value;
     if(image instanceof ImageData){const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(image,0,0);return c;}
     if(image.data&&Number.isFinite(image.width)&&Number.isFinite(image.height)){
-      const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
-      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(image.data),image.width,image.height),0,0);return c;
+      const width=image.width,height=image.height,data=image.data;
+      const rgba=pixelDataToRgba8(data,width,height,sourceLabel);
+      const c=document.createElement('canvas');c.width=width;c.height=height;
+      c.getContext('2d').putImageData(new ImageData(rgba,width,height),0,0);return c;
     }
     if(image.canvas instanceof HTMLCanvasElement)return image.canvas;
     return null;
@@ -66,11 +111,170 @@
     out.getContext('2d').drawImage(source,bounds.x,bounds.y,bounds.width,bounds.height,pad,pad,Math.round(bounds.width*scale),Math.round(bounds.height*scale));
     return{canvas:out,offset:{x:bounds.x,y:bounds.y},bounds:{width:w,height:h}};
   }
+  function parsePsdHeader(buffer){
+    const view=new DataView(buffer);
+    if(buffer.byteLength<26)return{byteLength:buffer.byteLength,headerComplete:false};
+    const version=view.getUint16(4,false);
+    let signedLayerCount=null;
+    if(version===1){
+      try{
+        let offset=26;
+        const colorModeLength=view.getUint32(offset,false);offset+=4+colorModeLength;
+        const imageResourcesLength=view.getUint32(offset,false);offset+=4+imageResourcesLength;
+        const layerMaskLength=view.getUint32(offset,false);offset+=4;
+        if(layerMaskLength>=4&&offset+6<=buffer.byteLength){
+          const layerInfoLength=view.getUint32(offset,false);offset+=4;
+          if(layerInfoLength>=2&&offset+2<=buffer.byteLength)signedLayerCount=view.getInt16(offset,false);
+        }
+      }catch{}
+    }
+    return{
+      byteLength:buffer.byteLength,version,
+      channels:view.getUint16(12,false),height:view.getUint32(14,false),
+      width:view.getUint32(18,false),bitsPerChannel:view.getUint16(22,false),
+      colorMode:view.getUint16(24,false),signedLayerCount,
+      globalAlphaFlag:signedLayerCount!==null?signedLayerCount<0:null,
+      colorModeName:({0:'bitmap',1:'grayscale',2:'indexed',3:'RGB',4:'CMYK',7:'multichannel',8:'duotone',9:'Lab'})[view.getUint16(24,false)]||'unknown'
+    };
+  }
+  function readPsdWithImageDataAudit(parser,buffer){
+    const NativeImageData=window.ImageData;
+    let constructorFailure=null;
+    const auditedImageData=new Proxy(NativeImageData,{construct(target,args){
+      const data=args[0],width=args[1],height=args[2];
+      const trace=()=>((new Error('ImageData construction trace')).stack||'').split('\n').slice(1,9);
+      if(ArrayBuffer.isView(data)&&Number.isInteger(width)&&width>0){
+        const rowLength=width*4;
+        const inferredHeight=args.length<3?data.length/rowLength:height;
+        const expectedLength=Number.isInteger(height)?width*height*4:null;
+        const invalid=args.length<3
+          ? data.length%rowLength!==0
+          : !Number.isInteger(height)||height<1||data.length!==expectedLength;
+        if(invalid){
+          constructorFailure={
+            dataType:data.constructor?.name||'TypedArray',
+            dataLength:data.length,width,
+            height:Number.isInteger(height)?height:null,
+            inferredHeight:Number.isInteger(inferredHeight)?inferredHeight:null,
+            expectedLength,rowLength,remainder:data.length%rowLength,
+            byteLength:data.byteLength,bytesPerElement:data.BYTES_PER_ELEMENT||null,
+            overload:args.length<3?'data+width':'data+width+height',
+            stack:trace()
+          };
+        }
+      }
+      try{return Reflect.construct(target,args,target);}
+      catch(error){
+        if(!constructorFailure){
+          constructorFailure={
+            dataType:ArrayBuffer.isView(data)?data.constructor?.name||'TypedArray':typeof data,
+            dataLength:ArrayBuffer.isView(data)?data.length:null,
+            width:Number.isInteger(width)?width:null,
+            height:Number.isInteger(height)?height:null,
+            byteLength:ArrayBuffer.isView(data)?data.byteLength:null,
+            bytesPerElement:ArrayBuffer.isView(data)?data.BYTES_PER_ELEMENT||null:null,
+            overload:args.length<3?'data+width':'data+width+height',
+            constructorError:String(error?.message||error),stack:trace()
+          };
+        }else constructorFailure.constructorError=String(error?.message||error);
+        throw error;
+      }
+    }});
+    try{
+      window.ImageData=auditedImageData;
+      return parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
+    }catch(error){
+      const header=parsePsdHeader(buffer);
+      if(constructorFailure){
+        window.__saPsdImageDataFailure={header,invalidBuffer:constructorFailure,error:String(error?.message||error)};
+        throw Error('PSD ImageData buffer mismatch: '+JSON.stringify(window.__saPsdImageDataFailure));
+      }
+      window.__saPsdParseFailure={
+        header,
+        error:String(error?.message||error),
+        errorName:error?.name||null,
+        stack:(error?.stack||'').split('\n').slice(0,12)
+      };
+      throw error;
+    }finally{window.ImageData=NativeImageData;}
+  }
   function parsePsd(buffer){
     const sig=new Uint8Array(buffer,0,Math.min(4,buffer.byteLength));
     if(sig.length!==4||String.fromCharCode(...sig)!=='8BPS')throw Error('Invalid PSD / PSB header.');
     const parser=window.agPsd||window['ag-psd'];if(!parser?.readPsd)throw Error('PSD parser failed to load.');
-    const psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
+    const headerAudit=parsePsdHeader(buffer);
+    const psd=readPsdWithImageDataAudit(parser,buffer);
+    if(window.__SA_DEBUG_PSD__===true){
+      window.__saPsdPixelDataTestHooks={toRgba8:pixelDataToRgba8,semantics:pixelDataSemantics};
+    }
+    // Capture source metadata before canvas conversion or layer rendering can fail.
+    // Pixel buffers are deliberately excluded: this is a structural diagnostic only.
+    const diagnosticLayers=[];
+    const collectDiagnosticLayers=(container,depth=0,path=[],parentOpacity=1)=>{
+      for(const layer of container?.children||[]){
+        if(diagnosticLayers.length>=1000)break;
+        const image=layer.imageData||layer.canvas||null;
+        const effects=layer.effects&&typeof layer.effects==='object'?layer.effects:null;
+        const rawOpacity=layer.opacity===undefined?1:Number(layer.opacity);
+        const localOpacity=Math.max(0,Math.min(1,rawOpacity>1?rawOpacity/255:rawOpacity));
+        const effectiveOpacity=parentOpacity*localOpacity;
+        const masks={
+          layer:!!(layer.mask||layer.layerMask),
+          user:!!layer.userMask,real:!!layer.realMask,
+          vector:!!layer.vectorMask,filter:!!layer.filterMask
+        };
+        const entry={
+          index:diagnosticLayers.length,name:typeof layer.name==='string'?layer.name:null,
+          id:layer.layerId??layer.id??null,depth,groupPath:path,
+          kind:Array.isArray(layer.children)?'group':'raster',
+          hidden:layer.hidden===true,visible:layer.hidden!==true,
+          bounds:{left:Number.isFinite(layer.left)?layer.left:null,top:Number.isFinite(layer.top)?layer.top:null,
+            right:Number.isFinite(layer.right)?layer.right:null,bottom:Number.isFinite(layer.bottom)?layer.bottom:null},
+          imageData:image?{width:Number.isFinite(image.width)?image.width:null,height:Number.isFinite(image.height)?image.height:null,
+            dataType:image.data?.constructor?.name||null,semantics:pixelDataSemantics(image.data),
+            dataLength:Number.isFinite(image.data?.length)?image.data.length:null}:null,
+          opacity:layer.opacity??null,localOpacity,effectiveOpacity,parentOpacity,
+          fillOpacity:layer.fillOpacity??null,
+          blendMode:layer.blendMode??'normal',clipping:layer.clipping===true,
+          knockout:layer.knockout??null,masks,
+          blendSemantics:{
+            blendClippendElements:layer.blendClippendElements===true,
+            blendInteriorElements:layer.blendInteriorElements===true,
+            transparencyShapesLayer:layer.transparencyShapesLayer===true,
+            transparencyProtected:layer.transparencyProtected===true,
+            protectedComposite:layer.protected?.composite===true,
+            protectedPosition:layer.protected?.position===true,
+            hasBlendingRanges:!!layer.blendingRanges,
+            blendingRangeCount:Array.isArray(layer.blendingRanges?.ranges)?layer.blendingRanges.ranges.length:0,
+            channelBlendingRestrictionCount:Array.isArray(layer.channelBlendingRestrictions)?layer.channelBlendingRestrictions.length:0,
+            filterEffectsMaskCount:Array.isArray(layer.filterEffectsMasks)?layer.filterEffectsMasks.length:0
+          },
+          effects:effects?Object.keys(effects):[],
+          flags:{adjustment:!!layer.adjustment,text:!!(layer.text||layer.textData||layer.typeTool),
+            vector:!!(layer.vectorFill||layer.shape),smartObject:!!(layer.smartObject||layer.placedLayer||layer.linkedLayer),
+            sectionDivider:layer.sectionDivider?.key??null,background:!!layer.isBackground}
+        };
+        diagnosticLayers.push(entry);
+        if(Array.isArray(layer.children))collectDiagnosticLayers(layer,depth+1,[...path,entry.name||('Layer '+entry.index)],effectiveOpacity);
+      }
+    };
+    collectDiagnosticLayers(psd);
+    window.__saPsdLayerTreeDiagnostic={
+      status:'captured-before-layer-conversion',
+      header:{width:psd.width??null,height:psd.height??null,colorMode:psd.colorMode??null,
+        bitsPerChannel:psd.bitsPerChannel??null,channels:psd.channels??null},
+      compositePixelData:{type:psd.imageData?.data?.constructor?.name||null,
+        semantics:pixelDataSemantics(psd.imageData?.data),length:psd.imageData?.data?.length??null},
+      compositeAlphaSemantics:{
+        signedLayerCount:headerAudit.signedLayerCount,
+        globalAlphaFlag:headerAudit.globalAlphaFlag,
+        alphaChannelNames:Array.isArray(psd.imageResources?.alphaChannelNames)?psd.imageResources.alphaChannelNames:[],
+        globalLayerMaskPresent:!!psd.globalLayerMaskInfo,
+        mergedTransparencyChannelExpected:headerAudit.globalAlphaFlag===true
+      },
+      layerCount:diagnosticLayers.length,truncated:diagnosticLayers.length>=1000,
+      layers:diagnosticLayers
+    };
     const resolutionInfo=psd.imageResources?.resolutionInfo;
     const resolutionValue=Number.isFinite(resolutionInfo?.horizontalResolution)&&resolutionInfo.horizontalResolution>0
       ? resolutionInfo.horizontalResolution : null;
@@ -79,7 +283,7 @@
       : resolutionInfo?.horizontalResolutionUnit==='PPCM'&&resolutionValue!==null ? resolutionValue*2.54 : null;
     const psdEffectResolutionScale=resolutionDpi!==null ? resolutionDpi/72 : 1;
     if(!Number.isInteger(psd.width)||!Number.isInteger(psd.height)||psd.width<1||psd.height<1||psd.width*psd.height>25000000)throw Error('Unsupported PSD canvas dimensions.');
-    const candidates=[psd.imageData,psd.canvas,psd].map(canvasOf).filter(Boolean);
+    const candidates=[psd.imageData,psd.canvas,psd].map((value,index)=>canvasOf(value,'composite candidate '+index)).filter(Boolean);
     const composite=candidates.find(c=>c.width===psd.width&&c.height===psd.height);
     if(!composite)throw Error('PSD composite is missing or does not match the original canvas.');
     const rows=[],flat=[],sourceLayers=[],debugRawLayers=[],names=new Set(),unsupported=[];
@@ -124,7 +328,7 @@
         if(!Number.isFinite(effectiveOpacity)||effectiveOpacity<0||effectiveOpacity>1)addUnsupported(sourceName,'effective group/layer opacity is outside 0..1');
         const isGroup=Array.isArray(layer.children)&&layer.children.length>0;
         const left=Number(layer.left||0),top=Number(layer.top||0);
-        const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer);
+        const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer,'layer '+index+' '+sourceName);
         const sourceBounds={x:left,y:top,width:rawCanvas?.width||Math.max(0,Number(layer.right||left)-left),height:rawCanvas?.height||Math.max(0,Number(layer.bottom||top)-top)};
         const hasSmartSource=hasData(layer.smartObject)||hasData(layer.placedLayer)||hasData(layer.linkedLayer);
         const record={id,sourceName,sourceIndex:index,sourceRecordId:sourceRecordId===null?null:String(sourceRecordId),
@@ -276,7 +480,8 @@
           visualMismatchOver16Ratio:visualMismatchOver16/totalPixels,visualMismatchOver32Ratio:visualMismatchOver32/totalPixels,
           visualMismatchOver64Ratio:visualMismatchOver64/totalPixels,
           visualMeanAbsoluteChannelDelta:visualTotalChannelDelta/(totalPixels*4),
-          visualMaxChannelDelta,alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,
+          visualMaxChannelDelta,alphaMismatchPixels,alphaMismatchRatio:alphaMismatchPixels/totalPixels,
+          channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,
           regions,mismatchBounds:mismatchPixels?mismatchBounds:{left:0,top:0,right:0,bottom:0},samples};
       };
       const forwardCanvas=renderLayerOrder(flat),reverseCanvas=renderLayerOrder(flat.slice().reverse());
@@ -290,9 +495,17 @@
       compositeAudit={status:auditStatus,mismatchPixels:best.mismatchPixels,mismatchRatio:best.mismatchRatio,
         visualMismatchPixels:best.visualMismatchPixels,visualMismatchOver2Ratio:best.visualMismatchOver2Ratio,
         visualMeanAbsoluteChannelDelta:best.visualMeanAbsoluteChannelDelta,maxChannelDelta:best.maxChannelDelta,
+        alphaMismatchPixels:best.alphaMismatchPixels,alphaMismatchRatio:best.alphaMismatchRatio,
+        mergedAlphaPixels:best.originalAlphaPixels,reconstructedAlphaPixels:best.rebuiltAlphaPixels,
         direction:best.direction,candidates:{forward,reverse},width:psd.width,height:psd.height,
         comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 95% pixel agreement gate'};
-      if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 95% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
+      if(auditStatus==='mismatch'){
+        const alphaConflict=best.alphaMismatchRatio>0.05;
+        const detail=alphaConflict
+          ? 'saved merged transparency conflicts with the visible layer stack ('+best.alphaMismatchPixels+'/'+(psd.width*psd.height)+' pixels); '
+          : 'merged composite and visible layer reconstruction differ; ';
+        addUnsupported('PSD composite',detail+'95% visual parity gate not met (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
+      }
       if(window.__SA_DEBUG_PSD__===true){
         const rawForward=renderLayerOrder(debugRawLayers),rawReverse=renderLayerOrder(debugRawLayers.slice().reverse());
         const rawForwardAudit=audit(rawForward),rawReverseAudit=audit(rawReverse);

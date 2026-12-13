@@ -57,7 +57,23 @@ await new Promise((resolveListen, reject) => { server.once('error', reject); ser
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await page.addInitScript(() => { window.__SA_DEBUG_PSD__ = true; });
+  await page.addInitScript(() => {
+    window.__SA_DEBUG_PSD__ = true;
+    window.__saImageDataConstructorAudit = [];
+    const NativeImageData = window.ImageData;
+    window.ImageData = new Proxy(NativeImageData, { construct(target, args) {
+      const data = args[0], width = args[1], height = args[2];
+      if (ArrayBuffer.isView(data) && Number.isInteger(width) && Number.isInteger(height) &&
+          data.length !== width * height * 4) {
+        window.__saImageDataConstructorAudit.push({
+          dataType: data.constructor?.name || 'TypedArray', dataLength: data.length,
+          width, height, expectedLength: width * height * 4,
+          byteLength: data.byteLength, bytesPerElement: data.BYTES_PER_ELEMENT || null
+        });
+      }
+      return Reflect.construct(target, args, target);
+    }});
+  });
   const errors = [], failedRequests = [];
   page.on('pageerror', error => errors.push(String(error.message || error)));
   page.on('requestfailed', request => failedRequests.push({ url: request.url(), error: request.failure()?.errorText || 'failed' }));
@@ -70,10 +86,21 @@ try {
     const readPsd = parser.readPsd.bind(parser);
     parser.readPsd = (...args) => {
       const psd = readPsd(...args), rows = [];
+      const safeColor = value => value && typeof value === 'object' ? {
+        r: Number.isFinite(value.r) ? value.r : null,
+        g: Number.isFinite(value.g) ? value.g : null,
+        b: Number.isFinite(value.b) ? value.b : null,
+        a: Number.isFinite(value.a) ? value.a : null
+      } : null;
       window.__saPsdProvenance = {
         width: psd.width, height: psd.height,
         colorMode: psd.colorMode ?? null, bitsPerChannel: psd.bitsPerChannel ?? null,
         channels: psd.channels ?? null,
+        artboards: psd.artboards ? {
+          count: Number.isFinite(psd.artboards.count) ? psd.artboards.count : null,
+          docDefaultNewArtboardBackgroundColor: safeColor(psd.artboards.docDefaultNewArtboardBackgroundColor),
+          docDefaultNewArtboardBackgroundType: psd.artboards.docDefaultNewArtboardBackgroundType ?? null
+        } : null,
         compositorUsed: psd.compositorUsed ? {
           engine: psd.compositorUsed.engine ?? null,
           version: psd.compositorUsed.version ?? null,
@@ -85,6 +112,8 @@ try {
           compCoreGPUSupport: psd.compositorUsed.compCoreGPUSupport ?? null
         } : null,
         imageResources: psd.imageResources ? {
+          keys: Object.keys(psd.imageResources).sort(),
+          backgroundColor: safeColor(psd.imageResources.backgroundColor),
           versionInfo: psd.imageResources.versionInfo ? {
             writerName: psd.imageResources.versionInfo.writerName ?? null,
             readerName: psd.imageResources.versionInfo.readerName ?? null,
@@ -320,9 +349,13 @@ try {
             if (sx < 0 || sy < 0 || sx >= image.width || sy >= image.height) continue;
             const alpha = image.data[(sy * image.width + sx) * 4 + 3];
             if (alpha > 0) sample.contributors.push({
-              index, name: String(layer.name || ''), alpha
+              index, name: String(layer.name || ''), alpha,
+              rgba: Array.from(image.data.slice((sy * image.width + sx) * 4, (sy * image.width + sx) * 4 + 4))
             });
           }
+        }
+        for (const sample of samples) {
+          sample.mergedRGBA = Array.from(mergedAlphaForOmission.slice(sample.pixel * 4, sample.pixel * 4 + 4));
         }
         return { histogram, largestMismatchSamples: samples };
       })();
@@ -1078,6 +1111,16 @@ try {
         document: {
           width: Number.isFinite(psd.width) ? psd.width : null,
           height: Number.isFinite(psd.height) ? psd.height : null,
+          topLevelKeys: Object.keys(psd).sort(),
+          backgroundColor: psd.backgroundColor && typeof psd.backgroundColor === 'object' ? color(psd.backgroundColor) : null,
+          artboards: Array.isArray(psd.artboards) ? psd.artboards.map(item => ({
+            name: typeof item.name === 'string' ? item.name : null,
+            rect: item.rect && typeof item.rect === 'object' ? {
+              left: item.rect.left ?? null, top: item.rect.top ?? null,
+              right: item.rect.right ?? null, bottom: item.rect.bottom ?? null
+            } : null,
+            background: item.background && typeof item.background === 'object' ? color(item.background) : null
+          })) : null,
           globalLayerMaskInfo: psd.globalLayerMaskInfo ? {
             present: true,
             opacity: Number.isFinite(psd.globalLayerMaskInfo.opacity) ? psd.globalLayerMaskInfo.opacity : null,
@@ -1185,6 +1228,24 @@ try {
   await page.locator('#sourceFile').setInputFiles({ name: 'clgb71.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
   await page.locator('#prepare').click();
   await page.waitForFunction(() => !document.getElementById('processingOverlay')?.classList.contains('show'), null, { timeout: 90000 });
+  const pixelDataSemanticsTest = await page.evaluate(() => {
+    const convert = window.__saPsdPixelDataTestHooks?.toRgba8;
+    if (typeof convert !== 'function') throw new Error('PSD pixel conversion test hook was not installed');
+    return {
+      uint8: Array.from(convert(new Uint8ClampedArray([10,20,30,40]),1,1,'test uint8')),
+      uint16: Array.from(convert(new Uint16Array([0,32768,65535,65535]),1,1,'test uint16')),
+      float32: Array.from(convert(new Float32Array([0,0.25,1,0.5]),1,1,'test float32')),
+      semantics: [
+        window.__saPsdPixelDataTestHooks.semantics(new Uint8ClampedArray(4)),
+        window.__saPsdPixelDataTestHooks.semantics(new Uint16Array(4)),
+        window.__saPsdPixelDataTestHooks.semantics(new Float32Array(4))
+      ]
+    };
+  });
+  assert.deepEqual(pixelDataSemanticsTest.uint8, [10,20,30,40], '8-bit RGBA samples must remain unchanged');
+  assert.deepEqual(pixelDataSemanticsTest.uint16, [0,128,255,255], '16-bit RGBA must map through its high byte');
+  assert.deepEqual(pixelDataSemanticsTest.float32, [0,136,255,128], '32-bit linear RGB must be gamma-converted while alpha remains linear');
+  console.log('PSD_PIXEL_DATA_SEMANTICS', JSON.stringify(pixelDataSemanticsTest));
   const state = await page.evaluate(() => ({
     status: document.getElementById('leftStatus')?.textContent || '',
     layers: document.getElementById('layerCount')?.textContent || '',
@@ -1195,8 +1256,44 @@ try {
     dropShadowDiagnostic: window.__saDropShadowSafeDiag || null,
     provenance: window.__saPsdProvenance || null,
     compositeAudit: window.__saPsdAudit || null,
-    unsupported: window.__saPsdUnsupported || []
+    unsupported: window.__saPsdUnsupported || [],
+    imageDataFailure: window.__saPsdImageDataFailure || null,
+    imageDataSourceFailure: window.__saPsdImageDataSourceFailure || null,
+    imageDataConstructorAudit: window.__saImageDataConstructorAudit || [],
+    parseFailure: window.__saPsdParseFailure || null,
+    layerTreeDiagnostic: window.__saPsdLayerTreeDiagnostic || null
   }));
+  const layerTreeMarker = 'Layer-tree diagnostic: ';
+  const layerTreeStart = state.warning.indexOf(layerTreeMarker);
+  let layerTreeDiagnostic = null;
+  if (layerTreeStart >= 0) {
+    const jsonStart = layerTreeStart + layerTreeMarker.length;
+    const jsonEnd = state.warning.indexOf('. Photoshop layer styles/effects must be rasterized before animation', jsonStart);
+    if (jsonEnd > jsonStart) {
+      try { layerTreeDiagnostic = JSON.parse(state.warning.slice(jsonStart, jsonEnd)); }
+      catch (error) { throw new Error('Layer-tree diagnostic JSON is malformed: ' + error.message); }
+    }
+  }
+  if (process.env.PSD_DIAGNOSTIC_ONLY !== '1') {
+    console.log('PSD_LAYER_TREE_DIAGNOSTIC', JSON.stringify({
+      found: Array.isArray(state.layerTreeDiagnostic?.layers) && state.layerTreeDiagnostic.layers.length > 0,
+      layerCount: state.layerTreeDiagnostic?.layerCount ?? 0,
+      diagnosticStatus: state.layerTreeDiagnostic?.status ?? null,
+      header: state.layerTreeDiagnostic?.header ?? null,
+      compositePixelData: state.layerTreeDiagnostic?.compositePixelData ?? null,
+      compositeAlphaSemantics: state.layerTreeDiagnostic?.compositeAlphaSemantics ?? null,
+      layers: state.layerTreeDiagnostic?.layers ?? layerTreeDiagnostic,
+      status: state.status,
+      parseFailure: state.parseFailure,
+      imageDataSourceFailure: state.imageDataSourceFailure,
+      imageDataFailure: state.imageDataFailure
+    }));
+    assert.ok(
+      (Array.isArray(state.layerTreeDiagnostic?.layers) && state.layerTreeDiagnostic.layers.length > 0) ||
+      state.imageDataSourceFailure || state.imageDataFailure || state.parseFailure,
+      'real PSD run must expose source layer metadata before conversion, or an exact parser/ImageData failure'
+    );
+  }
   if (process.env.PSD_DIAGNOSTIC_ONLY === '1') {
     assert.ok(state.dropShadowDiagnostic, 'sanitized PSD drop-shadow diagnostic must be captured');
     assert.ok(Array.isArray(state.dropShadowDiagnostic.layers), 'diagnostic layer inventory must be an array');
@@ -1204,7 +1301,23 @@ try {
     console.log('PSD_DROP_SHADOW_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     console.log('PSD_DROP_SHADOW_DIAGNOSTIC_ONLY_PASS');
   } else {
-    console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
+    console.log('PSD_IMAGEDATA_BUFFER_DIAGNOSTIC', JSON.stringify({failure:state.imageDataFailure,sourceFailure:state.imageDataSourceFailure,constructorAudit:state.imageDataConstructorAudit}));
+  if (/ImageData/.test(state.status)) {
+    assert.ok(state.imageDataFailure?.invalidBuffer || state.imageDataSourceFailure || state.imageDataConstructorAudit.length > 0,
+      'ImageData failures must identify the exact source buffer, dimensions, and channel count');
+  }
+  console.log('PSD_DOCUMENT_PROVENANCE', JSON.stringify(state.provenance));
+  const alphaMetadata = state.layerTreeDiagnostic?.compositeAlphaSemantics ?? null;
+  assert.equal(alphaMetadata?.signedLayerCount, -38, 'real PSD header must preserve the signed 38-layer count');
+  assert.equal(alphaMetadata?.globalAlphaFlag, true, 'negative PSD layer count must identify merged transparency');
+  assert.deepEqual(alphaMetadata?.alphaChannelNames, ['Прозорість'], 'localized alpha channel name must be preserved as metadata');
+  console.log('PSD_REAL_FIXTURE_ALPHA_METADATA', JSON.stringify(alphaMetadata));
+  console.log('PSD_REAL_FIXTURE_CHANNEL_SEMANTICS', JSON.stringify({
+    header: state.layerTreeDiagnostic?.header ?? null,
+    compositePixelData: state.layerTreeDiagnostic?.compositePixelData ?? null,
+    compositeAlphaSemantics: alphaMetadata,
+    audit: state.compositeAudit
+  }));
     console.log('PSD_LAYER_SAFE_DIAGNOSTIC', JSON.stringify(state.dropShadowDiagnostic));
     const unsupportedReasonCounts = {};
   for (const item of state.unsupported) {
@@ -1591,6 +1704,11 @@ try {
   assert.ok(state.dropShadowDiagnostic.layers.every(layer => typeof layer.effectsDisabled === 'boolean' &&
     layer.dropShadow.every(effect => typeof effect.enabled === 'boolean')),
     'safe diagnostic must capture effect-level enabled flags and layer-level disabled state');
+  assert.ok(Number.isInteger(state.compositeAudit?.alphaMismatchPixels) &&
+    Number.isFinite(state.compositeAudit?.alphaMismatchRatio),
+    'composition audit must expose merged-alpha mismatch metrics');
+  assert.ok(state.compositeAudit.alphaMismatchRatio > 0.05,
+    'the pinned inconsistent PSD must identify merged transparency outside the visible layer stack');
   const forwardAudit = state.compositeAudit?.candidates?.forward;
   assert.ok(Array.isArray(forwardAudit?.regions) && forwardAudit.regions.length === 9,
     'composition audit must report a 3×3 numeric mismatch map');
@@ -1615,6 +1733,8 @@ try {
     shadowLayerCount: state.dropShadowDiagnostic?.layers?.length ?? null,
     mismatchRatio: state.compositeAudit?.mismatchRatio ?? null,
     visualMismatchOver2Ratio: state.compositeAudit?.visualMismatchOver2Ratio ?? null,
+    alphaMismatchPixels: state.compositeAudit?.alphaMismatchPixels ?? null,
+    alphaMismatchRatio: state.compositeAudit?.alphaMismatchRatio ?? null,
     warningVisible: state.warningVisible,
     animateDisabled: state.animateDisabled
   }));
