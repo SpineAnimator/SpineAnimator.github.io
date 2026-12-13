@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { buildSpineHierarchy, validateBoneHierarchy } from "../core.js";
 
 test("lists every bone and slot, including slots with no attachments", () => {
@@ -86,9 +87,8 @@ test("rejects self-parenting and multi-bone cycles", () => {
 });
 
 
-test("the imported hierarchy validator blocks mask generation with a visible diagnostic", async () => {
-  const app = await import("node:fs/promises");
-  const source = await app.readFile(new URL("../app.js", import.meta.url), "utf8");
+test("the imported hierarchy validator blocks mask generation with a visible diagnostic", () => {
+  const source = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(source, /validateBoneHierarchy\(state\.json\)/);
   assert.match(source, /Invalid bone hierarchy/);
   assert.match(source, /state\.json\s*&&\s*!hierarchy\.valid|state\.json\s*&&\s*hierarchy\s*&&\s*!hierarchy\.valid/);
