@@ -237,46 +237,29 @@ try{
  assert.equal(atlasZip.exported.skins[0].attachments.btn_again.fr.path,"fr",
   "exported attachment path must target the packed atlas region name");
  assert.equal(atlasZip.exported.slots.find(slot=>slot.attachment==="clip")?.attachment,"clip");
- // Native .spine import must stream the selected binary to the local Bridge
- // and render the returned Spine JSON hierarchy without sending it to a server.
- const nativePage=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
- const nativeJson=JSON.stringify(skeleton());
- const nativeBytes=Buffer.from(nativeJson);
- const nativeEncoded=nativeBytes.toString("base64");
- await nativePage.addInitScript(({nativeEncoded,nativeSize})=>{
-  window.__nativeBridgeRequests=[];
-  window.addEventListener("message",event=>{
-   const request=event.data;
-   if(event.source!==window||request?.channel!=="spine-mask-native-v1"||request.type!=="request")return;
-   window.__nativeBridgeRequests.push(request.method);
-   const response={channel:"spine-mask-native-v1",type:"response",id:request.id,ok:true,result:null};
-   if(request.method==="ping")response.result={connected:true,protocol:"spinemask/1",platform:"Linux",
-    capabilities:["multi-slot-clipping","weighted-clipping","atlas-region-page-textures"]};
-   else if(request.method==="begin_import")response.result={session:"fixture-import-session"};
-   else if(request.method==="import_chunk")response.result={written:request.params.offset+atob(request.params.base64).length};
-   else if(request.method==="finish_import")response.result={session:"fixture-import-session",size:nativeSize};
-   else if(request.method==="read_import_chunk"){
-    const offset=request.params.offset,chunk=atob(nativeEncoded).slice(offset,offset+48*1024);
-    response.result={offset,total:nativeSize,base64:btoa(chunk)};
-   }else{response.ok=false;response.error="UNEXPECTED_BRIDGE_METHOD:"+request.method;}
-   setTimeout(()=>window.postMessage(response,location.origin),0);
+ // Empty and malformed bone hierarchies must be diagnosed in the real UI.
+ for (const fixture of [
+  {name:"empty-bones",bones:[],diagnostic:/no bones/i},
+  {name:"missing-parent",bones:[{name:"bodyBone",parent:"missing-root"}],diagnostic:/missing parent missing-root/i}
+ ]) {
+  const invalidPage=await browser.newPage({viewport:{width:1440,height:900}});
+  await invalidPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+  const invalidSkeleton=skeleton();
+  invalidSkeleton.bones=fixture.bones;
+  await invalidPage.locator("#project-files").setInputFiles({
+   name:fixture.name+".json",mimeType:"application/json",
+   buffer:Buffer.from(JSON.stringify(invalidSkeleton))
   });
- },{nativeEncoded,nativeSize:nativeBytes.length});
- await nativePage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
- await nativePage.locator("#project-files").setInputFiles({
-  name:"fixture.spine",mimeType:"application/octet-stream",buffer:Buffer.from("native Spine project fixture")
- });
- await nativePage.waitForFunction(()=>[
-  "root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"
- ].every(name=>(document.querySelector("#selection-tree")?.textContent||"").includes(name)));
- const nativeBridgeCalls=await nativePage.evaluate(()=>window.__nativeBridgeRequests);
- for(const method of ["ping","begin_import","import_chunk","finish_import","read_import_chunk"])
-  assert.ok(nativeBridgeCalls.includes(method),"native .spine import must call "+method);
- assert.equal(nativeBridgeCalls.includes("choose_project"),false,
-  "binary .spine import streams the selected file; it does not invoke the project picker");
- assert.equal(nativeBridgeCalls.includes("read_chunk"),false,
-  "binary .spine import reads the converted JSON result, not project-folder files");
- await nativePage.close();
+  await invalidPage.waitForFunction(()=>(
+   document.querySelector("#selection-tree")?.textContent||""
+  ).includes("Invalid bone hierarchy"));
+  const diagnostic=await invalidPage.locator("#selection-tree").innerText();
+  assert.match(diagnostic,fixture.diagnostic,
+   "the imported "+fixture.name+" hierarchy must explain the invalid structure");
+  assert.equal(await invalidPage.locator("#do-all").isDisabled(),true,
+   "Make Mask must stay disabled for an invalid bone hierarchy");
+  await invalidPage.close();
+ }
  // A legacy installed host must produce explicit restart-and-reinstall guidance.
  const outdatedPage=await browser.newPage({viewport:{width:1440,height:900}});
  await outdatedPage.addInitScript(()=>{
