@@ -247,3 +247,18 @@ test('unknown active effects remain fail-closed',()=>{
  const result=rasterizeLayerEffects({width:1,height:1,data:shadowFixture(1,1,[]),effects:{patternOverlay:{enabled:true}}});
  assert.deepEqual(result.unsupported,['patternOverlay']);
 });
+
+test('drop shadow blur produces a smooth Gaussian-like falloff',()=>{
+ const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
+ const result=rasterizeLayerEffects({width:1,height:1,data,effects:{dropShadow:[{
+  enabled:true,size:{value:4,units:'Pixels'},distance:{value:0,units:'Pixels'},
+  choke:{value:0,units:'Pixels'},angle:0,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'
+ }]}});
+ assert.deepEqual(result.unsupported,[]);
+ const pad=-result.offset.x;
+ const alphaAt=(x)=>result.data[(pad*result.width+pad+x)*4+3];
+ assert.ok(alphaAt(1)>alphaAt(2),'Gaussian-like shadow must decay away from the source');
+ assert.ok(alphaAt(2)>alphaAt(3),'blur falloff must not be a flat box kernel');
+ assert.ok(alphaAt(3)>alphaAt(4),'blur tails must decay smoothly toward the configured radius');
+ assert.equal(alphaAt(5),0,'blur must not exceed the configured radius');
+});
