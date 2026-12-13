@@ -145,7 +145,7 @@ legacy
 
 test("Make Mask resolves selected region attachments through the imported atlas page", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion,\s*remapSelectedAtlasAttachmentPaths\s*\}\s*from\s*["']\.\/core\.js\?v=spine-bone-hierarchy-validation-20261213/);
+  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion,\s*remapSelectedAtlasAttachmentPaths\s*\}\s*from\s*["']\.\/core\.js\?v=spine-mesh-hierarchy-weighted-20261213/);
   assert.match(app, /parseSpineAtlas\(await file\.text\(\)\)/);
   assert.match(app, /findAtlasRegion\(state\.atlases,\s*c\)/);
   assert.match(app, /context\.rotate\(rotation === 90 \? -Math\.PI \/ 2/);
@@ -189,6 +189,6 @@ test("preserves imported atlas metadata in the exported Spine ZIP", () => {
 
 test("published page references the current hierarchy-driven app bundle", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /app\.js\?v=spine-bone-hierarchy-validation-20261213/);
+  assert.match(html, /app\.js\?v=spine-mesh-hierarchy-weighted-20261213/);
   assert.match(html, /id="selection-tree"/);
 });

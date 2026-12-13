@@ -574,6 +574,10 @@ function intersects(points) {
   }
   return false;
 }
+function spineSkinEntries(json) {
+  return Array.isArray(json?.skins) ? json.skins :
+    Object.entries(json?.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+}
 
 export function validateBoneHierarchy(json) {
   const bones = json && Array.isArray(json.bones) ? json.bones : null;
@@ -581,90 +585,55 @@ export function validateBoneHierarchy(json) {
   if (!bones || bones.length === 0) {
     return { valid: false, errors: ["Skeleton has no bones array or the bone hierarchy is empty."], roots: [] };
   }
-
   const byName = new Map();
   for (let index = 0; index < bones.length; index++) {
     const bone = bones[index];
-    if (!bone || typeof bone !== "object" || Array.isArray(bone) ||
-        typeof bone.name !== "string" || !bone.name.trim()) {
+    if (!bone || typeof bone !== "object" || Array.isArray(bone) || typeof bone.name !== "string" || !bone.name.trim()) {
       errors.push("Bone at index " + index + " has no valid name.");
       continue;
     }
     if (byName.has(bone.name)) errors.push("Duplicate bone name: " + bone.name + ".");
     else byName.set(bone.name, bone);
-    if (bone.parent != null && bone.parent !== "" && typeof bone.parent !== "string")
-      errors.push("Bone " + bone.name + " has an invalid parent reference.");
+    if (bone.parent != null && bone.parent !== "" && typeof bone.parent !== "string") errors.push("Bone " + bone.name + " has an invalid parent reference.");
   }
-
   const roots = [];
   for (const [name, bone] of byName) {
     const parent = bone.parent;
     if (parent == null || parent === "") roots.push(name);
-    else if (typeof parent === "string" && !byName.has(parent))
-      errors.push("Bone " + name + " references missing parent " + parent + ".");
-    else if (parent === name)
-      errors.push("Bone " + name + " cannot be its own parent (cycle detected).");
+    else if (typeof parent === "string" && !byName.has(parent)) errors.push("Bone " + name + " references missing parent " + parent + ".");
+    else if (parent === name) errors.push("Bone " + name + " cannot be its own parent (cycle detected).");
   }
-
   const reportedCycles = new Set();
   for (const name of byName.keys()) {
-    const path = new Set();
-    let current = name;
+    const path = new Set(); let current = name;
     while (current && byName.has(current)) {
       if (path.has(current)) {
         const cycle = [...path].sort().join(" -> ");
-        if (!reportedCycles.has(cycle)) {
-          reportedCycles.add(cycle);
-          errors.push("Bone parent cycle detected: " + cycle + ".");
-        }
+        if (!reportedCycles.has(cycle)) { reportedCycles.add(cycle); errors.push("Bone parent cycle detected: " + cycle + "."); }
         break;
       }
-      path.add(current);
-      const parent = byName.get(current).parent;
-      if (typeof parent !== "string" || !parent) break;
-      current = parent;
+      path.add(current); const parent = byName.get(current).parent;
+      if (typeof parent !== "string" || !parent) break; current = parent;
     }
   }
-
-  if (!roots.length && byName.size && !errors.some(error => /cycle/i.test(error)))
-    errors.push("Bone hierarchy has no root bone.");
+  if (!roots.length && byName.size && !errors.some(error => /cycle/i.test(error))) errors.push("Bone hierarchy has no root bone.");
   return { valid: errors.length === 0, errors: [...new Set(errors)], roots };
 }
 
-// Preserve the complete authored hierarchy for the selection tree. Region
-// attachments are mask targets; mesh and other attachment types remain visible
-// in the tree but are not silently treated as region geometry.
 export function buildSpineHierarchy(json) {
-  if (!json || !Array.isArray(json.bones) || !Array.isArray(json.slots))
-    throw new TypeError("A Spine skeleton with bones and slots is required.");
-  const skins = Array.isArray(json.skins) ? json.skins :
-    Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
-  const bySlot = new Map();
-  for (const skin of skins) {
-    for (const [slotName, entries] of Object.entries(skin.attachments || {})) {
-      if (!bySlot.has(slotName)) bySlot.set(slotName, new Map());
-      for (const [name, data] of Object.entries(entries || {})) {
-        const item = bySlot.get(slotName).get(name) || { name, types: new Set(), skins: [] };
-        item.types.add(data?.type || "region");
-        item.skins.push(skin.name || "default");
-        bySlot.get(slotName).set(name, item);
-      }
+  if (!json || !Array.isArray(json.bones) || !Array.isArray(json.slots)) throw new TypeError("A Spine skeleton with bones and slots is required.");
+  const skins = spineSkinEntries(json), bySlot = new Map();
+  for (const skin of skins) for (const [slotName, entries] of Object.entries(skin.attachments || skin || {})) {
+    if (!bySlot.has(slotName)) bySlot.set(slotName, new Map());
+    for (const [name, data] of Object.entries(entries || {})) {
+      const item = bySlot.get(slotName).get(name) || { name, types: new Set(), skins: [] };
+      item.types.add(data?.type || "region"); item.skins.push(skin.name || "default"); bySlot.get(slotName).set(name, item);
     }
   }
-  const slots = json.slots.map(slot => ({
-    name: slot.name,
-    bone: slot.bone,
-    attachments: [...(bySlot.get(slot.name) || new Map()).values()].map(item => ({
-      name: item.name,
-      type: [...item.types].join(" / "),
-      skins: [...new Set(item.skins)]
-    }))
+  const slots = json.slots.map(slot => ({ name: slot.name, bone: slot.bone,
+    attachments: [...(bySlot.get(slot.name) || new Map()).values()].map(item => ({ name: item.name, type: [...item.types].join(" / "), skins: [...new Set(item.skins)] }))
   }));
-  const bones = json.bones.map(bone => ({
-    name: bone.name,
-    parent: bone.parent || "",
-    slots: slots.filter(slot => slot.bone === bone.name)
-  }));
+  const bones = json.bones.map(bone => ({ name: bone.name, parent: bone.parent || "", slots: slots.filter(slot => slot.bone === bone.name) }));
   const boneNames = new Set(json.bones.map(bone => bone.name));
   return { bones, orphanSlots: slots.filter(slot => !boneNames.has(slot.bone)) };
 }
@@ -672,14 +641,94 @@ export function buildSpineHierarchy(json) {
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
-  const skins = Array.isArray(json.skins) ? json.skins :
-    Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
-  for (const skin of skins) for (const [slot, names] of Object.entries(skin.attachments || {}))
-    for (const [attachment, data] of Object.entries(names || {}))
-      if (!data.type || data.type === "region") result.push({
-        skin: skin.name || "default", slot, attachment, path: data.path || attachment, data
+  for (const skin of spineSkinEntries(json)) for (const [slot, names] of Object.entries(skin.attachments || skin || {}))
+    for (const [attachment, data] of Object.entries(names || {})) {
+      const type = data?.type || "region";
+      if (!["region", "mesh", "linkedmesh"].includes(type)) continue;
+      result.push({
+        skin: skin.name || "default", slot, attachment, type,
+        path: data.path || (type === "linkedmesh" ? data.parent : attachment), data
       });
+    }
   return result;
+}
+
+// Resolve a Spine 4.3 mesh, including linked meshes and weighted vertices.
+// Geometry is validated here before the browser attempts to rasterize it.
+export function resolveMeshGeometry(json, choice) {
+  if (!json || !choice || !Array.isArray(json.bones))
+    throw Error("A Spine project and mesh attachment are required.");
+  const skins = spineSkinEntries(json);
+  const findAttachment = (skinName, slotName, attachmentName) => {
+    const skin = skins.find(item => (item.name || "default") === skinName);
+    const attachments = skin?.attachments || skin || {};
+    return attachments[slotName]?.[attachmentName] || null;
+  };
+  let data = choice.data;
+  let path = data?.path || choice.path || choice.attachment;
+  const seen = new Set();
+  while (data?.type === "linkedmesh") {
+    const key = (choice.skin || "default") + "/" + choice.slot + "/" + choice.attachment + "/" + (data.parent || "");
+    if (seen.has(key)) throw Error("Linked mesh parent cycle.");
+    seen.add(key);
+    const parentName = data.parent;
+    const parentSkin = data.skin || choice.skin || "default";
+    if (typeof parentName !== "string" || !parentName)
+      throw Error("Linked mesh parent is missing.");
+    const parent = findAttachment(parentSkin, choice.slot, parentName);
+    if (!parent) throw Error("Linked mesh parent attachment was not found: " + parentName);
+    path = data.path || parent.path || path;
+    data = parent;
+  }
+  if (data?.type !== "mesh")
+    throw Error("Selected attachment is not a resolvable Spine mesh.");
+  const uvs = data.uvs, triangles = data.triangles, raw = data.vertices;
+  if (!Array.isArray(uvs) || uvs.length < 6 || uvs.length % 2 ||
+      !uvs.every(Number.isFinite))
+    throw Error("Mesh UV coordinates are missing or invalid.");
+  const vertexCount = uvs.length / 2;
+  if (!Array.isArray(triangles) || !triangles.length || triangles.length % 3 ||
+      !triangles.every(index => Number.isInteger(index) && index >= 0 && index < vertexCount))
+    throw Error("Mesh triangle index is invalid.");
+  if (!Array.isArray(raw)) throw Error("Mesh vertices are missing.");
+  const vertices = [];
+  if (raw.length === uvs.length) {
+    for (let i = 0; i < vertexCount; i++) {
+      const x = raw[i * 2], y = raw[i * 2 + 1];
+      if (!Number.isFinite(x) || !Number.isFinite(y))
+        throw Error("Mesh vertex coordinates are invalid.");
+      vertices.push({ influences: [{
+        boneIndex: json.bones.findIndex(bone => bone.name ===
+          (json.slots.find(slot => slot.name === choice.slot)?.bone)),
+        x, y, weight: 1
+      }] });
+    }
+    if (vertices.some(vertex => vertex.influences[0].boneIndex < 0))
+      throw Error("Mesh slot bone is missing.");
+  } else {
+    let cursor = 0;
+    for (let i = 0; i < vertexCount; i++) {
+      const count = raw[cursor++];
+      if (!Number.isInteger(count) || count < 1 || count > 4 || cursor + count * 4 > raw.length)
+        throw Error("Weighted mesh vertex influence data is invalid.");
+      const influences = [];
+      let total = 0;
+      for (let j = 0; j < count; j++) {
+        const boneIndex = raw[cursor++], x = raw[cursor++], y = raw[cursor++], weight = raw[cursor++];
+        if (!Number.isInteger(boneIndex) || boneIndex < 0 || boneIndex >= json.bones.length ||
+            !Number.isFinite(x) || !Number.isFinite(y) ||
+            !Number.isFinite(weight) || weight <= 0 || weight > 1)
+          throw Error("Weighted mesh vertex influence is invalid.");
+        influences.push({ boneIndex, x, y, weight });
+        total += weight;
+      }
+      if (Math.abs(total - 1) > 0.001)
+        throw Error("Weighted mesh vertex weights must sum to 1.");
+      vertices.push({ influences });
+    }
+    if (cursor !== raw.length) throw Error("Weighted mesh vertex data has trailing values.");
+  }
+  return { type: "mesh", path, uvs: uvs.slice(), triangles: triangles.slice(), vertices, source: data };
 }
 
 // Return an index only when the selection has exactly one well-formed region.
@@ -688,7 +737,7 @@ export function availableRegions(json) {
 export function getUnambiguousRegionIndex(regions) {
   if (!Array.isArray(regions) || regions.length !== 1) return -1;
   const region = regions[0]?.choice || regions[0];
-  if (!region ||
+  if (!region || (region.type && region.type !== "region") ||
       typeof region.slot !== "string" || !region.slot.trim() ||
       typeof region.attachment !== "string" || !region.attachment.trim() ||
       typeof region.path !== "string" || !region.path.trim()) return -1;
@@ -802,8 +851,8 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
       throw Error("Weighted clipping vertices must match the polygon vertex count.");
     for(const vertex of weightedVertices){
       const influences=vertex?.influences;
-      if(!Array.isArray(influences)||influences.length<1||influences.length>4)
-        throw Error("Each weighted clipping vertex must have 1–4 bone influences.");
+      if(!Array.isArray(influences)||influences.length<1||influences.length>12)
+        throw Error("Each weighted clipping vertex must have 1–12 bone influences.");
       let total=0;
       for(const influence of influences){
         if(!Number.isInteger(influence.boneIndex)||influence.boneIndex<0||influence.boneIndex>=bones.length||
@@ -876,12 +925,14 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
   const startIndex=json.slots.findIndex(s=>s.name===firstSlot);
   const endIndex=json.slots.findIndex(s=>s.name===lastSlot);
   const encodedVertices=weightedVertices
-    ? weightedVertices.flatMap(vertex=>[
-        vertex.influences.length,
-        ...vertex.influences.flatMap(influence=>[
+    ? weightedVertices.flatMap(vertex=>{
+        // Keep the bone stream canonical per vertex. Spine 4.3.26's native
+        // importer rejects clipping vertices when influence order varies.
+        const influences=vertex.influences.slice().sort((a,b)=>a.boneIndex-b.boneIndex);
+        return [influences.length,...influences.flatMap(influence=>[
           influence.boneIndex,round(influence.x),round(influence.y),round(influence.weight)
-        ])
-      ])
+        ])];
+      })
     : points.flatMap(([x,y])=>[round(x),round(y)]);
   const clip={type:"clipping",end:lastSlot,vertexCount:points.length,vertices:encodedVertices};
   const base="auto_mask_multi";

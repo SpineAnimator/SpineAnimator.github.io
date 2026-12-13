@@ -7,8 +7,7 @@ on:
       - 'robots.txt'
       - 'sitemap.xml'
       - 'index.html'
-      - 'Spine-Mask-Tool/**'
-      - 'layer-effects.js'
+      - 'Spine-Mask-Tool/index.html'
       - '.github/workflows/spine-scripts-ci.yml'
   pull_request:
     paths:
