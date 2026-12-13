@@ -86,31 +86,32 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
+  function boxBlurAxis(source,width,height,radius,horizontal){
+    if(radius<=0)return source;
+    const output=new Float32Array(source.length);
+    const lineLength=horizontal?width:height,lineCount=horizontal?height:width;
+    const kernel=radius*2+1;
+    for(let line=0;line<lineCount;line++){
+      let sum=0;
+      const at=index=>horizontal?line*width+index:index*width+line;
+      for(let k=-radius;k<=radius;k++)if(k>=0&&k<lineLength)sum+=source[at(k)];
+      for(let position=0;position<lineLength;position++){
+        output[at(position)]=sum/kernel;
+        const remove=position-radius,add=position+radius+1;
+        if(remove>=0)sum-=source[at(remove)];
+        if(add<lineLength)sum+=source[at(add)];
+      }
+    }
+    return output;
+  }
   function boxBlurAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const temp=new Float32Array(source.length),out=new Float32Array(source.length);
-    const kernel=radius*2+1;
-    for(let y=0;y<height;y++){
-      let sum=0;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<width)sum+=source[y*width+k];
-      for(let x=0;x<width;x++){
-        temp[y*width+x]=sum/kernel;
-        const remove=x-radius,add=x+radius+1;
-        if(remove>=0)sum-=source[y*width+remove];
-        if(add<width)sum+=source[y*width+add];
-      }
-    }
-    for(let x=0;x<width;x++){
-      let sum=0;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<height)sum+=temp[k*width+x];
-      for(let y=0;y<height;y++){
-        out[y*width+x]=sum/kernel;
-        const remove=y-radius,add=y+radius+1;
-        if(remove>=0)sum-=temp[remove*width+x];
-        if(add<height)sum+=temp[add*width+x];
-      }
-    }
-    return out;
+    const first=Math.floor(radius/3),second=Math.floor(radius/3),third=radius-first-second;
+    const radii=[first,second,third].filter(value=>value>0);
+    let output=source;
+    for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,true);
+    for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,false);
+    return output;
   }
   function dilateAlpha(source,width,height,radius){
     if(radius<=0)return source;
