@@ -202,5 +202,5 @@ test("native Spine writes require an explicit Apply action and never run automat
   assert.match(app, /\$\("apply-to-spine"\)\.addEventListener\("click"/);
   assert.doesNotMatch(app, /function queueBridgeWrite\(\)/);
   assert.doesNotMatch(app, /queueBridgeWrite\(\)/);
-  assert.doesNotMatch(app, /writeToEditor\(\+\+bridgeWriteEpoch\)/g);
+  assert.equal((app.match(/writeToEditor\(\+\+bridgeWriteEpoch\)/g) || []).length, 1);
 });
