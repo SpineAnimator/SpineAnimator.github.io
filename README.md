@@ -17,3 +17,20 @@ GitHub Pages deploys from the separately generated public `SpineAnimator/SpineAn
 Source of truth: `SpineAnimator/spine-web-source` (this public frontend repository). A private 3Spine GitHub Actions workflow reads only the allowlisted HTML/JS and copies them into the public `SpineAnimator/SpineAnimator.github.io` Pages repository. No private source is checked out or uploaded during synchronization.
 
 The browser sends rasterized source layers to the private Cloudflare planner and ZIP builder. This is not a published, standalone open-source animation agent; no licensed Linux converter or editor binaries are included.
+
+## SYMBIOTYC Cloud — Documentation & Integration
+
+### Canonical Documentation
+- [Public API Wiki](https://github.com/SYMBIOTYC/CLOUD)
+- [Public Site](https://symbiotyc.github.io/CLOUD/)
+
+### Component Documentation
+- Public component-specific SA / frontend sector Wiki page: **UNMAPPED** — the available SA-specific frontend audit is access-controlled; no public-safe sector page was verified.
+- Remediation owner: SpineAnimator product documentation
+- Remediation: publish or identify a public-safe frontend sector page before marking this publication target compliant.
+
+### Ownership
+- Public website publication target: this repository
+- Frontend source: [SpineAnimator/spine-web-source](https://github.com/SpineAnimator/spine-web-source)
+- Platform contracts: SYMBIOTYC/CLOUD
+- Cross-project inventory: SYMBIOTYC/Ecosystem-Registry
