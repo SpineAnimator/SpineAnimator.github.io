@@ -645,9 +645,10 @@ jobs:
                 -o "$RUNNER_TEMP/mask-$asset" || return 1
               node --input-type=module --check < "$RUNNER_TEMP/mask-$asset" || return 1
             done
-            # Verify the live deployment includes the packed-atlas attachment fix.
+            # Verify the live deployment includes packed-atlas attachment remapping.
             grep -Fq 'parseSpineAtlas(await file.text())' "$RUNNER_TEMP/mask-app.js" || return 1
-            grep -Fq 'atlas-region-page-textures' "$RUNNER_TEMP/mask-app.js" || return 1
+            grep -Fq 'remapSelectedAtlasAttachmentPaths' "$RUNNER_TEMP/mask-app.js" || return 1
+            grep -Fq 'export function remapSelectedAtlasAttachmentPaths' "$RUNNER_TEMP/mask-core.js" || return 1
             grep -Fq 'export function parseSpineAtlas' "$RUNNER_TEMP/mask-core.js" || return 1
             grep -Fq 'export function resolveMeshGeometry' "$RUNNER_TEMP/mask-core.js" || return 1
             grep -Fq 'export function validateBoneHierarchy' "$RUNNER_TEMP/mask-core.js" || return 1
