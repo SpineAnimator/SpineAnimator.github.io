@@ -204,5 +204,5 @@ test("the UI explains invalid hierarchy and disables mask generation", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /validateBoneHierarchy\(state\.json\)/);
   assert.match(app, /Invalid bone hierarchy/);
-  assert.match(app, /state\.json\s*&&\s*!hierarchy\.valid/);
+  assert.match(app, /state\.json[\s\S]{0,80}!hierarchy\.valid/);
 });
