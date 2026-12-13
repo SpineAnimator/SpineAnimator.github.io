@@ -1393,11 +1393,11 @@ try {
           if (channel < 3) {
             if (delta > pixelDelta) pixelDelta = delta;
             absoluteDeltaSum += delta;
+            if (delta > maxChannelDelta) maxChannelDelta = delta;
           }
           if (delta > 2) channelMismatchPixels[channel]++;
           channelAbsoluteDeltaSum[channel] += delta;
           if (delta > channelMaxDelta[channel]) channelMaxDelta[channel] = delta;
-          if (delta > maxChannelDelta) maxChannelDelta = delta;
         }
         if (pixelDelta > 2) mismatchPixels++;
       }
