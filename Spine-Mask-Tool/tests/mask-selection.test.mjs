@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const source = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
-const { getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } = await import(
+const { getUnambiguousRegionIndex, validateBoneHierarchy, parseSpineAtlas, findAtlasRegion } = await import(
   "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 );
 
@@ -151,4 +151,58 @@ test("Make Mask resolves selected region attachments through the imported atlas 
   assert.match(app, /context\.rotate\(rotation === 90 \? -Math\.PI \/ 2/);
   assert.match(app, /Atlas region .* page texture .* is not imported/);
   assert.match(app, /sourceForChoice\(selected\)/);
+});
+
+
+test("rejects an empty or missing bone hierarchy", () => {
+  assert.deepEqual(validateBoneHierarchy({ bones: [] }).valid, false);
+  assert.match(validateBoneHierarchy({ bones: [] }).errors.join(" "), /no bones/i);
+  assert.equal(validateBoneHierarchy({}).valid, false);
+});
+
+test("accepts a valid hierarchy with one or multiple roots", () => {
+  const result = validateBoneHierarchy({ bones: [
+    { name: "root" },
+    { name: "body", parent: "root" },
+    { name: "weapon" }
+  ] });
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.roots, ["root", "weapon"]);
+  assert.deepEqual(result.errors, []);
+});
+
+test("rejects duplicate names and references to missing parents", () => {
+  const duplicate = validateBoneHierarchy({ bones: [
+    { name: "root" }, { name: "root" }
+  ] });
+  assert.equal(duplicate.valid, false);
+  assert.match(duplicate.errors.join(" "), /duplicate/i);
+
+  const orphan = validateBoneHierarchy({ bones: [
+    { name: "arm", parent: "missing" }
+  ] });
+  assert.equal(orphan.valid, false);
+  assert.match(orphan.errors.join(" "), /missing parent/i);
+});
+
+test("rejects self-parenting and multi-bone parent cycles", () => {
+  const self = validateBoneHierarchy({ bones: [
+    { name: "root", parent: "root" }
+  ] });
+  assert.equal(self.valid, false);
+  assert.match(self.errors.join(" "), /cycle|itself/i);
+
+  const cycle = validateBoneHierarchy({ bones: [
+    { name: "a", parent: "b" },
+    { name: "b", parent: "a" }
+  ] });
+  assert.equal(cycle.valid, false);
+  assert.match(cycle.errors.join(" "), /cycle/i);
+});
+
+test("the UI explains invalid hierarchy and disables mask generation", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /validateBoneHierarchy\(state\.json\)/);
+  assert.match(app, /Invalid bone hierarchy/);
+  assert.match(app, /state\.json\s*&&\s*!hierarchy\.valid/);
 });
