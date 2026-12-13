@@ -86,11 +86,16 @@ jobs:
         id: changed-scope
         shell: bash
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
           PUSH_BASE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then base="$PR_BASE_SHA"; else base="$PUSH_BASE_SHA"; fi
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            base="FETCH_HEAD"
+          else
+            base="$PUSH_BASE_SHA"
+          fi
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             echo "psd_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
