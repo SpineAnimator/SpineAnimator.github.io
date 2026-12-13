@@ -1422,3 +1422,4 @@ async function writeToEditor(epoch){
 $("bridge-refresh").addEventListener("click",()=>connectEditor(false));
 $("bridge-choose").addEventListener("click",()=>connectEditor(false,true));
 status("Choose a saved .spine project folder or ZIP. Server-side Spine 4.3.26 conversion works without Bridge.");
+document.documentElement.dataset.spineMaskReady = "true";
