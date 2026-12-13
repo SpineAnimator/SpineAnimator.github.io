@@ -32,7 +32,9 @@
     if(value instanceof HTMLCanvasElement)return value;
     const image=value.imageData||value;
     if(image instanceof ImageData){const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(image,0,0);return c;}
-    if(image.data&&Number.isFinite(image.width)&&Number.isFinite(image.height)){
+    if(image.data&&Number.isInteger(image.width)&&Number.isInteger(image.height)&&image.width>0&&image.height>0){
+      const expected=image.width*image.height*4;
+      if(image.data.length!==expected)throw Error('PSD pixel buffer dimensions mismatch: '+image.data.length+' RGBA bytes for '+image.width+'×'+image.height+' ('+expected+' expected).');
       const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
       c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(image.data),image.width,image.height),0,0);return c;
     }
@@ -54,8 +56,9 @@
     if(!rasterizer?.applyLayerOpacity)throw Error('PSD layer-opacity rasterizer failed to load.');
     const pixels=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,source.width,source.height);
     const data=rasterizer.applyLayerOpacity(pixels.data,source.width,source.height,opacity*255);
+    if(data.length!==source.width*source.height*4)throw Error('PSD opacity rasterizer returned an invalid RGBA buffer.');
     const out=document.createElement('canvas');out.width=source.width;out.height=source.height;
-    out.getContext('2d').putImageData(new ImageData(data,source.width,source.height),0,0);
+    out.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data),source.width,source.height),0,0);
     return out;
   }
   function makeAttachment(source,scale,padding,trim){
@@ -70,7 +73,13 @@
     const sig=new Uint8Array(buffer,0,Math.min(4,buffer.byteLength));
     if(sig.length!==4||String.fromCharCode(...sig)!=='8BPS')throw Error('Invalid PSD / PSB header.');
     const parser=window.agPsd||window['ag-psd'];if(!parser?.readPsd)throw Error('PSD parser failed to load.');
-    const psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
+    let psd;
+    try{psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});}
+    catch(error){
+      if(!/ImageData.*multiple of.*width/i.test(String(error?.message||error)))throw error;
+      try{psd=parser.readPsd(buffer,{skipThumbnail:true});}
+      catch(fallbackError){throw Error('PSD pixel decoder failed in both ImageData and Canvas modes. ImageData: '+String(error?.message||error).slice(0,180)+'; Canvas fallback: '+String(fallbackError?.message||fallbackError).slice(0,180));}
+    }
     const resolutionInfo=psd.imageResources?.resolutionInfo;
     const resolutionValue=Number.isFinite(resolutionInfo?.horizontalResolution)&&resolutionInfo.horizontalResolution>0
       ? resolutionInfo.horizontalResolution : null;
@@ -180,7 +189,10 @@
           const baked=document.createElement('canvas');
           baked.width=effectResult.width||attachmentSource.width;
           baked.height=effectResult.height||attachmentSource.height;
-          baked.getContext('2d').putImageData(new ImageData(effectResult.data,baked.width,baked.height),0,0);
+          if(!Number.isInteger(baked.width)||!Number.isInteger(baked.height)||baked.width<1||baked.height<1||
+            effectResult.data.length!==baked.width*baked.height*4)
+            throw Error('PSD layer-effect rasterizer returned an invalid RGBA buffer: '+effectResult.data.length+' bytes for '+baked.width+'×'+baked.height+'.');
+          baked.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(effectResult.data),baked.width,baked.height),0,0);
           attachmentSource=baked;
         }
         const attachment=makeAttachment(attachmentSource,scale,padding,trim);
