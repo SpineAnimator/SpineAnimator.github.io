@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve, extname, sep } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdtemp } from "node:fs/promises";
+import { deflateSync } from "node:zlib";
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+const root=resolve(process.cwd());
+const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png"};
+const server=createServer(async(req,res)=>{
+ try{
+  const pathname=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname);
+  let file=resolve(root,"."+pathname);
+  if(pathname.endsWith("/"))file=resolve(file,"index.html");
+  if(file!==root&&!file.startsWith(root+sep)){res.writeHead(403).end();return;}
+  const data=await readFile(file);
+  res.writeHead(200,{"content-type":mime[extname(file)]||"application/octet-stream"});
+  res.end(data);
+ }catch{res.writeHead(404).end("Not found");}
+});
+await new Promise(resolve=>server.listen(4173,"127.0.0.1",resolve));
+
+function crc32(buffer){
+ let crc=0xffffffff;
+ for(const byte of buffer){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+ return (crc^0xffffffff)>>>0;
+}
+function colorFixturePng(){
+ const width=48,height=48,raw=Buffer.alloc(height*(1+width*4));
+ for(let y=0;y<height;y++){
+  const row=y*(1+width*4);raw[row]=0;
+  for(let x=0;x<width;x++){
+   const p=row+1+x*4;
+   if(x>=8&&x<width-8&&y>=8&&y<height-8){
+    const color=x<width/2?[220,20,20]:[20,20,220];
+    raw[p]=color[0];raw[p+1]=color[1];raw[p+2]=color[2];raw[p+3]=255;
+   }
+  }
+ }
+ function chunk(type,data){
+  const name=Buffer.from(type),out=Buffer.alloc(12+data.length);
+  out.writeUInt32BE(data.length,0);name.copy(out,4);data.copy(out,8);
+  out.writeUInt32BE(crc32(Buffer.concat([name,data])),8+data.length);
+  return out;
+ }
+ const ihdr=Buffer.alloc(13);
+ ihdr.writeUInt32BE(width,0);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=6;
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),
+  chunk("IHDR",ihdr),chunk("IDAT",deflateSync(raw)),chunk("IEND",Buffer.alloc(0))]);
+}
+function skeleton(){
+ return {
+  skeleton:{spine:"4.3.26",images:"./images/"},
+  bones:[{name:"root"},{name:"bodyBone",parent:"root"},{name:"eyesBone",parent:"root"},{name:"emptyBone",parent:"root"}],
+  slots:[
+   {name:"body",bone:"bodyBone",attachment:"body"},
+   {name:"eyes",bone:"eyesBone",attachment:"eyes"},
+   {name:"emptySlot",bone:"emptyBone"}
+  ],
+  skins:[{name:"default",attachments:{
+   body:{body:{type:"region",path:"body",width:48,height:48,x:-18,y:0}},
+   eyes:{eyes:{type:"region",path:"eyes",width:48,height:48,x:18,y:0}}
+  }}],
+  animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
+ };
+}
+async function importFixture(page){
+ await page.locator("#project-files").setInputFiles([
+  {name:"fixture.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(skeleton()))},
+  {name:"body.png",mimeType:"image/png",buffer:colorFixturePng()},
+  {name:"eyes.png",mimeType:"image/png",buffer:colorFixturePng()}
+ ]);
+ await page.waitForFunction(()=>{
+  const tree=document.querySelector("#selection-tree");
+  if(!tree)return false;
+  const content=tree.textContent||"";
+  return ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"].every(name=>content.includes(name));
+ });
+ const visibleNames=await page.locator("#selection-tree").innerText();
+ for(const name of ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"])
+  assert.ok(visibleNames.includes(name),`Imported hierarchy is missing ${name}`);
+ assert.equal(await page.locator("#selection-tree input[type=checkbox]").count(),9,
+  "Every bone and slot in the imported Spine JSON must have a hierarchy control");
+}
+
+function atlasSkeleton() {
+ return {
+  skeleton:{spine:"4.3.26",images:"./images/"},
+  bones:[{name:"root"}],
+  slots:[{name:"btn_again",bone:"root",attachment:"fr"}],
+  skins:[{name:"default",attachments:{
+   btn_again:{fr:{type:"region",path:"total win/editable/btn_again/fr",width:48,height:48}}
+  }}],
+  animations:{idle:{bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:0}]}}}}
+ };
+}
+async function importAtlasFixture(page) {
+ const atlas=[
+  "TOTAL_WIN.png","size: 48, 48","format: RGBA8888",
+  "filter: Linear,Linear","repeat: none","fr",
+  "  rotate: false","  xy: 0, 0","  size: 48, 48",
+  "  orig: 48, 48","  offset: 0, 0",""
+ ].join("\n");
+ await page.locator("#project-files").setInputFiles([
+  {name:"total-win.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(atlasSkeleton()))},
+  {name:"TOTAL_WIN.png",mimeType:"image/png",buffer:colorFixturePng()},
+  {name:"total win.atlas",mimeType:"text/plain",buffer:Buffer.from(atlas)}
+ ]);
+ await page.waitForFunction(()=>{
+  const canvas=document.querySelector("#preview");
+  if(!canvas)return false;
+  const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+  let colored=0;
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i]>100||pixels[i+2]>100)colored++;
+  return colored>200;
+ });
+}
+async function saveAtlasZip(download,outDir) {
+ const path=resolve(outDir,download.suggestedFilename());
+ await download.saveAs(path);
+ const entries=execFileSync("unzip",["-Z1",path],{encoding:"utf8"}).trim().split(/\r?\n/);
+ const jsonName=entries.find(name=>name.endsWith("-mask.json"));
+ assert.ok(jsonName,"atlas ZIP must contain modified Spine JSON");
+ const exported=JSON.parse(execFileSync("unzip",["-p",path,jsonName],{encoding:"utf8"}));
+ return {path,entries,exported};
+}
+async function findSceneColorPoints(page){
+ return page.evaluate(()=>{
+  const canvas=document.querySelector("#preview");
+  const rect=canvas.getBoundingClientRect();
+  const fit=Math.min(rect.width/canvas.width,rect.height/canvas.height);
+  const drawWidth=canvas.width*fit,drawHeight=canvas.height*fit;
+  const offsetX=(rect.width-drawWidth)/2,offsetY=(rect.height-drawHeight)/2;
+  const data=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+  const red=[],blue=[];
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+   const p=(y*canvas.width+x)*4;
+   const r=data[p],g=data[p+1],b=data[p+2],a=data[p+3];
+   if(a<150)continue;
+   if(x<canvas.width/2&&r>120&&r>g*2&&r>b*2)red.push({x,y});
+   if(x>=canvas.width/2&&b>120&&b>g*2&&b>r*2)blue.push({x,y});
+  }
+  const center=points=>{
+   if(!points.length)return null;
+   const bounds=points.reduce((box,p)=>({
+    left:Math.min(box.left,p.x),right:Math.max(box.right,p.x),
+    top:Math.min(box.top,p.y),bottom:Math.max(box.bottom,p.y)
+   }),{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
+   return {x:Math.round((bounds.left+bounds.right)/2),y:Math.round((bounds.top+bounds.bottom)/2)};
+  };
+  const pos=point=>point?{x:offsetX+point.x*fit,y:offsetY+point.y*fit}:null;
+  const redCenter=center(red),blueCenter=center(blue);
+  return {red:pos(redCenter),blue:pos(blueCenter),
+   raw:{red:redCenter,blue:blueCenter,redPixels:red.length,bluePixels:blue.length,
+    rect:{width:rect.width,height:rect.height},canvas:{width:canvas.width,height:canvas.height},
+    fit,offsetX,offsetY,drawWidth,drawHeight}};
+ });
+}
+async function saveZip(download,outDir){
+ const path=resolve(outDir,download.suggestedFilename());
+ await download.saveAs(path);
+ const entries=execFileSync("unzip",["-Z1",path],{encoding:"utf8"}).trim().split(/\r?\n/);
+ const jsonName=entries.find(name=>name.endsWith("-mask.json"));
+ assert.ok(jsonName,"result ZIP must contain the modified Spine skeleton JSON");
+ assert.ok(entries.some(name=>/^images\/body\.png$/i.test(name)));
+ assert.ok(entries.some(name=>/^images\/eyes\.png$/i.test(name)));
+ const exported=JSON.parse(execFileSync("unzip",["-p",path,jsonName],{encoding:"utf8"}));
+ const clips=exported.slots.filter(slot=>slot.attachment==="clip");
+ assert.equal(clips.length,1,"adjacent selected slots must use one shared clipping attachment");
+ const skin=exported.skins.find(item=>item.name==="default");
+ const clip=skin?.attachments?.[clips[0].name]?.clip;
+ assert.ok(clip,"shared clipping attachment must exist in the default skin");
+ assert.equal(clip.end,"eyes","the shared clipping range must finish on the last selected slot");
+ assert.equal(clip.type,"clipping");
+ assert.ok(clip.vertexCount>=3&&clip.vertexCount<=240);
+ assert.ok(clip.vertices.length>clip.vertexCount*2,
+  "the one contour must use weighted vertices spanning the two selected bones");
+ assert.ok(exported.animations?.idle,"original Spine animation must survive export");
+ return {path,entries,exported,clip};
+}
+
+const browser=await chromium.launch({headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+try{
+ // Verify the currently shipped local Bridge controls and setup guidance.
+ const bridgePage=await browser.newPage({viewport:{width:1200,height:800}});
+ await bridgePage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+ assert.equal(await bridgePage.locator("#bridge-refresh").count(),1);
+ assert.equal(await bridgePage.locator("#bridge-choose").count(),1);
+ const help=await bridgePage.locator("#bridge-setup").textContent();
+ assert.match(help,/Download and open the installer for your operating system/i);
+ assert.match(help,/Save the Spine project before importing it/i);
+ await bridgePage.close();
+ const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
+ const errors=[];page.on("pageerror",error=>errors.push(String(error)));
+ await page.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+ assert.equal(await page.locator("#scene-select-mode").count(),0);
+ assert.equal(await page.locator("#scene-color-mode").count(),0);
+ const hierarchyPanel=page.locator('.selection-panel[aria-label="Spine hierarchy"]');
+ assert.equal(await hierarchyPanel.count(),1,"the real Spine hierarchy panel must exist");
+ assert.ok(await hierarchyPanel.isVisible(),"the hierarchy panel must be visible in the default site view");
+ assert.equal(await page.locator("#selection-tree").count(),1);
+ await importFixture(page);
+ const hierarchyRows=await page.locator("#selection-tree .tree-row").allTextContents();
+ for(const name of ["root","bodyBone","eyesBone","emptyBone","body","eyes","emptySlot"])
+  assert.ok(hierarchyRows.some(label=>label.trim()===name),"imported Spine hierarchy is missing "+name+": "+JSON.stringify(hierarchyRows));
+ // Exercise the current tree-driven workflow: select two real Spine slots,
+ // generate one connected clipping attachment, and validate the downloaded ZIP.
+ const bodySlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="body"]');
+ const eyesSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="eyes"]');
+ assert.equal(await page.locator("#do-all").isDisabled(),true,
+  "Make Mask must remain disabled when multiple possible targets have not been selected");
+ await bodySlot.check();
+ await eyesSlot.check();
+ assert.equal(await page.locator("#do-all").isDisabled(),false,"Make Mask must enable after selecting real slots");
+ const outDir=await mkdtemp(resolve(tmpdir(),"spine-mask-connected-"));
+ const downloadPromise=page.waitForEvent("download",{timeout:30000});
+ await page.locator("#do-all").click();
+ const download=await downloadPromise;
+ const result=await saveZip(download,outDir);
+ assert.ok(result.clip.vertexCount>=3);
+ assert.match(await page.locator("#summary").textContent(),/ONE CLIPPING MASK/);
+ // Atlas regression: the nested Spine path is packed as region "fr" in TOTAL_WIN.png.
+ await page.reload({waitUntil:"domcontentloaded"});
+ await importAtlasFixture(page);
+ const atlasSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="btn_again"]');
+ await atlasSlot.check();
+ const atlasOutDir=await mkdtemp(resolve(tmpdir(),"spine-mask-atlas-"));
+ const atlasDownloadPromise=page.waitForEvent("download",{timeout:30000});
+ await page.locator("#do-all").click();
+ const atlasDownload=await atlasDownloadPromise;
+ const atlasZip=await saveAtlasZip(atlasDownload,atlasOutDir);
+ assert.ok(atlasZip.entries.includes("images/TOTAL_WIN.png"),"packed page PNG must be preserved in ZIP");
+ assert.ok(atlasZip.entries.includes("images/total win.atlas"),"atlas metadata must be preserved in ZIP");
+ assert.equal(atlasZip.exported.skins[0].attachments.btn_again.fr.path,"fr",
+  "exported attachment path must target the packed atlas region name");
+ assert.equal(atlasZip.exported.slots.find(slot=>slot.attachment==="clip")?.attachment,"clip");
+ // Empty and malformed bone hierarchies must be diagnosed in the real UI.
+ for (const fixture of [
+  {name:"empty-bones",bones:[],diagnostic:/no bones/i},
+  {name:"missing-parent",bones:[{name:"bodyBone",parent:"missing-root"}],diagnostic:/missing parent missing-root/i}
+ ]) {
+  const invalidPage=await browser.newPage({viewport:{width:1440,height:900}});
+  await invalidPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+  await invalidPage.waitForFunction(()=>document.documentElement.dataset.spineMaskReady==="true");
+  const invalidSkeleton=skeleton();
+  invalidSkeleton.bones=fixture.bones;
+  await invalidPage.locator("#project-files").setInputFiles({
+   name:fixture.name+".json",mimeType:"application/json",
+   buffer:Buffer.from(JSON.stringify(invalidSkeleton))
+  });
+  await invalidPage.waitForFunction(()=>(
+   document.querySelector("#selection-tree")?.textContent||""
+  ).includes("Invalid bone hierarchy"));
+  const diagnostic=await invalidPage.locator("#selection-tree").innerText();
+  assert.match(diagnostic,fixture.diagnostic,
+   "the imported "+fixture.name+" hierarchy must explain the invalid structure");
+  assert.equal(await invalidPage.locator("#do-all").isDisabled(),true,
+   "Make Mask must stay disabled for an invalid bone hierarchy");
+  await invalidPage.close();
+ }
+ // Native .spine import is covered by the licensed-server contract test; this browser test focuses on hierarchy and atlas UI.
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({
+  workflow:"tree-selected-two-slots-one-connected-mask",
+  importedRows:hierarchyRows,
+  clippingSlots:result.exported.slots.filter(slot=>slot.attachment==="clip").length,
+  vertices:result.clip.vertexCount,weightedVertices:result.clip.vertices.length,
+  atlasZipEntries:atlasZip.entries
+ }));
+}finally{
+ await browser.close();
+ await new Promise(resolve=>server.close(resolve));
+}
