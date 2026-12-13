@@ -244,6 +244,7 @@ try{
  ]) {
   const invalidPage=await browser.newPage({viewport:{width:1440,height:900}});
   await invalidPage.goto("http://127.0.0.1:4173/Spine-Mask-Tool/",{waitUntil:"domcontentloaded"});
+  await invalidPage.waitForFunction(()=>document.documentElement.dataset.spineMaskReady==="true");
   const invalidSkeleton=skeleton();
   invalidSkeleton.bones=fixture.bones;
   await invalidPage.locator("#project-files").setInputFiles({
