@@ -33,8 +33,10 @@
     const image=value.imageData||value;
     if(image instanceof ImageData){const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(image,0,0);return c;}
     if(image.data&&Number.isFinite(image.width)&&Number.isFinite(image.height)){
+      const pixels=window.SpinePixelData?.toRgba(image.data,image.width,image.height,value.name);
+      if(!pixels)throw Error('PSD pixel normalizer failed to load.');
       const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
-      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(image.data),image.width,image.height),0,0);return c;
+      c.getContext('2d').putImageData(new ImageData(pixels,image.width,image.height),0,0);return c;
     }
     if(image.canvas instanceof HTMLCanvasElement)return image.canvas;
     return null;
