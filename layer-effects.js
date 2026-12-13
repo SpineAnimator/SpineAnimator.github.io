@@ -121,7 +121,7 @@
     for(let dy=-whole;dy<=whole;dy++){
       const horizontalRadius=Math.floor(Math.sqrt(Math.max(0,radius*radius-dy*dy)));
       const edgeDistance=Math.sqrt((horizontalRadius+1)*(horizontalRadius+1)+dy*dy);
-      const edgeWeight=fraction>0?clamp(radius+0.5-edgeDistance):0;
+      const edgeWeight=fraction>0?clamp(radius+1-edgeDistance):0;
       for(let y=0;y<height;y++){
         const sourceY=y+dy;
         if(sourceY<0||sourceY>=height)continue;
