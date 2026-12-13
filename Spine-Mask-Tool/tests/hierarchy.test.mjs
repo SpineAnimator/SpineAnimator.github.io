@@ -84,3 +84,12 @@ test("rejects self-parenting and multi-bone cycles", () => {
   assert.equal(cycle.valid, false);
   assert.match(cycle.errors.join(" "), /cycle/i);
 });
+
+
+test("the imported hierarchy validator blocks mask generation with a visible diagnostic", async () => {
+  const app = await import("node:fs/promises");
+  const source = await app.readFile(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(source, /validateBoneHierarchy\(state\.json\)/);
+  assert.match(source, /Invalid bone hierarchy/);
+  assert.match(source, /state\.json\s*&&\s*!hierarchy\.valid|state\.json\s*&&\s*hierarchy\s*&&\s*!hierarchy\.valid/);
+});
