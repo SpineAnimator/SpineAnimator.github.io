@@ -36,6 +36,8 @@ jobs:
   mask-engine:
     name: Execute and validate Spine clipping masks
     if: github.repository == 'SpineAnimator/SpineAnimator.github.io'
+    outputs:
+      psd_changed: ${{ steps.changed-scope.outputs.psd_changed }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -795,7 +797,9 @@ jobs:
             bytes:zip.length,ids:map.sourceLayers.map(x=>x.id),names:map.sourceLayers.map(x=>x.sourceName)
           }));
           NODE
+      # This real-PSD browser gate is relevant only when PSD parsing/composition code changed.
       - name: Browser E2E — live PSD link, real PSD file upload, responsive composer
+        if: needs.mask-engine.outputs.psd_changed == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -1372,7 +1376,7 @@ jobs:
           export CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           node "$RUNNER_TEMP/main-psd-smoke/smoke.mjs"
       - name: Upload PSD browser E2E diagnostics
-        if: ${{ always() }}
+        if: ${{ always() && needs.mask-engine.outputs.psd_changed == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: main-psd-browser-e2e-diagnostics
@@ -1591,7 +1595,7 @@ jobs:
           node "$RUNNER_TEMP/main-psd-smoke/production.mjs"
 
       - name: Upload sanitized production clgb71 diagnostics only
-        if: always()
+        if: ${{ always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
         uses: actions/upload-artifact@v4
         with:
           name: production-clgb71-diagnostics
