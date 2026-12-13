@@ -1,18 +1,28 @@
 (function(root){
   'use strict';
+  function premultipliedChannel(value, alpha, mode){
+    return mode === 'premultiplied' ? value : value * alpha;
+  }
   function compareRGBA(reference,candidate,options={}){
     if(!reference||!candidate||reference.length!==candidate.length||reference.length===0||reference.length%4!==0)
       throw new TypeError('RGBA pixel buffers must be non-empty and equal length');
     const meanTolerance=Number.isFinite(options.meanTolerance)?options.meanTolerance:0.02;
     const pixelTolerance=Number.isFinite(options.pixelTolerance)?options.pixelTolerance:0.02;
     const channelTolerance=Number.isFinite(options.channelTolerance)?options.channelTolerance:12;
+    const referenceAlphaMode=options.referenceAlphaMode||'straight';
+    const candidateAlphaMode=options.candidateAlphaMode||'straight';
+    if(!['straight','premultiplied'].includes(referenceAlphaMode)||
+       !['straight','premultiplied'].includes(candidateAlphaMode))
+      throw new TypeError('RGBA alpha mode must be straight or premultiplied');
     let total=0,changed=0;
     const pixels=reference.length/4;
     for(let i=0;i<reference.length;i+=4){
       let max=0;
       const alphaA=reference[i+3]/255,alphaB=candidate[i+3]/255;
       for(let c=0;c<3;c++){
-        const delta=Math.abs(reference[i+c]*alphaA-candidate[i+c]*alphaB);
+        const channelA=premultipliedChannel(reference[i+c],alphaA,referenceAlphaMode);
+        const channelB=premultipliedChannel(candidate[i+c],alphaB,candidateAlphaMode);
+        const delta=Math.abs(channelA-channelB);
         total+=delta;
         if(delta>max)max=delta;
       }
