@@ -192,3 +192,15 @@ test("published page references the current hierarchy-driven app bundle", () => 
   assert.match(html, /app\.js\?v=spine-mesh-hierarchy-weighted-20261213/);
   assert.match(html, /id="selection-tree"/);
 });
+
+
+test("native Spine writes require an explicit Apply action and never run automatically", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="apply-to-spine"[^>]*disabled[^>]*>Apply to Spine Editor/);
+  assert.match(app, /function updateApplyButton\(\)/);
+  assert.match(app, /\$\("apply-to-spine"\)\.addEventListener\("click"/);
+  assert.doesNotMatch(app, /function queueBridgeWrite\(\)/);
+  assert.doesNotMatch(app, /queueBridgeWrite\(\)/);
+  assert.equal((app.match(/writeToEditor\(\+\+bridgeWriteEpoch\)/g) || []).length, 1);
+});
