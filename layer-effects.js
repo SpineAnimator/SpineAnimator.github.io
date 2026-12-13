@@ -115,31 +115,38 @@
   function dilateAlpha(source,width,height,radius){
     if(radius<=0)return source;
     const whole=Math.floor(radius),fraction=radius-whole;
-    function pass(input,w,h,horizontal){
-      const output=new Float32Array(input.length),lineLength=horizontal?w:h,lineCount=horizontal?h:w;
-      for(let line=0;line<lineCount;line++){
-        const deque=new Int32Array(lineLength+1);let head=0,tail=0,right=-1;
-        const at=i=>horizontal?line*w+i:i*w+line;
-        for(let i=0;i<lineLength;i++){
-          const left=i-whole,rightBound=i+whole;
-          while(right<rightBound&&right+1<lineLength){
+    if(width*height*Math.max(1,whole*2+1)>250000000)
+      throw new Error('dropShadow spread exceeds the safe processing budget');
+    const output=new Float32Array(source.length),deque=new Int32Array(width);
+    for(let dy=-whole;dy<=whole;dy++){
+      const horizontalRadius=Math.floor(Math.sqrt(Math.max(0,radius*radius-dy*dy)));
+      const edgeDistance=Math.sqrt((horizontalRadius+1)*(horizontalRadius+1)+dy*dy);
+      const edgeWeight=fraction>0?clamp(radius+0.5-edgeDistance):0;
+      for(let y=0;y<height;y++){
+        const sourceY=y+dy;
+        if(sourceY<0||sourceY>=height)continue;
+        const row=sourceY*width,outRow=y*width;
+        let head=0,tail=0,right=-1;
+        for(let x=0;x<width;x++){
+          const left=x-horizontalRadius,rightBound=x+horizontalRadius;
+          while(right<rightBound&&right+1<width){
             right++;
-            const value=input[at(right)];
-            while(tail>head&&input[at(deque[tail-1])]<=value)tail--;
+            const value=source[row+right];
+            while(tail>head&&source[row+deque[tail-1]]<=value)tail--;
             deque[tail++]=right;
           }
           while(head<tail&&deque[head]<left)head++;
-          let value=tail>head?input[at(deque[head])]:0;
-          if(fraction>0){
-            if(left-1>=0)value=Math.max(value,input[at(left-1)]*fraction);
-            if(rightBound+1<lineLength)value=Math.max(value,input[at(rightBound+1)]*fraction);
+          const value=tail>head?source[row+deque[head]]:0;
+          if(value>output[outRow+x])output[outRow+x]=value;
+          if(edgeWeight>0){
+            const edgeLeft=x-horizontalRadius-1,edgeRight=x+horizontalRadius+1;
+            if(edgeLeft>=0)output[outRow+x]=Math.max(output[outRow+x],source[row+edgeLeft]*edgeWeight);
+            if(edgeRight<width)output[outRow+x]=Math.max(output[outRow+x],source[row+edgeRight]*edgeWeight);
           }
-          output[at(i)]=value;
         }
       }
-      return output;
     }
-    return pass(pass(source,width,height,true),width,height,false);
+    return output;
   }
   function measure(effectValue,resolutionScale){
     const object=effectValue&&typeof effectValue==='object'&&Object.prototype.hasOwnProperty.call(effectValue,'value');
