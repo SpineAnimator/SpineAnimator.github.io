@@ -635,10 +635,10 @@ jobs:
             grep -Fq '<main class="app-shell">' "$RUNNER_TEMP/mask-tool.html" || return 1
             grep -Fq 'id="quick-from-spine"' "$RUNNER_TEMP/mask-tool.html" || return 1
             grep -Fq 'id="do-all"' "$RUNNER_TEMP/mask-tool.html" || return 1
-            grep -Fq 'id="quick-install-bridge"' "$RUNNER_TEMP/mask-tool.html" || return 1
+            grep -Fq 'id="selection-tree"' "$RUNNER_TEMP/mask-tool.html" || return 1
+            grep -Fq 'id="project-files"' "$RUNNER_TEMP/mask-tool.html" || return 1
             grep -Fq 'id="linux-result-link"' "$RUNNER_TEMP/mask-tool.html" || return 1
-            # Accept the current versioned app URL instead of pinning one release's cache key.
-            grep -Eq 'src="[.]/app[.]js[?]v=[A-Za-z0-9._-]+"' "$RUNNER_TEMP/mask-tool.html" || return 1
+            grep -Fq 'app.js?v=spine-mesh-hierarchy-weighted-20261213' "$RUNNER_TEMP/mask-tool.html" || return 1
             for asset in app.js core.js linux-api.js; do
               curl -fLsS --max-time 15 \
                 "https://spineanimator.github.io/Spine-Mask-Tool/$asset?check=$GITHUB_SHA" \
@@ -649,6 +649,10 @@ jobs:
             grep -Fq 'parseSpineAtlas(await file.text())' "$RUNNER_TEMP/mask-app.js" || return 1
             grep -Fq 'atlas-region-page-textures' "$RUNNER_TEMP/mask-app.js" || return 1
             grep -Fq 'export function parseSpineAtlas' "$RUNNER_TEMP/mask-core.js" || return 1
+            grep -Fq 'export function resolveMeshGeometry' "$RUNNER_TEMP/mask-core.js" || return 1
+            grep -Fq 'export function validateBoneHierarchy' "$RUNNER_TEMP/mask-core.js" || return 1
+            grep -Fq 'export function buildSpineHierarchy' "$RUNNER_TEMP/mask-core.js" || return 1
+            grep -Fq 'weightedMaskVertices' "$RUNNER_TEMP/mask-core.js" || return 1
             return 0
           }
           VERIFIED=0
@@ -719,8 +723,12 @@ jobs:
           node --check "$RUNNER_TEMP/spine-scripts-anatomy/anatomy-gate.mjs"
           node "$RUNNER_TEMP/spine-scripts-anatomy/anatomy-gate.mjs"
 
-      - name: Browser smoke — upload PNG, generate mask, select target, download JSON
+      - name: Browser E2E — live multi-object Make Mask and weighted Mesh
         shell: bash
+        timeout-minutes: 8
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-smoke/node_modules/playwright/index.mjs
+          SPINE_MASK_TEST_URL: https://spineanimator.github.io/Spine-Mask-Tool/
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/mask-smoke"
@@ -730,223 +738,8 @@ jobs:
             "$RUNNER_TEMP/mask-smoke/node_modules/.bin/playwright" install chromium
           fi
           export CHROME_PATH
-          cat > "$RUNNER_TEMP/mask-smoke/smoke.mjs" <<'NODE'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          import { execFileSync } from 'node:child_process';
-          import os from 'node:os';
-          import path from 'node:path';
-          import { chromium } from 'playwright';
-          const opts={headless:true,args:['--no-sandbox','--disable-dev-shm-usage']};
-          if(process.env.CHROME_PATH) opts.executablePath=process.env.CHROME_PATH;
-          const browser=await chromium.launch(opts);
-          const page=await browser.newPage({acceptDownloads:true});
-          const pageErrors=[];
-          page.on('pageerror',err=>pageErrors.push(err.message));
-          const url='https://spineanimator.github.io/Spine-Mask-Tool/';
-          try {
-            const response=await page.goto(url,{waitUntil:'load',timeout:45000});
-            assert.equal(response.status(),200,'Mask Tool page must return 200');
-            await page.waitForFunction(()=>document.getElementById('status')?.textContent.includes('Open a Spine project'),{timeout:30000});
-            assert.equal(await page.locator('#quick-from-spine').isVisible(),true,'Simple From Spine is hidden');
-            assert.equal(await page.locator('#do-all').isVisible(),true,'Simple Make all is hidden');
-            assert.equal(await page.locator('#quick-install-bridge').isVisible(),true,'Unconnected Simple installer missing');
-            assert.equal(await page.locator('#linux-result-link').isHidden(),true);
-            const simpleSurface=await page.evaluate(()=>{
-              const hidden=['.chips','.fields','.control-panel','.file-zone','.preview-head',
-                '.preview-meta','.actions','.status-line','.quick-bridge-status','.quick-hint','.version'];
-              return {agentMode:document.body.classList.contains('agent-mode'),
-                hidden:hidden.every(selector=>{
-                  const e=document.querySelector(selector);
-                  return !e||getComputedStyle(e).display==='none'||getComputedStyle(e).visibility==='hidden';
-                }),
-                text:document.body.innerText};
-            });
-            assert.equal(simpleSurface.agentMode,false,'Simple must be the default mode');
-            assert.equal(simpleSurface.hidden,true,'Simple mode must hide explanatory and advanced text');
-            assert.match(simpleSurface.text,/Spine Mask Tool/,'Logo missing');
-            assert.match(simpleSurface.text,/Agents/,'Agent toggle must remain available');
-            assert.match(simpleSurface.text,/Make Mask/,'Main action button missing');
-            assert.match(simpleSurface.text,/Download one-click installer|Update Bridge/,'One-click installer button missing');
-            assert.doesNotMatch(simpleSurface.text,/Drop files|No image supplied|One clipping mask|Spine Editor Bridge/,
-              'Simple mode must not show explanatory copy outside buttons and logo');
-            await page.locator('#agent-toggle').click();
-            await page.waitForFunction(()=>document.body.classList.contains('agent-mode'));
-            assert.equal(await page.locator('#open-editor').isVisible(),true,'Agents UI should remain available');
-            const ui=await page.evaluate(()=>{
-              const main=document.querySelector('.app-shell');
-              const panels=document.querySelector('.panels');
-              const preview=document.querySelector('.preview-panel');
-              const controls=document.querySelector('.control-panel');
-              const css=getComputedStyle(document.body);
-              return {
-                checker:css.backgroundImage.includes('linear-gradient'),
-                dark:css.backgroundColor==='rgb(26, 26, 26)',
-                columns:getComputedStyle(panels).gridTemplateColumns.split(' ').length,
-                order:preview.getBoundingClientRect().left<controls.getBoundingClientRect().left,
-                square:getComputedStyle(document.querySelector('#generate')).borderRadius==='0px',
-                shell:main!==null
-              };
-            });
-            assert.deepEqual(ui,{checker:true,dark:true,columns:2,order:true,square:true,shell:true});
-            console.log('MASK_TOOL_SPINE_RESIZE_LAYOUT_PASS');
-            const png64=await page.evaluate(()=>{
-              const c=document.createElement('canvas');c.width=112;c.height=56;
-              const ctx=c.getContext('2d');
-              ctx.clearRect(0,0,112,56);ctx.fillStyle='#ffb320';
-              ctx.fillRect(6,5,34,45);ctx.clearRect(15,12,18,12);ctx.clearRect(15,31,18,13);
-              ctx.fillRect(55,7,42,41);ctx.clearRect(64,17,25,22);
-              ctx.fillRect(106,1,4,3);
-              return c.toDataURL('image/png').split(',')[1];
-            });
-            const png=Buffer.from(png64,'base64');
-            await page.locator('#files').setInputFiles([{name:'image.png',mimeType:'image/png',buffer:png}]);
-            await page.waitForFunction(()=>document.getElementById('source-name')?.textContent.includes('image.png'));
-            const [makeMaskZipDownload]=await Promise.all([
-              page.waitForEvent('download'),page.locator('#generate').click()
-            ]);
-            await page.waitForFunction(()=>document.getElementById('summary')?.textContent.startsWith('ONE CLIPPING MASK'),{timeout:30000});
-            const primaryZipPath=path.join(os.tmpdir(),'mask-ui-test-complete-spine.zip');
-            await makeMaskZipDownload.saveAs(primaryZipPath);
-            const primaryZipBytes=fs.readFileSync(primaryZipPath);
-            assert.ok(primaryZipBytes.subarray(0,4).equals(Buffer.from([0x50,0x4b,0x03,0x04])),
-              'Explicit Make Mask must first download a complete Spine ZIP');
-            const primaryZipEntries=execFileSync('unzip',['-Z1',primaryZipPath],{encoding:'utf8'}).trim().split(/\r?\n/);
-            assert.ok(primaryZipEntries.includes('image-mask.json'),'Make Mask ZIP must contain its Spine JSON');
-            assert.ok(primaryZipEntries.includes('images/image.png'),'Make Mask ZIP must preserve the source texture');
-            console.log('MASK_TOOL_PRIMARY_MAKE_MASK_ZIP_PASS '+JSON.stringify(primaryZipEntries));
-            assert.equal(await page.locator('#download-json').isEnabled(),true);
-            const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#download-json').click()]);
-            const out=path.join(os.tmpdir(),'mask-ui-test.json');
-            await download.saveAs(out);
-            const single=JSON.parse(fs.readFileSync(out,'utf8'));
-            const newSlot=single.slots.find(s=>s.name.startsWith('auto_mask_'));
-            assert.ok(newSlot);
-            const clip=single.skins[0].attachments[newSlot.name].clip;
-            assert.equal(clip.type,'clipping');assert.equal(clip.end,'image');
-            assert.ok(clip.vertexCount>10);assert.equal(clip.vertices.length,clip.vertexCount*2);
-            // No rendering may use the connector/slit pixels as visible coverage.
-            const previewAlpha=await page.locator('#preview').evaluate(el=>{
-              const c=el.getContext('2d'),rgba=c.getImageData(0,0,el.width,el.height).data;
-              const pixel=(x,y)=>rgba[(y*el.width+x)*4+3];
-              return {gap:pixel(48,28),bHole:pixel(20,17),oHole:pixel(76,28),
-                b:pixel(10,10),o:pixel(60,10),dot:pixel(107,2)};
-            });
-            assert.equal(previewAlpha.gap,0,'Invisible bridge leaked into browser preview');
-            assert.equal(previewAlpha.bHole,0,'B hole became opaque');
-            assert.equal(previewAlpha.oHole,0,'O hole became opaque');
-            assert.ok(previewAlpha.b>0&&previewAlpha.o>0&&previewAlpha.dot>0);
-            assert.equal(await page.locator('#download-spine-zip').isEnabled(),true);
-            console.log('MASK_TOOL_INVISIBLE_PREVIEW_PASS');
-            assert.equal(await page.locator('#native-preview').isEnabled(),true);
-            let submittedZip=null;
-            const targetBase='https://spine-mask-native-gateway.vladyslavchaplygin.workers.dev';
-            await page.route(targetBase+'/**',async route=>{
-              const req=route.request(),u=new URL(req.url());
-              console.log('MOCK_GATEWAY_CALL',req.method(),u.pathname);
-              const cors={
-                'Access-Control-Allow-Origin':'https://spineanimator.github.io',
-                'Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS',
-                'Access-Control-Allow-Headers':'authorization,content-type'
-              };
-              if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers:cors});return;}
-              if(u.pathname==='/v1/sessions'&&req.method()==='POST'){
-                await route.fulfill({status:201,contentType:'application/json',headers:cors,
-                  body:JSON.stringify({id:'00000000-0000-4000-8000-000000000001',uploadToken:'upload_secret',resultToken:'read_secret'})});return;
-              }
-              if(u.pathname.endsWith('/input')&&req.method()==='PUT'){
-                submittedZip=req.postDataBuffer();
-                await route.fulfill({status:202,contentType:'application/json',headers:cors,body:'{"status":"queued"}'});return;
-              }
-              if(u.pathname.endsWith('/result')&&req.method()==='GET'){
-                await route.fulfill({status:200,contentType:'image/png',headers:cors,body:png});return;
-              }
-              await route.fulfill({status:404,headers:cors,body:'{}'});
-            });
-            assert.equal(await page.locator('#highlight-edges').isChecked(),true);
-            assert.equal(await page.locator('input[type=range]').count(),0);
-            const agent=await page.evaluate(()=>{
-              const api=window.SpineMaskAgentControl;
-              if(!api)return {ready:false};
-              const before=api.getHighlightEdges();
-              api.setHighlightEdges(false);
-              const off=api.getHighlightEdges();
-              api.setHighlightEdges(true);
-              const on=api.getHighlightEdges();
-              return {ready:true,before,off,on};
-            });
-            assert.deepEqual(agent,{ready:true,before:true,off:false,on:true});
-            await page.waitForFunction(()=>!document.querySelector('#generate').disabled,{timeout:30000});
-            console.log('MASK_TOOL_AGENT_CHECKBOX_PASS');
-            await page.locator('#native-preview').click();
-            try {
-              await page.waitForFunction(()=>document.getElementById('native-result')?.hidden===false,null,{timeout:20000});
-            } catch (err) {
-              console.log('NATIVE_BROWSER_DEBUG',{
-                message:await page.locator('#native-status').textContent(),
-                uploadedBytes:submittedZip?.length||0,errors:pageErrors
-              });
-              throw err;
-            }
-            assert.ok(submittedZip,'native upload is missing');
-            function entryAt(buf,offset){
-              assert.equal(buf.readUInt32LE(offset),0x04034b50,'invalid ZIP local header');
-              const size=buf.readUInt32LE(offset+18),nameLen=buf.readUInt16LE(offset+26),
-                extraLen=buf.readUInt16LE(offset+28),name=buf.subarray(offset+30,offset+30+nameLen).toString();
-              const start=offset+30+nameLen+extraLen;
-              return {name,content:buf.subarray(start,start+size),next:start+size};
-            }
-            const one=entryAt(submittedZip,0),two=entryAt(submittedZip,one.next);
-            assert.equal(one.name,'scene.json');
-            assert.equal(two.name,'images/fill.png');
-            assert.ok(two.content.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
-            const fillAlpha=await page.evaluate(async encoded=>{
-              const raw=atob(encoded),input=new Uint8Array(raw.length);
-              for(let i=0;i<raw.length;i++)input[i]=raw.charCodeAt(i);
-              const bitmap=await createImageBitmap(new Blob([input],{type:'image/png'}));
-              const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
-              const context=c.getContext('2d');context.drawImage(bitmap,0,0);
-              const data=context.getImageData(0,0,c.width,c.height).data;
-              const alpha=(x,y)=>data[(y*c.width+x)*4+3];
-              return {gap:alpha(48,28),bHole:alpha(20,17),oHole:alpha(76,28),
-                left:alpha(10,10),right:alpha(60,10)};
-            },two.content.toString('base64'));
-            assert.equal(fillAlpha.gap,0,'Uploaded Spine texture contains bridge pixels');
-            assert.equal(fillAlpha.bHole,0);
-            assert.equal(fillAlpha.oHole,0);
-            assert.ok(fillAlpha.left>0&&fillAlpha.right>0,'Both visible letters must survive');
-            console.log('MASK_TOOL_INVISIBLE_NATIVE_TEXTURE_PASS');
+          node Spine-Mask-Tool/tests/ui.e2e.mjs
 
-            const [packageDownload]=await Promise.all([
-              page.waitForEvent('download'),page.locator('#download-spine-zip').click()
-            ]);
-            const savedZip=path.join(os.tmpdir(),'mask-complete-spine.zip');
-            await packageDownload.saveAs(savedZip);
-            const saved=fs.readFileSync(savedZip);
-            const downloadedScene=entryAt(saved,0);
-            const downloadedFill=entryAt(saved,downloadedScene.next);
-            assert.equal(downloadedScene.name,'image-mask.json');
-            assert.equal(downloadedFill.name,'images/image.png');
-            assert.ok(downloadedFill.content.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
-            const preservedScene=JSON.parse(downloadedScene.content.toString('utf8'));
-            assert.ok(preservedScene.slots.some(slot=>slot.name.startsWith('auto_mask_')));
-            console.log('MASK_TOOL_FULL_SPINE_PROJECT_ZIP_PASS');
-            const nativeScene=JSON.parse(one.content.toString());
-            assert.equal(nativeScene.skins[0].attachments.mask.clip.type,'clipping');
-            assert.equal(nativeScene.skins[0].attachments.mask.clip.end,'fill');
-            assert.equal(nativeScene.skins[0].attachments.fill.fill.path,'fill');
-            assert.equal(await page.locator('#native-image').getAttribute('src')!==null,true);
-            console.log('MASK_TOOL_NATIVE_BROWSER_HANDOFF_PASS');
-            // The current artist UI is the full-scene connected eyedropper. The
-            // connected multi-slot and packed-atlas workflows are exercised by
-            // Spine-Mask-Tool/tests/ui.e2e.mjs in the mask-engine gate; do not
-            // fall through to the retired selection-tree/per-slot UI contract.
-            assert.deepEqual(pageErrors,[]);
-            console.log('MASK_TOOL_BROWSER_E2E_PASS', {url});
-          } finally {await browser.close();}
-          NODE
-          node "$RUNNER_TEMP/mask-smoke/smoke.mjs"
-      # Regression gate: preserves repeated original names while technical IDs remain unique.
       - name: One-shot duplicate PSD source-layer name preservation diagnostic
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[source-layer-map-e2e]') }}
         timeout-minutes: 2

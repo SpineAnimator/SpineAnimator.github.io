@@ -4,7 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import {execFileSync} from "node:child_process";
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
-const browser=await chromium.launch({headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+const launchOptions={headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]};
+if(process.env.CHROME_PATH)launchOptions.executablePath=process.env.CHROME_PATH;
+const browser=await chromium.launch(launchOptions);
 const page=await browser.newPage({acceptDownloads:true});
 const errors=[];page.on("pageerror",e=>errors.push(e.message));
 await page.addInitScript(()=>{
@@ -24,7 +26,6 @@ await page.addInitScript(()=>{
 });
 try{
   const url=process.env.SPINE_MASK_TEST_URL||"https://spineanimator.github.io/Spine-Mask-Tool/";
-  const livePages=url.startsWith("https://spineanimator.github.io/");
   const response=await page.goto(url,{waitUntil:"load",timeout:60000});
   assert.equal(response.status(),200);
   await page.waitForFunction(()=>!!window.SpineMaskAgentControl,{timeout:45000});
@@ -133,7 +134,7 @@ try{
     "assert mode!='source' or (j['slots'][0]['name']=='auto_mask_multi' and j['slots'][0]['bone']=='root')",
     "print('FIRST_MAKE_MASK_EXPORT_PASS',mode,generated,len(clips))"
   ].join("; ");
-  execFileSync("python3",["-c",py,zipPath,livePages?"pages":"source"],{stdio:"inherit"});
+  execFileSync("python3",["-c",py,zipPath,"source"],{stdio:"inherit"});
   // Re-import the first generated ZIP, then perform Make Mask again on that project.
   await page.locator("#project-files").setInputFiles(zipPath);
   await page.waitForFunction(()=>/loaded/i.test(document.querySelector("#status")?.textContent||""),{timeout:30000});
@@ -167,7 +168,7 @@ try{
     "assert len(clips)==len(expected_ends) and {a['end'] for a in clips}==expected_ends, 'repeat Make Mask duplicated or lost clipping attachments: '+repr(clips)",
     "print('REPEAT_MAKE_MASK_REIMPORT_NO_DUPLICATES_PASS',mode,generated,len(clips))"
   ].join("; ");
-  execFileSync("python3",["-c",repeatPy,secondZipPath,livePages?"pages":"source"],{stdio:"inherit"});
+  execFileSync("python3",["-c",repeatPy,secondZipPath,"source"],{stdio:"inherit"});
   // Exercise real Mesh UV-triangle rasterization and weighted clipping output.
   const meshScene={
     skeleton:{spine:"4.3.26",width:64,height:64,images:"./images/"},
