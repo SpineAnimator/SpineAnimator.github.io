@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSpineHierarchy } from "../core.js";
+import { buildSpineHierarchy, validateBoneHierarchy } from "../core.js";
 
 test("lists every bone and slot, including slots with no attachments", () => {
   const tree = buildSpineHierarchy({
@@ -36,4 +36,51 @@ test("supports legacy object-form skins and reports slots with missing bones", (
   });
   assert.equal(tree.orphanSlots[0].name, "orphan");
   assert.equal(tree.orphanSlots[0].attachments[0].type, "region");
+});
+
+
+test("rejects an empty or missing bone hierarchy", () => {
+  assert.equal(validateBoneHierarchy({ bones: [] }).valid, false);
+  assert.match(validateBoneHierarchy({ bones: [] }).errors.join(" "), /no bones/i);
+  assert.equal(validateBoneHierarchy({}).valid, false);
+});
+
+test("accepts a valid hierarchy with multiple roots and nested bones", () => {
+  const result = validateBoneHierarchy({ bones: [
+    { name: "root" },
+    { name: "arm", parent: "root" },
+    { name: "weapon" }
+  ] });
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.roots, ["root", "weapon"]);
+  assert.deepEqual(result.errors, []);
+});
+
+test("rejects duplicate bone names and missing parent references", () => {
+  const duplicate = validateBoneHierarchy({ bones: [
+    { name: "root" }, { name: "root" }
+  ] });
+  assert.equal(duplicate.valid, false);
+  assert.match(duplicate.errors.join(" "), /duplicate/i);
+
+  const orphan = validateBoneHierarchy({ bones: [
+    { name: "arm", parent: "missing" }
+  ] });
+  assert.equal(orphan.valid, false);
+  assert.match(orphan.errors.join(" "), /missing parent/i);
+});
+
+test("rejects self-parenting and multi-bone cycles", () => {
+  const self = validateBoneHierarchy({ bones: [
+    { name: "root", parent: "root" }
+  ] });
+  assert.equal(self.valid, false);
+  assert.match(self.errors.join(" "), /cycle|itself/i);
+
+  const cycle = validateBoneHierarchy({ bones: [
+    { name: "a", parent: "b" },
+    { name: "b", parent: "a" }
+  ] });
+  assert.equal(cycle.valid, false);
+  assert.match(cycle.errors.join(" "), /cycle/i);
 });
