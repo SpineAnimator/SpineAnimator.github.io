@@ -574,6 +574,62 @@ function intersects(points) {
   }
   return false;
 }
+export function validateBoneHierarchy(json) {
+  const bones = json && Array.isArray(json.bones) ? json.bones : null;
+  const errors = [];
+  if (!bones || bones.length === 0) {
+    return { valid: false, errors: ["Skeleton has no bones array or the bone hierarchy is empty."], roots: [] };
+  }
+
+  const byName = new Map();
+  for (let index = 0; index < bones.length; index++) {
+    const bone = bones[index];
+    if (!bone || typeof bone !== "object" || Array.isArray(bone) ||
+        typeof bone.name !== "string" || !bone.name.trim()) {
+      errors.push("Bone at index " + index + " has no valid name.");
+      continue;
+    }
+    if (byName.has(bone.name)) errors.push("Duplicate bone name: " + bone.name + ".");
+    else byName.set(bone.name, bone);
+    if (bone.parent != null && bone.parent !== "" && typeof bone.parent !== "string")
+      errors.push("Bone " + bone.name + " has an invalid parent reference.");
+  }
+
+  const roots = [];
+  for (const [name, bone] of byName) {
+    const parent = bone.parent;
+    if (parent == null || parent === "") roots.push(name);
+    else if (typeof parent === "string" && !byName.has(parent))
+      errors.push("Bone " + name + " references missing parent " + parent + ".");
+    else if (parent === name)
+      errors.push("Bone " + name + " cannot be its own parent (cycle detected).");
+  }
+
+  const reportedCycles = new Set();
+  for (const name of byName.keys()) {
+    const path = new Set();
+    let current = name;
+    while (current && byName.has(current)) {
+      if (path.has(current)) {
+        const cycle = [...path].sort().join(" -> ");
+        if (!reportedCycles.has(cycle)) {
+          reportedCycles.add(cycle);
+          errors.push("Bone parent cycle detected: " + cycle + ".");
+        }
+        break;
+      }
+      path.add(current);
+      const parent = byName.get(current).parent;
+      if (typeof parent !== "string" || !parent) break;
+      current = parent;
+    }
+  }
+
+  if (!roots.length && byName.size && !errors.some(error => /cycle/i.test(error)))
+    errors.push("Bone hierarchy has no root bone.");
+  return { valid: errors.length === 0, errors: [...new Set(errors)], roots };
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
