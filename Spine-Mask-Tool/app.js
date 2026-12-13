@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } from "./core.js?v=atlas-region-textures-20261209";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, validateBoneHierarchy, parseSpineAtlas, findAtlasRegion } from "./core.js?v=bone-hierarchy-validation-20261213";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
@@ -133,6 +133,7 @@ function sourceForChoice(c) {
   return { image, file: pageCandidates[0].file, atlas: match.atlas, region };
 }
 function setTargets() {
+  const hierarchy = state.json ? validateBoneHierarchy(state.json) : null;
   const choices = state.json ? availableRegions(state.json) : [];
   const imagePicker = $("image-source");
   imagePicker.replaceChildren();
@@ -153,6 +154,7 @@ function setTargets() {
   if (state.json && choices.length === 0)
     status("Skeleton loaded, but no region attachments found. Provide a region attachment in Spine.", true);
   renderSelectionTree();
+  return hierarchy;
 }
 
 function boneMap(){return new Map((state.json?.bones||[]).map(b=>[b.name,b]));}
@@ -198,6 +200,8 @@ function renderSelectionTree(){
 function multiplyMatrix(a,b){return[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
 function invertMatrix(m){const z=m[0]*m[3]-m[1]*m[2];if(Math.abs(z)<1e-10)throw Error("Invalid bone transform.");const a=m[3]/z,b=-m[1]/z,c=-m[2]/z,d=m[0]/z;return[a,b,c,d,-a*m[4]-c*m[5],-b*m[4]-d*m[5]];}
 function setupBoneMatrices(){
+ const hierarchy = validateBoneHierarchy(state.json);
+ if (!hierarchy.valid) throw Error("Invalid bone hierarchy: " + hierarchy.errors.join(" "));
  const bones=boneMap(),cache=new Map(),active=new Set();
  const get=name=>{
   if(cache.has(name))return cache.get(name);
@@ -516,11 +520,13 @@ async function addFiles(fileList, fromBridge = false) {
         $("bridge-setup").open=true;
       }
     }
-    setTargets();
+    const hierarchy = setTargets();
     selectSource();
     if (state.binary && !state.json && convertError)
       status("Native Spine conversion: "+convertError+" · Install Bridge or choose a JSON export with images.",true);
     else if (state.binary && !state.json) status("Binary .spine / .skel needs conversion. Import from Spine Editor using the Bridge, or supply its exported JSON with region PNGs.", true);
+    else if (state.json && hierarchy && !hierarchy.valid)
+      status("Spine JSON loaded, but mask generation is disabled. Invalid bone hierarchy: " + hierarchy.errors.join(" "), true);
     else if (state.json) status("Spine JSON loaded. Select a region and generate its clipping mask.");
     else if (state.images.length) status("Image loaded. A new Spine 4.3 skeleton with one clipping attachment will be created.");
     else status("No Spine JSON or region image found. Select a project ZIP, folder or exported Spine JSON with images.", true);
