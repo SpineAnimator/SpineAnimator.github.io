@@ -86,60 +86,68 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
+  function boxBlurAxis(source,width,height,radius,horizontal){
+    if(radius<=0)return source;
+    const output=new Float32Array(source.length);
+    const lineLength=horizontal?width:height,lineCount=horizontal?height:width;
+    const kernel=radius*2+1;
+    for(let line=0;line<lineCount;line++){
+      let sum=0;
+      const at=index=>horizontal?line*width+index:index*width+line;
+      for(let k=-radius;k<=radius;k++)if(k>=0&&k<lineLength)sum+=source[at(k)];
+      for(let position=0;position<lineLength;position++){
+        output[at(position)]=sum/kernel;
+        const remove=position-radius,add=position+radius+1;
+        if(remove>=0)sum-=source[at(remove)];
+        if(add<lineLength)sum+=source[at(add)];
+      }
+    }
+    return output;
+  }
   function boxBlurAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const temp=new Float32Array(source.length),out=new Float32Array(source.length);
-    const kernel=radius*2+1;
-    for(let y=0;y<height;y++){
-      let sum=0;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<width)sum+=source[y*width+k];
-      for(let x=0;x<width;x++){
-        temp[y*width+x]=sum/kernel;
-        const remove=x-radius,add=x+radius+1;
-        if(remove>=0)sum-=source[y*width+remove];
-        if(add<width)sum+=source[y*width+add];
-      }
-    }
-    for(let x=0;x<width;x++){
-      let sum=0;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<height)sum+=temp[k*width+x];
-      for(let y=0;y<height;y++){
-        out[y*width+x]=sum/kernel;
-        const remove=y-radius,add=y+radius+1;
-        if(remove>=0)sum-=temp[remove*width+x];
-        if(add<height)sum+=temp[add*width+x];
-      }
-    }
-    return out;
+    const first=Math.floor(radius/2),second=radius-first;
+    const radii=[first,second].filter(value=>value>0);
+    let output=source;
+    for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,true);
+    for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,false);
+    return output;
   }
   function dilateAlpha(source,width,height,radius){
     if(radius<=0)return source;
     const whole=Math.floor(radius),fraction=radius-whole;
-    function pass(input,w,h,horizontal){
-      const output=new Float32Array(input.length),lineLength=horizontal?w:h,lineCount=horizontal?h:w;
-      for(let line=0;line<lineCount;line++){
-        const deque=new Int32Array(lineLength+1);let head=0,tail=0,right=-1;
-        const at=i=>horizontal?line*w+i:i*w+line;
-        for(let i=0;i<lineLength;i++){
-          const left=i-whole,rightBound=i+whole;
-          while(right<rightBound&&right+1<lineLength){
+    if(width*height*Math.max(1,whole*2+1)>250000000)
+      throw new Error('dropShadow spread exceeds the safe processing budget');
+    const output=new Float32Array(source.length),deque=new Int32Array(width);
+    for(let dy=-whole;dy<=whole;dy++){
+      const horizontalRadius=Math.floor(Math.sqrt(Math.max(0,radius*radius-dy*dy)));
+      const edgeDistance=Math.sqrt((horizontalRadius+1)*(horizontalRadius+1)+dy*dy);
+      const edgeWeight=fraction>0?clamp(radius+1-edgeDistance):0;
+      for(let y=0;y<height;y++){
+        const sourceY=y+dy;
+        if(sourceY<0||sourceY>=height)continue;
+        const row=sourceY*width,outRow=y*width;
+        let head=0,tail=0,right=-1;
+        for(let x=0;x<width;x++){
+          const left=x-horizontalRadius,rightBound=x+horizontalRadius;
+          while(right<rightBound&&right+1<width){
             right++;
-            const value=input[at(right)];
-            while(tail>head&&input[at(deque[tail-1])]<=value)tail--;
+            const value=source[row+right];
+            while(tail>head&&source[row+deque[tail-1]]<=value)tail--;
             deque[tail++]=right;
           }
           while(head<tail&&deque[head]<left)head++;
-          let value=tail>head?input[at(deque[head])]:0;
-          if(fraction>0){
-            if(left-1>=0)value=Math.max(value,input[at(left-1)]*fraction);
-            if(rightBound+1<lineLength)value=Math.max(value,input[at(rightBound+1)]*fraction);
+          const value=tail>head?source[row+deque[head]]:0;
+          if(value>output[outRow+x])output[outRow+x]=value;
+          if(edgeWeight>0){
+            const edgeLeft=x-horizontalRadius-1,edgeRight=x+horizontalRadius+1;
+            if(edgeLeft>=0)output[outRow+x]=Math.max(output[outRow+x],source[row+edgeLeft]*edgeWeight);
+            if(edgeRight<width)output[outRow+x]=Math.max(output[outRow+x],source[row+edgeRight]*edgeWeight);
           }
-          output[at(i)]=value;
         }
       }
-      return output;
     }
-    return pass(pass(source,width,height,true),width,height,false);
+    return output;
   }
   function measure(effectValue,resolutionScale){
     const object=effectValue&&typeof effectValue==='object'&&Object.prototype.hasOwnProperty.call(effectValue,'value');
