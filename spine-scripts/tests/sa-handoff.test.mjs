@@ -37,6 +37,11 @@ test('SA source envelope preserves original PSD identity, duplicate names, hidde
  assert.equal(envelope.compositeAudit.status,'exact');
 });
 
+test('SA source envelope rejects a hidden attachment even if it is selected',async()=>{
+ const hidden=input();hidden.layers[0].visible=false;
+ await assert.rejects(createSourceEnvelope(hidden),/only visible layers may be raster attachments/);
+});
+
 test('SA source envelope rejects invalid PSD signature and unsupported/mismatched sources',async()=>{
  const bad=input();bad.fileBytes=new Uint8Array([1,2,3,4,0,1,0,0]);
  await assert.rejects(createSourceEnvelope(bad),/PSD or PSB signature/);

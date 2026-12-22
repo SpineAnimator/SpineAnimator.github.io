@@ -20,7 +20,11 @@ assert.ok(html.includes('Pixel-level equivalence is not certified'),'pixel-level
 assert.ok(html.includes('Real PSB compatibility remains experimental'),'PSB support must remain qualified');
 assert.ok(html.includes('app.js?v=20261206b'),'app.js cache key must match the reviewed source');
 assert.ok(!html.includes('GitHub + Photoshop'),'misleading Photoshop branding must be absent');
-assert.ok(!/checked/.test(inputTag('ignoreHidden')),'hidden layers must be retained by default');
+assert.match(inputTag('ignoreHidden'),/checked disabled/,'hidden layers and folders must always be excluded');
+assert.ok(html.includes('./visibility-policy.js?v=20261222a'),'mandatory hidden-layer policy module must load before the PSD parser');
+assert.ok(app.includes('getLayerExclusionReason(layer,parentVisible,inheritedExcludedReason)'),'hidden folder exclusion must be enforced during tree traversal');
+assert.ok(app.includes('shouldIncludeAttachment(x,selectionOnly)'),'selection-only must not bypass visibility');
+assert.ok(handoff.includes('only visible layers may be raster attachments'),'SA handoff must reject hidden PNG attachments');
 assert.ok(!/checked/.test(inputTag('ignoreBackground')),'background layer must be retained by default');
 assert.ok(!/checked/.test(inputTag('trimWhitespace')),'source geometry must not be trimmed by default');
 assert.match(inputTag('padding'),/value="0"/,'default export padding must be zero');
