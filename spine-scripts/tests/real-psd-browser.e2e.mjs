@@ -1528,8 +1528,8 @@ try {
   assert.equal(referenceShadowParity.activeShadowCount, 1, 'independent PSD fixture must contain one enabled Drop Shadow');
   assert.ok(referenceShadowParity.applied.includes('dropShadow'), 'Drop Shadow rasterizer must apply the independent PSD effect');
   assert.deepEqual(referenceShadowParity.unsupported, [], 'independent PSD Drop Shadow parameters must be supported');
-  assert.ok(referenceShadowParity.best.matchRatio >= 0.87,
-    'real PSD Drop Shadow render must reach at least 87 percent composite parity; observed ' + referenceShadowParity.best.matchRatio);
+  assert.ok(referenceShadowParity.best.matchRatio >= 0.95,
+    'real PSD Drop Shadow render must reach at least 95 percent composite parity; observed ' + referenceShadowParity.best.matchRatio);
   assert.equal(state.previewVisible, true, 'real PSD composite preview must be visible');
   assert.match(state.layers, /38 raster/, 'pinned PSD must retain all 38 source raster layers; observed count: ' + (state.dropShadowDiagnostic?.summary?.layerCount ?? 'unknown'));
   assert.equal(state.dropShadowDiagnostic?.summary?.layerCount, 38, 'diagnostic must preserve all source layers');
@@ -1601,8 +1601,8 @@ try {
     assert.equal(state.warningVisible, false, 'a source that passes visual parity must have no export warning: ' + state.warning);
     assert.equal(state.animateDisabled, false, 'a source that passes visual parity must enable animation handoff');
   } else {
-    assert.equal(state.warningVisible, true, 'a source below 87 percent parity must remain visibly blocked');
-    assert.equal(state.animateDisabled, true, 'a source below 87 percent parity must not enable animation handoff');
+    assert.equal(state.warningVisible, true, 'a source below 95 percent parity must remain visibly blocked');
+    assert.equal(state.animateDisabled, true, 'a source below 95 percent parity must not enable animation handoff');
     assert.match(state.warning, /PSD composite/, 'fail-closed warning must identify the composition audit');
   }
   assert.deepEqual(errors, [], 'browser runtime errors must remain empty');
