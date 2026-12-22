@@ -287,15 +287,15 @@
       const best=forward.visualMismatchOver2<=reverse.visualMismatchOver2
         ?{...forward,direction:'forward',canvas:forwardCanvas}
         :{...reverse,direction:'reverse',canvas:reverseCanvas};
-      const visualEquivalent=best.visualMismatchOver2Ratio<=0.13&&best.visualMeanAbsoluteChannelDelta<=5.1;
+      const visualEquivalent=best.visualMismatchOver2Ratio<=0.05&&best.visualMeanAbsoluteChannelDelta<=5.1;
       const auditStatus=best.mismatchPixels===0?'exact':visualEquivalent?'equivalent':'mismatch';
       rendered=best.canvas;
       compositeAudit={status:auditStatus,mismatchPixels:best.mismatchPixels,mismatchRatio:best.mismatchRatio,
         visualMismatchPixels:best.visualMismatchPixels,visualMismatchOver2Ratio:best.visualMismatchOver2Ratio,
         visualMeanAbsoluteChannelDelta:best.visualMeanAbsoluteChannelDelta,maxChannelDelta:best.maxChannelDelta,
         direction:best.direction,candidates:{forward,reverse},width:psd.width,height:psd.height,
-        comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 87% pixel agreement gate'};
-      if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 87% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
+        comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 95% pixel agreement gate'};
+      if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 95% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
       if(window.__SA_DEBUG_PSD__===true){
         const rawForward=renderLayerOrder(debugRawLayers),rawReverse=renderLayerOrder(debugRawLayers.slice().reverse());
         const rawForwardAudit=audit(rawForward),rawReverseAudit=audit(rawReverse);
