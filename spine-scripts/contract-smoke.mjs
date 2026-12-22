@@ -18,7 +18,7 @@ assert.ok(html.includes('Parser provenance:'),'visible parser provenance note is
 assert.ok(html.includes('no external image editor is invoked'),'UI must not imply external editor execution');
 assert.ok(html.includes('Pixel-level equivalence is not certified'),'pixel-level parity must remain unclaimed');
 assert.ok(html.includes('Real PSB compatibility remains experimental'),'PSB support must remain qualified');
-assert.ok(html.includes('app.js?v=20261206b'),'app.js cache key must match the reviewed source');
+assert.ok(html.includes('app.js?v=20261222a'),'app.js cache key must match the reviewed source');
 assert.ok(!html.includes('GitHub + Photoshop'),'misleading Photoshop branding must be absent');
 assert.match(inputTag('ignoreHidden'),/checked disabled/,'hidden layers and folders must always be excluded');
 assert.ok(html.includes('./visibility-policy.js?v=20261222a'),'mandatory hidden-layer policy module must load before the PSD parser');
