@@ -655,6 +655,44 @@
     }
     return { width: psd.width, height: psd.height, composite, layers };
   }
+  // Submit the exported Spine ZIP to the private renderer. Credentials remain
+  // short-lived session tokens; the browser never receives a GitHub credential.
+  async function requestPrivateVideoRender(zipBytes, animationNames) {
+    const archive = 'https://spine-archive.vladyslavchaplygin.workers.dev';
+    const sessionResponse = await fetch(archive + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (!sessionResponse.ok) throw Error('Private render session could not be created (HTTP ' + sessionResponse.status + ')');
+    const session = await sessionResponse.json();
+    if (typeof session.token !== 'string' || session.token.length < 20) throw Error('Private render session response is invalid');
+    const file = new File([zipBytes], 'spine-project.zip', { type: 'application/zip' });
+    if (file.size > 64 * 1024 * 1024) throw Error('Spine ZIP exceeds the 64 MiB private render limit');
+    const form = new FormData(); form.set('file', file, file.name); form.set('purpose', 'private-render-source');
+    const upload = await fetch(archive + '/api/assets/catbox', { method: 'POST', headers: { authorization: 'Bearer ' + session.token }, body: form });
+    if (!upload.ok) throw Error('Private Spine ZIP upload failed (HTTP ' + upload.status + ')');
+    const source = await upload.json();
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', zipBytes)), b => b.toString(16).padStart(2, '0')).join('');
+    if (source.visibility !== 'private' || source.verified !== true || source.sha256 !== digest || typeof source.url !== 'string')
+      throw Error('Private ZIP upload did not pass SHA-256 read-back verification');
+    const created = await fetch(archive + '/api/private-render-jobs', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session.token },
+      body: JSON.stringify({ sourceUrl: source.url, sourceSha256: digest, animations: animationNames })
+    });
+    if (!created.ok) throw Error('Private video render could not be queued (HTTP ' + created.status + ')');
+    let job = await created.json();
+    const deadline = Date.now() + 45 * 60 * 1000;
+    while (Date.now() < deadline) {
+      if (job.status === 'ready' && Array.isArray(job.videos) && job.videos.length) return job.videos;
+      if (job.status === 'failed') throw Error(job.error || 'Private video render failed');
+      message('Spine ZIP ready. Rendering video previews (' + String(job.status || 'queued') + ')…');
+      await new Promise(resolve => setTimeout(resolve, Math.max(5000, Math.min(15000, Number(job.pollAfterMs) || 7000))));
+      const poll = await fetch(archive + '/api/private-render-jobs/' + encodeURIComponent(job.jobId), {
+        headers: { authorization: 'Bearer ' + session.token }, cache: 'no-store'
+      });
+      if (!poll.ok) throw Error('Private video render status failed (HTTP ' + poll.status + ')');
+      job = await poll.json();
+    }
+    throw Error('Private video render exceeded the 45-minute wait limit');
+  }
+
   // The AI model may time out on complex PSDs. This explicitly labelled
   // technical motion preserves every original source layer at frame zero.
   // It is not an artistic animation or a substitute for the user's prompt.
@@ -714,7 +752,14 @@
       downloadURL = URL.createObjectURL(new Blob([result.bytes], { type: 'application/zip' }));
       $('download').href = downloadURL;
       $('download').hidden = false;
-      message('ZIP ready. Check animations in Spine Editor 4.3 before production.');
+      message('ZIP ready. Starting private Chromium/FFmpeg video render…');
+      requestPrivateVideoRender(result.bytes, animationAudit.animationNames).then(videos => {
+        showChatVideoPreviews(videos);
+        message('MP4/WebM previews are ready. Check the result in Spine Editor 4.3 before production.');
+      }).catch(error => {
+        console.warn('PRIVATE_SPINE_VIDEO_RENDER_FAILED', error);
+        message('ZIP ready. Video preview unavailable: ' + (error?.message || String(error)));
+      });
     } catch (error) {
       const detail = error?.name === 'AbortError' ? '15-second network timeout' :
         (error?.message || String(error));
@@ -734,6 +779,8 @@
   const chatWelcome = $('chat-welcome');
   let chatStatusBubble = null;
   let chatResultBubble = null;
+  let chatVideoBubble = null;
+  const chatVideoObjectUrls = new Set();
   function chatAppend(text, kind) {
     const value = String(text || '').trim();
     if (!value || !chatHistory) return null;
@@ -763,8 +810,67 @@
   let lastChatSubmittedAt = 0;
   function clearChatResult() {
     if (chatResultBubble) { chatResultBubble.remove(); chatResultBubble = null; }
+    if (chatVideoBubble) { chatVideoBubble.remove(); chatVideoBubble = null; }
+    for (const url of chatVideoObjectUrls) URL.revokeObjectURL(url);
+    chatVideoObjectUrls.clear();
+    const sourcePreview = $('preview');
+    if (sourcePreview) sourcePreview.hidden = false;
     if (chatStatusBubble) { chatStatusBubble.remove(); chatStatusBubble = null; }
   }
+  function safeVideoSource(item) {
+    if (!item || typeof item !== 'object') return null;
+    const format = String(item.format || '').toLowerCase();
+    const mime = format === 'webm' ? 'video/webm' : format === 'mp4' ? 'video/mp4' : '';
+    if (!mime) return null;
+    let src = typeof item.url === 'string' ? item.url : typeof item.src === 'string' ? item.src : '';
+    if (!src && item.blob instanceof Blob) {
+      src = URL.createObjectURL(item.blob); chatVideoObjectUrls.add(src);
+    }
+    if (!src && (item.bytes instanceof ArrayBuffer || ArrayBuffer.isView(item.bytes))) {
+      const blob = new Blob([item.bytes], { type: mime });
+      src = URL.createObjectURL(blob); chatVideoObjectUrls.add(src);
+    }
+    if (!src || !(src.startsWith('blob:') || /^https:\/\//i.test(src))) return null;
+    return { animation: String(item.animation || 'animation').slice(0, 120), format, mime, src };
+  }
+  function showChatVideoPreviews(detail) {
+    const values = Array.isArray(detail) ? detail : Array.isArray(detail?.videos) ? detail.videos : [];
+    const groups = new Map();
+    for (const raw of values) {
+      const item = safeVideoSource(raw); if (!item) continue;
+      if (!groups.has(item.animation)) groups.set(item.animation, []);
+      groups.get(item.animation).push(item);
+    }
+    if (!groups.size || !chatHistory) return false;
+    if (chatVideoBubble) chatVideoBubble.remove();
+    chatVideoBubble = document.createElement('div');
+    chatVideoBubble.className = 'chat-assistant-message chat-video-message';
+    const heading = document.createElement('strong'); heading.textContent = 'Animation previews';
+    chatVideoBubble.appendChild(heading);
+    for (const [animation, sources] of groups) {
+      const card = document.createElement('section'); card.className = 'chat-video-clip';
+      const label = document.createElement('div'); label.className = 'chat-video-label'; label.textContent = animation;
+      const video = document.createElement('video');
+      video.className = 'chat-video-player'; video.controls = true; video.playsInline = true;
+      video.loop = true; video.muted = true; video.preload = 'metadata';
+      const ordered = sources.slice().sort((a, b) => (a.format === 'webm' ? 0 : 1) - (b.format === 'webm' ? 0 : 1));
+      for (const source of ordered) {
+        const tag = document.createElement('source'); tag.src = source.src; tag.type = source.mime; video.appendChild(tag);
+      }
+      card.append(label, video); chatVideoBubble.appendChild(card);
+    }
+    chatHistory.appendChild(chatVideoBubble);
+    document.body.classList.add('has-chat-content');
+    if (chatWelcome) chatWelcome.hidden = true;
+    const sourcePreview = $('preview');
+    if (sourcePreview) sourcePreview.hidden = true;
+    chatVideoBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return true;
+  }
+  // Private video-render integration posts ready URLs here after CI artifacts
+  // have been moved to the authenticated result store. Static posters are not accepted.
+  window.addEventListener('sa:video-preview-ready', event => { showChatVideoPreviews(event.detail); });
+  window.SpineAnimatorVideoPreview = Object.freeze({ show: showChatVideoPreviews });
   function submitChatPrompt() {
     const value = chatPrompt?.value?.trim();
     const now = Date.now();
