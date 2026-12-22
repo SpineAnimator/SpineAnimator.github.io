@@ -299,13 +299,15 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         </div>
         <details class="helper" id="bridge-setup">
           <summary>Bridge setup</summary>
-          <p>Download and open the installer for your operating system:</p>
-          <ul>
-            <li><strong>Windows:</strong> download the EXE and double-click it.</li>
-            <li><strong>macOS:</strong> extract the ZIP and double-click <strong>INSTALL.command</strong>.</li>
-            <li><strong>Linux:</strong> extract the TAR.GZ and double-click <strong>INSTALL.desktop</strong>.</li>
-          </ul>
-          <p>The installer registers the local host, prepares a dedicated browser profile and loads the extension automatically. No terminal commands, Python setup, developer mode or manual extension loading are required. The original Chrome profile is not modified.</p>
+          <div id="bridge-install-instructions">
+            <p>Download and open the installer selected for your operating system:</p>
+            <ul>
+              <li><strong>Windows:</strong> download the EXE and double-click it.</li>
+              <li><strong>macOS:</strong> extract the ZIP and double-click <strong>INSTALL.command</strong>.</li>
+              <li><strong>Linux:</strong> extract the TAR.GZ and double-click <strong>INSTALL.desktop</strong>.</li>
+            </ul>
+            <p>The installer registers the local host, prepares a dedicated browser profile and loads the extension automatically. No terminal commands, Python setup, developer mode or manual extension loading are required. The original Chrome profile is not modified.</p>
+          </div>
           <p>Save the Spine project before importing it. The bridge reads the saved project and its referenced images, not unsaved editor memory. macOS Gatekeeper or Windows SmartScreen may show the standard OS confirmation because the installers are not signed with a paid publisher certificate.</p>
         </details>
       </div>
