@@ -659,6 +659,11 @@
   // short-lived session tokens; the browser never receives a GitHub credential.
   async function requestPrivateVideoRender(zipBytes, animationNames) {
     const archive = 'https://spine-archive.vladyslavchaplygin.workers.dev';
+    const healthResponse = await fetch(archive + '/api/health', { cache: 'no-store' });
+    if (!healthResponse.ok) throw Error('Private video service health check failed (HTTP ' + healthResponse.status + ')');
+    const health = await healthResponse.json();
+    if (health.privateVideoRenderConfigured !== true)
+      throw Error('Private video previews are not enabled on the server yet. Your Spine ZIP is ready to download.');
     const sessionResponse = await fetch(archive + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (!sessionResponse.ok) throw Error('Private render session could not be created (HTTP ' + sessionResponse.status + ')');
     const session = await sessionResponse.json();
