@@ -113,15 +113,6 @@
     for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,false);
     return output;
   }
-  function boxBlurAlpha(source,width,height,radius){
-    if(radius<=0)return source;
-    const first=Math.floor(radius/2),second=radius-first;
-    const radii=[first,second].filter(value=>value>0);
-    let output=source;
-    for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,true);
-    for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,false);
-    return output;
-  }
   function dilateAlpha(source,width,height,radius){
     if(radius<=0)return source;
     const whole=Math.floor(radius),fraction=radius-whole;
