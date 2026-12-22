@@ -282,7 +282,7 @@ try {
           effectAddedAlphaSum += effectAwareAlpha[index] - manualAlpha[index];
         }
       }
-      const effectAwareAlphaAudit = {
+      const effectAwareAlphaAuditSummary = {
         effectsAppliedLayerCount, effectsUnsupportedCount, effectRasterizationErrorCount,
         effectUnionChangedPixels, effectAddedCoveragePixels, effectAddedAlphaSum,
         layerStackAlphaPixels: effectAwareAlphaPixels,
@@ -395,12 +395,12 @@ try {
       const effectAwareAlphaAudit = (() => {
         if (!mergedAlpha || mergedAlpha.length !== effectAwareAlpha.length * 4) return null;
         let mismatchPixels = 0, mismatchOver1Pixels = 0, deltaSum = 0, maxAlphaDelta = 0;
-        let effectAwareAlphaPixels = 0, mergedAlphaPixels = 0;
+        let effectAwareAlphaPixelCount = 0, mergedAlphaPixelCount = 0;
         for (let pixel = 0; pixel < effectAwareAlpha.length; pixel++) {
           const actual = mergedAlpha[pixel * 4 + 3];
           const expected = effectAwareAlpha[pixel];
-          if (expected > 0) effectAwareAlphaPixels++;
-          if (actual > 0) mergedAlphaPixels++;
+          if (expected > 0) effectAwareAlphaPixelCount++;
+          if (actual > 0) mergedAlphaPixelCount++;
           const delta = Math.abs(actual - expected);
           if (delta) mismatchPixels++;
           if (delta > 1) mismatchOver1Pixels++;
@@ -409,7 +409,7 @@ try {
         }
         return {
           ...effectAwareAlphaStats, mismatchPixels, mismatchOver1Pixels,
-          effectAwareAlphaPixels, mergedAlphaPixels,
+          effectAwareAlphaPixels: effectAwareAlphaPixelCount, mergedAlphaPixels: mergedAlphaPixelCount,
           meanAbsoluteAlphaDelta: deltaSum / effectAwareAlpha.length,
           maxAlphaDelta
         };
