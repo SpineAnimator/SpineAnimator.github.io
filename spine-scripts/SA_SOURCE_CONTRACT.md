@@ -61,6 +61,18 @@ The Pages workflow has an opt-in, bounded two-layer fixture for the live generat
 
 ## Source-map preservation rule — 2026-12-08
 
-Animation-selection settings never remove source records. The `ignoreHidden` option excludes hidden layers from the animation attachments only; hidden raster and group records, including descendants of hidden groups, remain in `sourceLayers` with their original names, indices, visibility, group paths and bounds. The `ignoreBackground` option likewise excludes the Background attachment from animation while retaining its source record with `excludedReason: "background-layer"`. Hidden records excluded by the animation setting carry `excludedReason: "hidden-layer"`.
+Animation-selection settings never remove source records. The mandatory hidden-layer policy excludes hidden layers and all descendants of hidden groups from animation attachments while retaining their source records in `sourceLayers` with original names, indices, visibility, group paths and bounds. The `ignoreBackground` option likewise excludes the Background attachment from animation while retaining its source record with `excludedReason: "background-layer"`. Hidden records carry `excludedReason: "hidden-layer"`.
 
 The complete source map is provenance, not an animation-selection list. Do not interpret `selected: false` or `excludedReason` as permission to delete or rewrite a source record. Regression coverage lives in `tests/source-map-preservation.test.mjs`.
+
+## Mandatory hidden-layer exclusion — PhotoshopToSpine v7.87 parity — 2026-12-22
+
+The first-party browser PSD parser enforces the same non-optional hidden-layer behavior as `PhotoshopToSpine-v7.87-hidden-layers-and-folders-excluded.jsx`:
+
+- Every hidden PSD raster layer is excluded from PNG attachments and the animation request.
+- A hidden group/folder excludes its complete descendant subtree. Child layers remain excluded even if they are individually selected and `Selection only` is enabled.
+- The `ignoreHidden` UI control is checked and disabled; there is no user setting or legacy preference that can re-enable hidden layers.
+- Hidden groups, raster layers and their descendants remain in `sourceLayers` for provenance only, preserving source names, source indices, visibility, group paths and bounds, with `excludedReason: "hidden-layer"`.
+- `sa-handoff.js` independently rejects every raster attachment whose `visible` field is not `true`. The planner and ZIP generator therefore receive visible attachments only.
+
+The browser route continues to parse PSD/PSB with `ag-psd`; it mirrors v7.87's visibility policy and does not execute Photoshop JSX. Tests for the visibility helper, source map, selection filtering and handoff guard run in the Spine Scripts CI workflow.
