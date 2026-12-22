@@ -155,7 +155,9 @@ test("Bridge setup uses the matching OS installer and keeps reconnect automatic"
   assert.match(app, /beginBridgeInstall\(event\)/);
   assert.match(app, /bridge-install-instructions/,
     "the current OS installation steps must be displayed in the page");
-  assert.match(app, /window\.addEventListener\(["']message["']/,\n    "the Bridge must listen for extension readiness messages");\n  assert.match(app, /connectEditor\(true\)/,
+  assert.match(app, /window\.addEventListener\(["']message["']/, 
+    "the Bridge must listen for extension readiness messages");
+  assert.match(app, /connectEditor\(true\)/,
     "the installed extension must reconnect and import without a second manual connection step");
   assert.match(html, /id=["']bridge-install-instructions["']/);
 });
