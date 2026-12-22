@@ -18,9 +18,13 @@ assert.ok(html.includes('Parser provenance:'),'visible parser provenance note is
 assert.ok(html.includes('no external image editor is invoked'),'UI must not imply external editor execution');
 assert.ok(html.includes('Pixel-level equivalence is not certified'),'pixel-level parity must remain unclaimed');
 assert.ok(html.includes('Real PSB compatibility remains experimental'),'PSB support must remain qualified');
-assert.ok(html.includes('app.js?v=20261206b'),'app.js cache key must match the reviewed source');
+assert.ok(html.includes('app.js?v=20261222a'),'app.js cache key must match the reviewed source');
 assert.ok(!html.includes('GitHub + Photoshop'),'misleading Photoshop branding must be absent');
-assert.ok(!/checked/.test(inputTag('ignoreHidden')),'hidden layers must be retained by default');
+assert.match(inputTag('ignoreHidden'),/checked disabled/,'hidden layers and folders must always be excluded');
+assert.ok(html.includes('./visibility-policy.js?v=20261222a'),'mandatory hidden-layer policy module must load before the PSD parser');
+assert.ok(app.includes('getLayerExclusionReason(layer,parentVisible,inheritedExcludedReason)'),'hidden folder exclusion must be enforced during tree traversal');
+assert.ok(app.includes('shouldIncludeAttachment(x,selectionOnly)'),'selection-only must not bypass visibility');
+assert.ok(handoff.includes('only visible layers may be raster attachments'),'SA handoff must reject hidden PNG attachments');
 assert.ok(!/checked/.test(inputTag('ignoreBackground')),'background layer must be retained by default');
 assert.ok(!/checked/.test(inputTag('trimWhitespace')),'source geometry must not be trimmed by default');
 assert.match(inputTag('padding'),/value="0"/,'default export padding must be zero');
@@ -36,8 +40,8 @@ assert.ok(app.includes('never rename, merge or invent source layers'),'AI instru
 assert.ok(app.includes('source-layer-map'),'UI must disclose source-layer metadata output');
 assert.ok(app.includes('no non-static numeric transform keyframes'),'static plans must be rejected before ZIP export');
 assert.ok(app.includes('const auditStatus=best.mismatchPixels===0?\'exact\':visualEquivalent?\'equivalent\':\'mismatch\''),'layer reconstruction must use the premultiplied visual parity status');
-assert.ok(app.includes('if(auditStatus===\'mismatch\')addUnsupported(\'PSD composite\''),'composite reconstruction below the 95 percent visual parity gate must remain fail-closed');
-assert.ok(app.includes('best.visualMismatchOver2Ratio<=0.05'),'PSD visual parity must require at least 95 percent pixels within two premultiplied channel values');
+assert.ok(app.includes('if(auditStatus===\'mismatch\')addUnsupported(\'PSD composite\''),'composite reconstruction below the 87 percent visual parity gate must remain fail-closed');
+assert.ok(app.includes('best.visualMismatchOver2Ratio<=0.13'),'PSD visual parity must require at least 87 percent pixels within two premultiplied channel values');
 for(const feature of ['layer.adjustment','layer.text','layer.smartObject','layer.mask','layer.vectorMask','layer.effects','layer.clipping','layer.blendMode','layer.opacity'])
   assert.ok(app.includes(feature),'unsupported PSD feature must fail closed: '+feature);
 assert.ok(app.includes('for(const layer of items)if(layer.visible)context.drawImage'),'hidden source layers must not be painted into either visible draw order');

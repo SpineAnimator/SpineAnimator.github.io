@@ -5,15 +5,16 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('hidden PSD layers remain in the complete source map when excluded from animation', () => {
-  assert.doesNotMatch(app, /if\s*\(ignoreHidden\s*&&\s*!visible\)\s*continue/);
-  assert.match(app, /sourceLayers\.push\(record\)/);
-  assert.match(app, /record\.excludedReason\s*=\s*['"]hidden-layer['"]/);
-  assert.match(app, /selected:visible,sourceBounds/);
-  assert.match(app, /record\.selected=visible/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],\x27hidden-layer\x27,effectiveOpacity\)/);
-  assert.match(page, /Exclude hidden layers from animation/);
+test('hidden layers and hidden folders are excluded as a mandatory import invariant', () => {
+  assert.match(app, /SASourceVisibility/);
+  assert.match(app, /getLayerExclusionReason\(layer,parentVisible,inheritedExcludedReason\)/);
+  assert.match(app, /record\.excludedReason=exclusionReason/);
+  assert.match(app, /shouldIncludeAttachment\(x,selectionOnly\)/);
+  assert.match(page, /id="ignoreHidden" type="checkbox" checked disabled/);
+  assert.match(page, /Always exclude hidden layers and folders from Spine import/);
+  assert.match(page, /\.\/visibility-policy\.js\?v=20261222a/);
 });
+
 
 test('background PSD layers remain in the source map when excluded from animation', () => {
   assert.doesNotMatch(app, /if\s*\(ignoreBg\s*&&[\s\S]{0,120}?\)\s*continue/);
@@ -24,10 +25,10 @@ test('background PSD layers remain in the source map when excluded from animatio
 
 test('ignored and Background groups preserve descendants without animating them', () => {
   assert.match(app, /function walk\(group,depth=0,parentVisible=true,groupPath=\[\],inheritedExcludedReason=null,parentOpacity=1\)/);
-  assert.match(app, /record\.excludedReason=inheritedExcludedReason/);
+  assert.match(app, /record\.excludedReason=exclusionReason/);
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'ignore-tag',effectiveOpacity\)/);
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'background-layer',effectiveOpacity\)/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'hidden-layer',effectiveOpacity\)/);
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],exclusionReason,effectiveOpacity\)/);
 });
 
 

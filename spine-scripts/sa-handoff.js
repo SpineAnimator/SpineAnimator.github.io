@@ -81,8 +81,12 @@
         fail('raster layers must have unique technical IDs');
       }
       ids.add(layer.id);
-      if (typeof layer.sourceName !== 'string' || !Number.isInteger(layer.sourceIndex) ||
-          typeof layer.visible !== 'boolean') fail('raster source identity metadata is incomplete');
+      if (typeof layer.sourceName !== 'string' || !Number.isInteger(layer.sourceIndex)) {
+        fail('raster source identity metadata is incomplete');
+      }
+      if (layer.visible !== true) {
+        fail('only visible layers may be raster attachments');
+      }
       if (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 255) {
         fail('raster layer opacity is invalid');
       }
