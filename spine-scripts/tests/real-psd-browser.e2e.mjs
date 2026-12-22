@@ -282,16 +282,6 @@ try {
           effectAddedAlphaSum += effectAwareAlpha[index] - manualAlpha[index];
         }
       }
-      const effectAwareAlphaAuditSummary = {
-        effectsAppliedLayerCount, effectsUnsupportedCount, effectRasterizationErrorCount,
-        effectUnionChangedPixels, effectAddedCoveragePixels, effectAddedAlphaSum,
-        layerStackAlphaPixels: effectAwareAlphaPixels,
-        mergedCompositeAlphaPixels: effectMergedAlphaPixels,
-        mismatchPixels: effectAwareMismatchPixels,
-        mismatchOver1Pixels: effectAwareMismatchOver1Pixels,
-        meanAbsoluteAlphaDelta: effectMergedAlpha ? effectAwareDeltaSum / alphaPixelCount : null,
-        maxAlphaDelta: effectAwareMaxDelta
-      };
       const mergedAlphaForOmission = psd.imageData?.data || null;
       const alphaOmissionMetrics = [];
       if (mergedAlphaForOmission) for (let omittedIndex = 0; omittedIndex < alphaLeaves.length; omittedIndex++) {
@@ -392,6 +382,8 @@ try {
         }
         return { histogram, largestMismatchSamples: samples };
       })();
+      effectAwareAlphaStats.effectsAppliedLayerCount = effectAwareAlphaStats.effectLayerCount;
+      effectAwareAlphaStats.effectUnionChangedPixels = effectUnionChangedPixels;
       const effectAwareAlphaAudit = (() => {
         if (!mergedAlpha || mergedAlpha.length !== effectAwareAlpha.length * 4) return null;
         let mismatchPixels = 0, mismatchOver1Pixels = 0, deltaSum = 0, maxAlphaDelta = 0;
