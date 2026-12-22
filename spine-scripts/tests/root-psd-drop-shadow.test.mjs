@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { rasterizeLayerEffects } = require('../../layer-effects.js');
+const { rasterizeLayerEffects, rasterizeLayerMask } = require('../../layer-effects.js');
 const source = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
 
 test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffer', () => {
@@ -64,4 +64,49 @@ test('drop-shadow choke spread follows a circular one-pixel radius', () => {
   assert.equal(alphaAt(centerX + 1, centerY - 1), 0);
   assert.equal(alphaAt(centerX - 1, centerY + 1), 0);
   assert.equal(alphaAt(centerX + 1, centerY + 1), 0);
+});
+
+function maskRgba(values, width, height, extra = {}) {
+  const data = new Uint8ClampedArray(values.length * 4);
+  values.forEach((value, i) => {
+    data[i * 4] = value; data[i * 4 + 1] = value; data[i * 4 + 2] = value;
+    data[i * 4 + 3] = 255;
+  });
+  return { imageData: { data, width, height }, left: 0, top: 0, ...extra };
+}
+function maskSource(alphaValues) {
+  const data = new Uint8ClampedArray(alphaValues.length * 4);
+  alphaValues.forEach((alpha, i) => { data[i * 4 + 3] = alpha; });
+  return data;
+}
+test('bitmap mask multiplies source alpha: black hides, white reveals, gray is partial', () => {
+  const result = rasterizeLayerMask({ data: maskSource([255,255,255]), width: 3, height: 1, mask: maskRgba([0,128,255],3,1) });
+  assert.deepEqual([result.data[3],result.data[7],result.data[11]],[0,128,255]);
+  assert.equal(result.unsupported.length,0);
+});
+test('bitmap mask respects bounds and defaultColor outside its pixels', () => {
+  const result = rasterizeLayerMask({ data: maskSource([255,255,255]), width: 3, height: 1, mask: maskRgba([255],1,1,{left:1,defaultColor:0}) });
+  assert.deepEqual([result.data[3],result.data[7],result.data[11]],[0,255,0]);
+});
+test('bitmap mask respects positionRelativeToLayer offsets', () => {
+  const result = rasterizeLayerMask({ data: maskSource([255,255,255]), width: 3, height: 1, layerLeft:10, layerTop:4, mask: maskRgba([255],1,1,{left:1,positionRelativeToLayer:true,defaultColor:0}) });
+  assert.deepEqual([result.data[3],result.data[7],result.data[11]],[0,255,0]);
+});
+test('bitmap mask density blends with full visibility', () => {
+  const result = rasterizeLayerMask({ data: maskSource([255]), width:1, height:1, mask: maskRgba([0],1,1,{userMaskDensity:0.5}) });
+  assert.equal(result.data[3],128);
+});
+test('disabled bitmap masks are no-ops and feathered masks remain unsupported', () => {
+  const source=maskSource([200]);
+  const disabled=rasterizeLayerMask({data:source,width:1,height:1,mask:maskRgba([0],1,1,{disabled:true})});
+  assert.equal(disabled.data[3],200);
+  const feathered=rasterizeLayerMask({data:source,width:1,height:1,mask:maskRgba([255],1,1,{userMaskFeather:2})});
+  assert.ok(feathered.unsupported.some(item=>/feather/i.test(item)));
+});
+test('bitmap mask normalizes 16-bit and float samples', () => {
+  const source=maskSource([255]);
+  const a=rasterizeLayerMask({data:source,width:1,height:1,mask:{imageData:{data:new Uint16Array([0,0,0,65535]),width:1,height:1}}});
+  const b=rasterizeLayerMask({data:source,width:1,height:1,mask:{imageData:{data:new Float32Array([0.5,0.5,0.5,1]),width:1,height:1}}});
+  assert.equal(a.data[3],0);
+  assert.equal(b.data[3],128);
 });
