@@ -42,7 +42,7 @@ try {
           const p = (y * width + x) * 4;
           pixels[p] = 240; pixels[p + 1] = 180; pixels[p + 2] = 40; pixels[p + 3] = 255;
         }
-        const effects = { dropShadow: { enabled: true, size: 3, distance: 5, choke: 0, angle: 45, opacity: 0.65, color: { r: 0, g: 0, b: 0 } } };
+        const effects = { dropShadow: [ { enabled: true, size: 3, distance: 5, choke: 0, angle: 45, opacity: 0.65, color: { r: 0, g: 0, b: 0 } }, { enabled: true, size: 2, distance: 3, choke: 0, angle: 135, opacity: 0.35, color: { r: 20, g: 30, b: 40 } } ] };
         const result = window.SpineLayerEffects.rasterizeLayerEffects({ width, height, data: pixels, effects });
         const effected = document.createElement('canvas');
         effected.width = result.width; effected.height = result.height;

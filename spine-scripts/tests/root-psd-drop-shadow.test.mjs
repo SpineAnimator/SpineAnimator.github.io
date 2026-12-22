@@ -66,3 +66,22 @@ test('drop-shadow choke spread follows a circular one-pixel radius', () => {
   assert.equal(alphaAt(centerX - 1, centerY + 1), 0);
   assert.equal(alphaAt(centerX + 1, centerY + 1), 0);
 });
+
+test('multiple Photoshop drop shadows are rendered independently from the same source alpha', () => {
+  const pixels = new Uint8ClampedArray([220, 180, 90, 255]);
+  const shadow = {
+    enabled: true, size: 1, distance: 0, choke: 0,
+    angle: 0, opacity: 0.5, color: { r: 0, g: 0, b: 0 }
+  };
+  const result = rasterizeLayerEffects({
+    width: 1, height: 1, data: pixels,
+    effects: { dropShadow: [shadow, { ...shadow }] }
+  });
+  assert.equal(result.width, 7,
+    'two shadows must share one expanded source canvas rather than expanding each other');
+  assert.equal(result.height, 7,
+    'shadow bounds must be based on the source alpha, not a previous shadow result');
+  assert.deepEqual(result.offset, { x: -3, y: -3 });
+  assert.deepEqual([...pixels], [220, 180, 90, 255],
+    'source pixels must remain immutable');
+});

@@ -105,3 +105,20 @@ test('vector-mask rasterizer fails closed when browser canvas is unavailable', (
   assert.equal(result.applied, false);
   assert.equal(result.reason, 'canvas-unavailable');
 });
+
+test('Photoshop text layers with decoded raster pixels are accepted as raster attachments', () => {
+  const inspectStart = appSource.indexOf('function inspectFeatures');
+  const walkStart = appSource.indexOf('function walk', inspectStart);
+  const inspect = appSource.slice(inspectStart, walkStart);
+  assert.match(inspect, /hasRasterizedPixels/);
+  assert.match(inspect, /hasData\(layer\.text\).*&&!hasRasterizedPixels/);
+  assert.match(appSource, /inspectFeatures\(layer,sourceName,!!rawCanvas\)/);
+});
+
+test('Photoshop text layers without decoded raster pixels remain fail-closed', () => {
+  const inspectStart = appSource.indexOf('function inspectFeatures');
+  const walkStart = appSource.indexOf('function walk', inspectStart);
+  const inspect = appSource.slice(inspectStart, walkStart);
+  assert.match(inspect, /hasData\(layer\.text\).*&&!hasRasterizedPixels/);
+  assert.match(appSource, /if\(layer\.adjustment\|\|hasData\(layer\.text\)\|\|hasSmartSource/);
+});

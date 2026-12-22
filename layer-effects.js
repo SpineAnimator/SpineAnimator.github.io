@@ -203,6 +203,7 @@
       output[p]=Math.round(color.r);output[p+1]=Math.round(color.g);output[p+2]=Math.round(color.b);
       output[p+3]=Math.round(alpha*255);
     }
+    const shadowData=new Uint8ClampedArray(output);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const src=(y*width+x)*4,dst=((y+padTop)*outWidth+x+padLeft)*4;
       const sourceAlpha=data[src+3]/255;
@@ -213,7 +214,20 @@
       output[dst+2]=Math.round((data[src+2]*sourceAlpha+output[dst+2]*destAlpha*(1-sourceAlpha))/combined);
       output[dst+3]=Math.round(combined*255);
     }
-    return {data:output,width:outWidth,height:outHeight,offset:{x:-padLeft,y:-padTop}};
+    return {data:output,shadowData,width:outWidth,height:outHeight,offset:{x:-padLeft,y:-padTop}};
+  }
+  function compositeRgbaAt(destination,destinationWidth,source,sourceWidth,sourceHeight,offsetX,offsetY){
+    for(let y=0;y<sourceHeight;y++)for(let x=0;x<sourceWidth;x++){
+      const sourceIndex=(y*sourceWidth+x)*4,sourceAlpha=source[sourceIndex+3]/255;
+      if(sourceAlpha<=0)continue;
+      const destinationIndex=((y+offsetY)*destinationWidth+x+offsetX)*4;
+      const destinationAlpha=destination[destinationIndex+3]/255;
+      const combined=sourceAlpha+destinationAlpha*(1-sourceAlpha);
+      destination[destinationIndex]=Math.round((source[sourceIndex]*sourceAlpha+destination[destinationIndex]*destinationAlpha*(1-sourceAlpha))/combined);
+      destination[destinationIndex+1]=Math.round((source[sourceIndex+1]*sourceAlpha+destination[destinationIndex+1]*destinationAlpha*(1-sourceAlpha))/combined);
+      destination[destinationIndex+2]=Math.round((source[sourceIndex+2]*sourceAlpha+destination[destinationIndex+2]*destinationAlpha*(1-sourceAlpha))/combined);
+      destination[destinationIndex+3]=Math.round(combined*255);
+    }
   }
   function applyLayerOpacity(data,width,height,opacity){
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
@@ -243,13 +257,32 @@
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
-    for(const item of shadows){
-      try{
-        const result=rasterizeDropShadow(data,outputWidth,outputHeight,item.effect,finite(input.resolutionScale,1),Number.isFinite(Number(effects.scale)),finite(input.globalAngle,0));
-        data=result.data;outputWidth=result.width;outputHeight=result.height;
-        offset={x:offset.x+result.offset.x,y:offset.y+result.offset.y};
-        if(!applied.includes('dropShadow'))applied.push('dropShadow');
-      }catch(error){unsupported.push(item.label+': '+String(error.message||error));}
+    if(shadows.length){
+      const shadowSource=new Uint8ClampedArray(data),shadowSourceWidth=outputWidth,shadowSourceHeight=outputHeight;
+      const shadowResults=[];
+      for(const item of shadows){
+        try{
+          const result=rasterizeDropShadow(shadowSource,shadowSourceWidth,shadowSourceHeight,item.effect,
+            finite(input.resolutionScale,1),Number.isFinite(Number(effects.scale)),finite(input.globalAngle,0));
+          shadowResults.push(result);
+          if(!applied.includes('dropShadow'))applied.push('dropShadow');
+        }catch(error){unsupported.push(item.label+': '+String(error.message||error));}
+      }
+      if(shadowResults.length){
+        const left=Math.min(...shadowResults.map(result=>result.offset.x));
+        const top=Math.min(...shadowResults.map(result=>result.offset.y));
+        const right=Math.max(...shadowResults.map(result=>result.offset.x+result.width));
+        const bottom=Math.max(...shadowResults.map(result=>result.offset.y+result.height));
+        outputWidth=right-left;outputHeight=bottom-top;
+        if(outputWidth*outputHeight>64*1024*1024)throw new Error('combined drop-shadow canvas exceeds the pixel limit');
+        const combined=new Uint8ClampedArray(outputWidth*outputHeight*4);
+        for(const result of shadowResults){
+          compositeRgbaAt(combined,outputWidth,result.shadowData,result.width,result.height,
+            result.offset.x-left,result.offset.y-top);
+        }
+        compositeRgbaAt(combined,outputWidth,shadowSource,shadowSourceWidth,shadowSourceHeight,-left,-top);
+        data=combined;offset={x:left,y:top};
+      }
     }
     return {data,width:outputWidth,height:outputHeight,offset,applied,unsupported};
   }

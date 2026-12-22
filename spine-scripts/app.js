@@ -93,11 +93,11 @@
     const hasData=value=>!!value&&(Array.isArray(value)?value.length>0:typeof value==='object'?Object.keys(value).length>0:true);
     const safeId=value=>String(value||'layer').replace(/[^\w.-]/g,'_').slice(0,70)||'layer';
     function addUnsupported(name,reason){unsupported.push(name+': '+reason);}
-    function inspectFeatures(layer,name){
+    function inspectFeatures(layer,name,hasRasterizedPixels=false){
       const reasons=[];
       const blend=String(layer.blendMode||'normal').toLowerCase();
       if(layer.adjustment)addUnsupported(name,'adjustment layers are not supported');
-      if(hasData(layer.text)||hasData(layer.textData)||hasData(layer.typeTool))addUnsupported(name,'text layers are not supported');
+      if((hasData(layer.text)||hasData(layer.textData)||hasData(layer.typeTool))&&!hasRasterizedPixels)addUnsupported(name,'text layers are not supported without decoded raster pixels');
       if(hasData(layer.layerEffects)||hasData(layer.filterMask))addUnsupported(name,'legacy layer effects and filter masks are not supported');
       if(layer.clipping)addUnsupported(name,'clipping masks are not supported');
       if(blend&&!['normal','pass through','passthrough'].includes(blend))addUnsupported(name,'blend mode '+blend+' is not supported');
@@ -153,7 +153,7 @@
         }
         const tagMatch=sourceName.match(/\[(bone|slot|skin|mesh|linkedmesh|clip|overlay|merge|draworder|event)\]/i);
         if(tagMatch)addUnsupported(sourceName,'Legacy layer-export tag ['+tagMatch[1]+'] is not mapped by the browser exporter');
-        inspectFeatures(layer,sourceName);
+        inspectFeatures(layer,sourceName,!!rawCanvas);
         if(isGroup){
           if(hasData(layer.effects))addUnsupported(sourceName,'group layer effects are not supported by the raster attachment renderer');
           if([layer.mask,layer.userMask,layer.realMask,layer.layerMask].some(mask=>hasData(mask)&&mask.disabled!==true))
