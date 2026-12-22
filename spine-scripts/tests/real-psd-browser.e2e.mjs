@@ -226,7 +226,7 @@ try {
           }
         }
       }
-      const effectAwareAlpha = new Uint8ClampedArray(alphaPixelCount);
+      // Reuse effectAwareAlpha populated by compositeAlphaWithLayerEffects above.
       let effectsAppliedLayerCount = 0, effectsUnsupportedCount = 0;
       let effectRasterizationErrorCount = 0, effectUnionChangedPixels = 0;
       let effectAddedCoveragePixels = 0, effectAddedAlphaSum = 0;
