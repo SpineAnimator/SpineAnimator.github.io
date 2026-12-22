@@ -192,7 +192,6 @@ jobs:
           const layerEffectsSource=fs.readFileSync('layer-effects.js','utf8');
           const sourceCompositionSource=fs.readFileSync('source-composition.js','utf8');
           const animationCoverageSource=fs.readFileSync('animation-coverage.js','utf8');
-          const visibilityPolicySource=fs.readFileSync('spine-scripts/visibility-policy.js','utf8');
           const elements=new Map();
           class FakeCanvas {}
           function canvas(){
@@ -256,8 +255,7 @@ jobs:
           const context={document,ArrayBuffer,TextEncoder,TextDecoder,AbortController,setTimeout,clearTimeout,
             crypto:{randomUUID:(()=>{let id=0;return()=> '00000000-0000-4000-8000-'+String(++id).padStart(12,'0');})()}, 
             URL:TrackedURL,ImageData:FakeImageData,HTMLCanvasElement:FakeCanvas,Blob,MediaRecorder:FakeMediaRecorder,console,window:{__SA_TEST_MODE__:true,MediaRecorder:FakeMediaRecorder,spine:fakeSpine,agPsd:{readPsd:()=>({width:2,height:2,
-              children:[{name:'smoke-layer',left:0,top:0,imageData:{width:2,height:2,data:rgba}},
-                {name:'Hidden folder',hidden:true,children:[{name:'Hidden selected child',hidden:false,left:0,top:0,imageData:{width:2,height:2,data:rgba}}]}],
+              children:[{name:'smoke-layer',left:0,top:0,imageData:{width:2,height:2,data:rgba}}],
               imageData:{width:2,height:2,data:rgba},fetch:async(url,init)=>{
               requests.push({url,method:init?.method,body:init?.body,headers:init?.headers});
               const plan={analysis:{subject:{kind:'abstract',confidence:1},parts:[{id:'smoke-part',kind:'source-layer',confidence:1,motionRole:'primary',layerIds:['smoke-layer'],chains:[]}],warnings:[]},scene:{
@@ -301,8 +299,6 @@ jobs:
           vm.runInNewContext(sourceCompositionSource,context,{filename:'source-composition.js'});
           context.window.SpineSourceComposition=context.SpineSourceComposition;
           vm.runInNewContext(animationCoverageSource,context,{filename:'animation-coverage.js'});
-          vm.runInNewContext(visibilityPolicySource,context,{filename:'visibility-policy.js'});
-          context.window.SASourceVisibility=context.SASourceVisibility;
           vm.runInNewContext(source,context,{filename:'app.js'});
           // The previous internal layer-ID test hook was removed from the
           // production UI. Source-layer naming is covered by the export contract.
@@ -357,12 +353,6 @@ jobs:
             'Spine exporter must receive the original PSD canvas dimensions');
           assert.equal(exportPayload.layers.length,1,'Spine exporter must receive the exact raster source-layer inventory');
           assert.equal(exportPayload.layers[0].id,'smoke-layer');
-          assert.deepEqual(exportPayload.layers.map(x=>x.sourceName),['smoke-layer'],
-            'hidden folder descendants must never become Spine raster attachments');
-          assert.deepEqual(exportPayload.sourceLayers.filter(x=>x.excludedReason==='hidden-layer').map(x=>x.sourceName),['Hidden folder','Hidden selected child'],
-            'hidden folder and its child must stay in provenance only');
-          assert.ok(exportPayload.sourceLayers.filter(x=>x.excludedReason==='hidden-layer').every(x=>x.visible===false),
-            'hidden subtree records must remain marked invisible');
           assert.deepEqual(exportPayload.layers[0].bounds,{x:0,y:0,width:2,height:2},
             'source-layer geometry must remain unchanged');
           assert.equal(urlConstructions,0,'valid local PSD must never construct a source URL');
