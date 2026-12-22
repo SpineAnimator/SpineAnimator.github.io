@@ -76,3 +76,8 @@ The first-party browser PSD parser enforces the same non-optional hidden-layer b
 - `sa-handoff.js` independently rejects every raster attachment whose `visible` field is not `true`. The planner and ZIP generator therefore receive visible attachments only.
 
 The browser route continues to parse PSD/PSB with `ag-psd`; it mirrors v7.87's visibility policy and does not execute Photoshop JSX. Tests for the visibility helper, source map, selection filtering and handoff guard run in the Spine Scripts CI workflow.
+
+
+## Composite parity acceptance floor — 2026-12-22
+
+The first-party PSD parser accepts a reconstructed composite as visually equivalent when at least 87% of pixels are within two premultiplied channel values of the PSD merged composite and the mean absolute channel delta remains at or below 5.1. Sources below this floor remain fail-closed: the preview may be inspected, but SA animation handoff is disabled. The independent Drop Shadow fixture uses the same minimum acceptance floor for its render comparison. This threshold does not waive source-layer visibility, provenance, attachment, animation, ZIP or native Spine Editor validation.
