@@ -4,6 +4,7 @@ on:
     branches: ['**']
     paths:
       - 'spine-scripts/**'
+      - 'layer-mask.js'
       - 'robots.txt'
       - 'sitemap.xml'
       - 'index.html'
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - 'spine-scripts/**'
+      - 'layer-mask.js'
       - 'robots.txt'
       - 'sitemap.xml'
       - 'index.html'
@@ -34,6 +36,7 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
+          node --check layer-mask.js
           node --check spine-scripts/app.js
           node --check spine-scripts/visibility-policy.js
       - name: Validate Spine Scripts canonical, social and sitemap metadata

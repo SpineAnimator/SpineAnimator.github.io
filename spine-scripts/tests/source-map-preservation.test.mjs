@@ -37,7 +37,7 @@ test('priority browser PSD parser rasterizes supported layer effects and preserv
   assert.match(app, /window\.SpineLayerEffects/);
   assert.match(app, /rasterizeLayerEffects\(/);
   assert.match(app, /function applyOpacity\(source,opacity\)/);
-  assert.match(app, /applyOpacity\(rawCanvas,Math\.max\(0,Math\.min\(1,effectiveOpacity\)\)\)/);
+  assert.match(app, /attachmentSource=applyOpacity\(attachmentSource,Math\.max\(0,Math\.min\(1,effectiveOpacity\)\)\)/);
   assert.match(app, /parentOpacity=1/);
   assert.match(app, /effectOffset\.x\+attachment\.offset\.x/);
   assert.match(app, /effectOffset\.y\+attachment\.offset\.y/);

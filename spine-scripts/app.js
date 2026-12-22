@@ -98,7 +98,6 @@
       const blend=String(layer.blendMode||'normal').toLowerCase();
       if(layer.adjustment)addUnsupported(name,'adjustment layers are not supported');
       if(hasData(layer.text)||hasData(layer.textData)||hasData(layer.typeTool))addUnsupported(name,'text layers are not supported');
-      if(hasData(layer.mask)||hasData(layer.userMask)||hasData(layer.realMask)||hasData(layer.layerMask))addUnsupported(name,'layer masks are not supported');
       if(hasData(layer.vectorMask)||hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(name,'vector layers or vector masks are not supported');
       if(hasData(layer.layerEffects)||hasData(layer.filterMask))addUnsupported(name,'legacy layer effects and filter masks are not supported');
       if(layer.clipping)addUnsupported(name,'clipping masks are not supported');
@@ -158,16 +157,55 @@
         inspectFeatures(layer,sourceName);
         if(isGroup){
           if(hasData(layer.effects))addUnsupported(sourceName,'group layer effects are not supported by the raster attachment renderer');
+          if([layer.mask,layer.userMask,layer.realMask,layer.layerMask].some(mask=>hasData(mask)&&mask.disabled!==true))
+            addUnsupported(sourceName,'group layer masks are not supported by the raster attachment renderer');
           rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});
           walk(layer,depth+1,visible,[...groupPath,sourceName],null,effectiveOpacity);continue;
         }
+        const activeLayerMasks=[...new Set([layer.mask,layer.userMask,layer.realMask,layer.layerMask].filter(mask=>hasData(mask)&&mask.disabled!==true))];
         if(!rawCanvas){
           if(hasSmartSource)addUnsupported(sourceName,'Smart Object does not expose rasterized pixel content');
+          if(activeLayerMasks.length)addUnsupported(sourceName,'layer mask has no rasterized source pixels');
           if(layer.adjustment||hasData(layer.text)||hasSmartSource||hasData(layer.vectorMask))record.kind='unsupported';
           else record.kind='empty';
           continue;
         }
-        let attachmentSource=applyOpacity(rawCanvas,Math.max(0,Math.min(1,effectiveOpacity))),effectOffset={x:0,y:0};
+        let attachmentSource=rawCanvas;
+        if(activeLayerMasks.length){
+          const maskRenderer=window.SpineLayerMasks;
+          if(!maskRenderer?.applyLayerMaskToRgba){
+            addUnsupported(sourceName,'layer-mask rasterizer failed to load');
+          }else{
+            try{
+              const layerImageData=layer.imageData?.imageData||layer.imageData;
+              let pixels=layerImageData?.data&&layerImageData.width===attachmentSource.width&&layerImageData.height===attachmentSource.height
+                ? new Uint8ClampedArray(layerImageData.data)
+                : attachmentSource.getContext('2d',{willReadFrequently:true}).getImageData(0,0,attachmentSource.width,attachmentSource.height).data;
+              let masksApplied=true;
+              for(const mask of activeLayerMasks){
+                const result=maskRenderer.applyLayerMaskToRgba({
+                  width:attachmentSource.width,height:attachmentSource.height,data:pixels,
+                  layerLeft:left,layerTop:top,mask
+                });
+                if(!result.applied){
+                  addUnsupported(sourceName,'layer mask is not rasterizable: '+(result.reason||'unknown mask format'));
+                  masksApplied=false;break;
+                }
+                pixels=result.data;
+              }
+              if(masksApplied){
+                const masked=document.createElement('canvas');masked.width=attachmentSource.width;masked.height=attachmentSource.height;
+                masked.getContext('2d').putImageData(new ImageData(pixels,masked.width,masked.height),0,0);
+                attachmentSource=masked;
+              }
+            }catch(error){
+              addUnsupported(sourceName,'layer mask rasterization failed: '+String(error?.message||error));
+            }
+          }
+        }
+        attachmentSource=applyOpacity(attachmentSource,Math.max(0,Math.min(1,effectiveOpacity)));
+        if(window.__SA_DEBUG_PSD__===true)debugRawLayers.push({visible,canvas:attachmentSource,bounds:{x:left,y:top,width:attachmentSource.width,height:attachmentSource.height}});
+        let effectOffset={x:0,y:0};
         if(hasData(layer.effects)){
           const rasterizer=window.SpineLayerEffects;
           if(!rasterizer?.rasterizeLayerEffects)throw Error('PSD layer-effect rasterizer failed to load.');
@@ -193,7 +231,6 @@
             width:attachment.bounds.width,height:attachment.bounds.height}};
         record.selected=visible;record.exportId=id;
         flat.push(item);rows.push({type:'layer',item,depth});
-        if(window.__SA_DEBUG_PSD__===true)debugRawLayers.push({visible:item.visible,canvas:rawCanvas,bounds:{x:left,y:top,width:rawCanvas.width,height:rawCanvas.height}});
       }
     }
     walk(psd);
