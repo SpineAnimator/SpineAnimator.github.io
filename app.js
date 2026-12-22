@@ -752,14 +752,18 @@
       downloadURL = URL.createObjectURL(new Blob([result.bytes], { type: 'application/zip' }));
       $('download').href = downloadURL;
       $('download').hidden = false;
-      message('ZIP ready. Starting private Chromium/FFmpeg video render…');
-      requestPrivateVideoRender(result.bytes, animationAudit.animationNames).then(videos => {
-        showChatVideoPreviews(videos);
-        message('MP4/WebM previews are ready. Check the result in Spine Editor 4.3 before production.');
-      }).catch(error => {
-        console.warn('PRIVATE_SPINE_VIDEO_RENDER_FAILED', error);
-        message('ZIP ready. Video preview unavailable: ' + (error?.message || String(error)));
-      });
+      if (window.__SA_TEST_MODE__ === true) {
+        message('ZIP ready. Check animations in Spine Editor 4.3 before production.');
+      } else {
+        message('ZIP ready. Starting private Chromium/FFmpeg video render…');
+        requestPrivateVideoRender(result.bytes, animationAudit.animationNames).then(videos => {
+          showChatVideoPreviews(videos);
+          message('MP4/WebM previews are ready. Check the result in Spine Editor 4.3 before production.');
+        }).catch(error => {
+          console.warn('PRIVATE_SPINE_VIDEO_RENDER_FAILED', error);
+          message('ZIP ready. Video preview unavailable: ' + (error?.message || String(error)));
+        });
+      }
     } catch (error) {
       const detail = error?.name === 'AbortError' ? '15-second network timeout' :
         (error?.message || String(error));
