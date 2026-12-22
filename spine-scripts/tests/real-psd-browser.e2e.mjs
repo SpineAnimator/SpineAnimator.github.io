@@ -282,7 +282,7 @@ try {
           effectAddedAlphaSum += effectAwareAlpha[index] - manualAlpha[index];
         }
       }
-      const effectAwareAlphaAudit = {
+      const effectAwareAlphaAuditSummary = {
         effectsAppliedLayerCount, effectsUnsupportedCount, effectRasterizationErrorCount,
         effectUnionChangedPixels, effectAddedCoveragePixels, effectAddedAlphaSum,
         layerStackAlphaPixels: effectAwareAlphaPixels,
