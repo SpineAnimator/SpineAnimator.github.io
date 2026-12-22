@@ -86,68 +86,60 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
-  function boxBlurAxis(source,width,height,radius,horizontal){
-    if(radius<=0)return source;
-    const output=new Float32Array(source.length);
-    const lineLength=horizontal?width:height,lineCount=horizontal?height:width;
-    const kernel=radius*2+1;
-    for(let line=0;line<lineCount;line++){
-      let sum=0;
-      const at=index=>horizontal?line*width+index:index*width+line;
-      for(let k=-radius;k<=radius;k++)if(k>=0&&k<lineLength)sum+=source[at(k)];
-      for(let position=0;position<lineLength;position++){
-        output[at(position)]=sum/kernel;
-        const remove=position-radius,add=position+radius+1;
-        if(remove>=0)sum-=source[at(remove)];
-        if(add<lineLength)sum+=source[at(add)];
-      }
-    }
-    return output;
-  }
   function boxBlurAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const first=Math.floor(radius/2),second=radius-first;
-    const radii=[first,second].filter(value=>value>0);
-    let output=source;
-    for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,true);
-    for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,false);
-    return output;
+    const temp=new Float32Array(source.length),out=new Float32Array(source.length);
+    const kernel=radius*2+1;
+    for(let y=0;y<height;y++){
+      let sum=0;
+      for(let k=-radius;k<=radius;k++)if(k>=0&&k<width)sum+=source[y*width+k];
+      for(let x=0;x<width;x++){
+        temp[y*width+x]=sum/kernel;
+        const remove=x-radius,add=x+radius+1;
+        if(remove>=0)sum-=source[y*width+remove];
+        if(add<width)sum+=source[y*width+add];
+      }
+    }
+    for(let x=0;x<width;x++){
+      let sum=0;
+      for(let k=-radius;k<=radius;k++)if(k>=0&&k<height)sum+=temp[k*width+x];
+      for(let y=0;y<height;y++){
+        out[y*width+x]=sum/kernel;
+        const remove=y-radius,add=y+radius+1;
+        if(remove>=0)sum-=temp[remove*width+x];
+        if(add<height)sum+=temp[add*width+x];
+      }
+    }
+    return out;
   }
   function dilateAlpha(source,width,height,radius){
     if(radius<=0)return source;
     const whole=Math.floor(radius),fraction=radius-whole;
-    if(width*height*Math.max(1,whole*2+1)>250000000)
-      throw new Error('dropShadow spread exceeds the safe processing budget');
-    const output=new Float32Array(source.length),deque=new Int32Array(width);
-    for(let dy=-whole;dy<=whole;dy++){
-      const horizontalRadius=Math.floor(Math.sqrt(Math.max(0,radius*radius-dy*dy)));
-      const edgeDistance=Math.sqrt((horizontalRadius+1)*(horizontalRadius+1)+dy*dy);
-      const edgeWeight=fraction>0?clamp(radius+1-edgeDistance):0;
-      for(let y=0;y<height;y++){
-        const sourceY=y+dy;
-        if(sourceY<0||sourceY>=height)continue;
-        const row=sourceY*width,outRow=y*width;
-        let head=0,tail=0,right=-1;
-        for(let x=0;x<width;x++){
-          const left=x-horizontalRadius,rightBound=x+horizontalRadius;
-          while(right<rightBound&&right+1<width){
+    function pass(input,w,h,horizontal){
+      const output=new Float32Array(input.length),lineLength=horizontal?w:h,lineCount=horizontal?h:w;
+      for(let line=0;line<lineCount;line++){
+        const deque=new Int32Array(lineLength+1);let head=0,tail=0,right=-1;
+        const at=i=>horizontal?line*w+i:i*w+line;
+        for(let i=0;i<lineLength;i++){
+          const left=i-whole,rightBound=i+whole;
+          while(right<rightBound&&right+1<lineLength){
             right++;
-            const value=source[row+right];
-            while(tail>head&&source[row+deque[tail-1]]<=value)tail--;
+            const value=input[at(right)];
+            while(tail>head&&input[at(deque[tail-1])]<=value)tail--;
             deque[tail++]=right;
           }
           while(head<tail&&deque[head]<left)head++;
-          const value=tail>head?source[row+deque[head]]:0;
-          if(value>output[outRow+x])output[outRow+x]=value;
-          if(edgeWeight>0){
-            const edgeLeft=x-horizontalRadius-1,edgeRight=x+horizontalRadius+1;
-            if(edgeLeft>=0)output[outRow+x]=Math.max(output[outRow+x],source[row+edgeLeft]*edgeWeight);
-            if(edgeRight<width)output[outRow+x]=Math.max(output[outRow+x],source[row+edgeRight]*edgeWeight);
+          let value=tail>head?input[at(deque[head])]:0;
+          if(fraction>0){
+            if(left-1>=0)value=Math.max(value,input[at(left-1)]*fraction);
+            if(rightBound+1<lineLength)value=Math.max(value,input[at(rightBound+1)]*fraction);
           }
+          output[at(i)]=value;
         }
       }
+      return output;
     }
-    return output;
+    return pass(pass(source,width,height,true),width,height,false);
   }
   function measure(effectValue,resolutionScale){
     const object=effectValue&&typeof effectValue==='object'&&Object.prototype.hasOwnProperty.call(effectValue,'value');
@@ -215,6 +207,49 @@
     }
     return {data:output,width:outWidth,height:outHeight,offset:{x:-padLeft,y:-padTop}};
   }
+
+  function rasterizeLayerMask(input){
+    const {data,width,height,mask}=input||{};
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
+       !data||data.length!==width*height*4)throw new TypeError('Layer mask source pixel dimensions are invalid');
+    const output=new Uint8ClampedArray(data),unsupported=[];
+    if(!mask||mask.disabled===true)return {data:output,applied:false,unsupported};
+    if(finite(mask.userMaskFeather,0)>0||finite(mask.vectorMaskFeather,0)>0){
+      unsupported.push('feathered mask requires Photoshop-compatible blur');
+      return {data:output,applied:false,unsupported};
+    }
+    let imageData=mask.imageData;
+    if(!imageData&&mask.canvas&&typeof mask.canvas.getContext==='function'){
+      const context=mask.canvas.getContext('2d');
+      if(context)imageData=context.getImageData(0,0,mask.canvas.width,mask.canvas.height);
+    }
+    if(!imageData||!imageData.data||!Number.isInteger(imageData.width)||!Number.isInteger(imageData.height)||
+       imageData.width<1||imageData.height<1||imageData.data.length!==imageData.width*imageData.height*4){
+      unsupported.push('bitmap mask pixels are unavailable or invalid');
+      return {data:output,applied:false,unsupported};
+    }
+    const maskData=imageData.data,mw=imageData.width,mh=imageData.height;
+    const layerLeft=finite(input.layerLeft,0),layerTop=finite(input.layerTop,0);
+    const originX=finite(mask.left,0)+(mask.positionRelativeToLayer===true?layerLeft:0);
+    const originY=finite(mask.top,0)+(mask.positionRelativeToLayer===true?layerTop:0);
+    const defaultValue=clamp(finite(mask.defaultColor,0)/255)*255;
+    const density=clamp(finite(mask.userMaskDensity,1));
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const mx=layerLeft+x-originX,my=layerTop+y-originY;
+      const rawValue=mx>=0&&my>=0&&mx<mw&&my<mh
+        ? maskData[(Math.floor(my)*mw+Math.floor(mx))*4]
+        : defaultValue;
+      const value=maskData instanceof Uint16Array
+        ? clamp(rawValue/65535)
+        : maskData instanceof Float32Array
+          ? clamp(rawValue<=1?rawValue:rawValue/255)
+          : clamp(rawValue/255);
+      const p=(y*width+x)*4+3;
+      const visibility=1-density+density*value;
+      output[p]=Math.round(output[p]*visibility);
+    }
+    return {data:output,applied:true,unsupported};
+  }
   function applyLayerOpacity(data,width,height,opacity){
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
        !data||data.length!==width*height*4)throw new TypeError('Layer opacity pixel buffer dimensions are invalid');
@@ -253,7 +288,7 @@
     }
     return {data,width:outputWidth,height:outputHeight,offset,applied,unsupported};
   }
-  const api={rasterizeLayerEffects,applyLayerOpacity};
+  const api={rasterizeLayerEffects,rasterizeLayerMask,applyLayerOpacity};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.SpineLayerEffects=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
