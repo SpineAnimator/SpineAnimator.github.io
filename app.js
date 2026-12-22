@@ -552,6 +552,7 @@
       return parsePSD(buffer);
     if (/\.json$/i.test(filename) || [0x7b, 0x5b, 0xef].includes(signature[0]))
       return await parsePSD2JSON(buffer);
+    if (/\.psd$/i.test(filename)) return parsePSD(buffer);
     throw Error('Unsupported source format. Attach a layered .psd or PSD2JSON .json package.');
   }
   function parsePSD(buffer) {
@@ -667,8 +668,8 @@
       stage = 'PSD input';
       message('Loading source artwork…');
       const rawPSD = await getBytes();
-      stage = 'Source parsing';
       const selectedSourceFile = $('file').files[0] || null;
+      stage = /\.json$/i.test(selectedSourceFile?.name || '') ? 'PSD2JSON parsing' : 'PSD parsing';
       const source = await parseSource(rawPSD, selectedSourceFile?.name || '');
       source.loadedBytes = rawPSD.byteLength;
       $('layer-count').textContent = String(source.layers.length);
