@@ -85,3 +85,33 @@ test('multiple Photoshop drop shadows are rendered independently from the same s
   assert.deepEqual([...pixels], [220, 180, 90, 255],
     'source pixels must remain immutable');
 });
+
+test('Photoshop gradient overlay scale uses the normalized ag-psd fraction', () => {
+  const pixels = new Uint8ClampedArray(5 * 4);
+  for (let x = 0; x < 5; x++) {
+    pixels[x * 4] = 255; pixels[x * 4 + 1] = 255; pixels[x * 4 + 2] = 255; pixels[x * 4 + 3] = 255;
+  }
+  const result = rasterizeLayerEffects({
+    width: 5, height: 1, data: pixels,
+    effects: {
+      gradientOverlay: {
+        enabled: true, type: 'linear', angle: 0, scale: 1, reverse: false,
+        offset: { x: 0, y: 0 }, opacity: 1, blendMode: 'normal',
+        gradient: {
+          type: 'solid',
+          colorStops: [
+            { location: 0, midpoint: 0.5, color: { r: 0, g: 0, b: 0 } },
+            { location: 1, midpoint: 0.5, color: { r: 255, g: 255, b: 255 } }
+          ],
+          opacityStops: [
+            { location: 0, midpoint: 0.5, opacity: 1 },
+            { location: 1, midpoint: 0.5, opacity: 1 }
+          ]
+        }
+      }
+    }
+  });
+  assert.deepEqual([0, 1, 2, 3, 4].map(x => result.data[x * 4]),
+    [0, 64, 128, 191, 255],
+    'scale=1 from ag-psd represents 100%, not 1%');
+});

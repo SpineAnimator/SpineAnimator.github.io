@@ -41,7 +41,7 @@
   }
   function gradientPosition(x,y,width,height,effect){
     const angle=finite(effect.angle,NaN);
-    const scale=finite(effect.scale,100)/100;
+    const scale=finite(effect.scale,1);
     if(!Number.isFinite(angle)||!(scale>0))throw new Error('Linear gradient angle and positive scale are required');
     const rad=angle*Math.PI/180,dx=Math.cos(rad),dy=Math.sin(rad);
     const extent=Math.abs(dx)*Math.max(0,width-1)/2+Math.abs(dy)*Math.max(0,height-1)/2;
