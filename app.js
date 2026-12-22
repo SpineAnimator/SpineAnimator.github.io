@@ -415,7 +415,7 @@
     if (file) {
       if (typeof file.arrayBuffer !== 'function') throw Error('The selected PSD file cannot be read by this browser');
       if (!Number.isFinite(file.size) || file.size > LIMIT) throw Error('PSD is larger than 180 MB or has an invalid size');
-      if (file.size < 26) throw Error('Selected PSD is empty or truncated');
+      if (file.size < (/\.json$/i.test(file.name || '') ? 2 : 26)) throw Error('Selected source file is empty or truncated');
       const bytes = await file.arrayBuffer();
       if (!(bytes instanceof ArrayBuffer) || bytes.byteLength !== file.size)
         throw Error('The selected PSD could not be read completely');
@@ -480,7 +480,81 @@
     else return null;
     return c;
   }
-  function parse(buffer) {
+  function loadEmbeddedPNG(dataURL, layerId) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(Error('PSD2JSON layer PNG could not be decoded: ' + layerId));
+      image.src = dataURL;
+    });
+  }
+  async function parsePSD2JSON(buffer) {
+    let documentData;
+    try {
+      documentData = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer));
+    } catch (_) {
+      throw Error('File is neither a valid PSD nor a valid PSD2JSON package (.json with embedded PNG layers)');
+    }
+    if (!documentData || typeof documentData !== 'object' ||
+        !documentData.canvas || !Array.isArray(documentData.layers)) {
+      if (documentData?.PhotoshopToSpine || documentData?.skeleton || documentData?.bones)
+        throw Error('This is a Spine skeleton JSON, not a PSD2JSON source package. Export the layer images as PNG and package them as canvas + layers[].image data URLs.');
+      throw Error('PSD2JSON package must contain canvas {width,height} and layers[] with embedded PNG images');
+    }
+    const width = Number(documentData.canvas.width);
+    const height = Number(documentData.canvas.height);
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+        width > 16384 || height > 16384 || width * height > 25000000)
+      throw Error('PSD2JSON canvas dimensions are invalid or exceed 25 megapixels');
+    if (documentData.layers.length < 1 || documentData.layers.length > 250)
+      throw Error('PSD2JSON package must contain 1..250 raster layers');
+    const ids = new Set();
+    let encodedBytes = 0;
+    const layers = [];
+    for (let index = 0; index < documentData.layers.length; index++) {
+      const layer = documentData.layers[index];
+      const bounds = layer?.bounds;
+      const id = String(layer?.id || '');
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(id) || ids.has(id))
+        throw Error('PSD2JSON layer ' + (index + 1) + ' has an invalid or duplicate ID');
+      ids.add(id);
+      if (!bounds || !Number.isInteger(bounds.x) || !Number.isInteger(bounds.y) ||
+          !Number.isInteger(bounds.width) || !Number.isInteger(bounds.height) ||
+          bounds.width < 1 || bounds.height < 1 || bounds.width > 16384 || bounds.height > 16384 ||
+          Math.abs(bounds.x) > 50000 || Math.abs(bounds.y) > 50000)
+        throw Error('PSD2JSON layer has invalid pixel bounds: ' + id);
+      const image = String(layer.image || '');
+      const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/i.exec(image);
+      if (!match) throw Error('PSD2JSON layer must contain an embedded PNG data URL: ' + id);
+      encodedBytes += match[1].length;
+      if (encodedBytes > 220 * 1024 * 1024)
+        throw Error('PSD2JSON embedded PNG data exceeds the 220 MB safety limit');
+      layers.push({ id, name: String(layer.name || id), bounds: { ...bounds }, image });
+    }
+    const composite = document.createElement('canvas');
+    composite.width = width; composite.height = height;
+    const context = composite.getContext('2d', { alpha: true });
+    if (!context) throw Error('Browser could not create the PSD2JSON composition canvas');
+    for (const layer of layers) {
+      const image = await loadEmbeddedPNG(layer.image, layer.id);
+      if (image.naturalWidth !== layer.bounds.width || image.naturalHeight !== layer.bounds.height)
+        throw Error('PSD2JSON PNG dimensions do not match layer bounds: ' + layer.id);
+      context.drawImage(image, layer.bounds.x, layer.bounds.y);
+    }
+    return { width, height, composite, layers, sourceFormat: 'PSD2JSON',
+      sourceOrigin: documentData.sourceOrigin || documentData.PhotoshopToSpine?.sourceOrigin || null };
+  }
+  async function parseSource(buffer, filename = '') {
+    if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 2)
+      throw Error('Source file is empty or unreadable');
+    const signature = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4));
+    if (signature.length === 4 && String.fromCharCode(...signature) === '8BPS')
+      return parsePSD(buffer);
+    if (/\.json$/i.test(filename) || [0x7b, 0x5b, 0xef].includes(signature[0]))
+      return await parsePSD2JSON(buffer);
+    throw Error('Unsupported source format. Attach a layered .psd or PSD2JSON .json package.');
+  }
+  function parsePSD(buffer) {
     const signature = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4));
     if (signature.length !== 4 || String.fromCharCode(...signature) !== '8BPS')
       throw Error('Invalid PSD header');
@@ -591,15 +665,16 @@
       const motion = $('prompt').value.trim();
       if (!motion || motion.length > 20000) throw Error('Enter a motion description (up to 20,000 characters)');
       stage = 'PSD input';
-      message('Loading PSD…');
+      message('Loading source artwork…');
       const rawPSD = await getBytes();
-      stage = 'PSD parsing';
-      const source = parse(rawPSD);
+      stage = 'Source parsing';
+      const selectedSourceFile = $('file').files[0] || null;
+      const source = await parseSource(rawPSD, selectedSourceFile?.name || '');
       source.loadedBytes = rawPSD.byteLength;
       $('layer-count').textContent = String(source.layers.length);
       $('source-size').textContent = source.width + ' × ' + source.height;
-      $('source-mode').textContent = 'PSD';
-      $('source-name').textContent = $('file').files[0]?.name || $('url').value.trim().split('/').pop().split('?')[0] || 'PSD';
+      $('source-mode').textContent = source.sourceFormat || 'PSD';
+      $('source-name').textContent = selectedSourceFile?.name || $('url').value.trim().split('/').pop().split('?')[0] || 'PSD';
       $('source-bytes').textContent = (source.loadedBytes || 0).toLocaleString('en-US');
       const preview = $('preview');
       preview.width = source.width; preview.height = source.height;
@@ -704,7 +779,7 @@
   }, true);
   if (chatFile) chatFile.addEventListener('change', () => {
     const file = chatFile.files && chatFile.files[0];
-    if (file) { clearChatResult(); chatAppend('Attached PSD: ' + file.name, 'attachment'); }
+    if (file) { clearChatResult(); chatAppend((/\.json$/i.test(file.name || '') ? 'Attached PSD2JSON package: ' : 'Attached PSD: ') + file.name, 'attachment'); }
   });
   if (chatUrl) chatUrl.addEventListener('change', () => {
     const value = chatUrl.value.trim();
