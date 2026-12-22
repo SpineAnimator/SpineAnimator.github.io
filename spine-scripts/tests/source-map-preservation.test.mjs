@@ -25,7 +25,7 @@ test('background PSD layers remain in the source map when excluded from animatio
 
 test('ignored and Background groups preserve descendants without animating them', () => {
   assert.match(app, /function walk\(group,depth=0,parentVisible=true,groupPath=\[\],inheritedExcludedReason=null,parentOpacity=1\)/);
-  assert.match(app, /record\.excludedReason=inheritedExcludedReason/);
+  assert.match(app, /record\.excludedReason=exclusionReason/);
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'ignore-tag',effectiveOpacity\)/);
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'background-layer',effectiveOpacity\)/);
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],exclusionReason,effectiveOpacity\)/);
