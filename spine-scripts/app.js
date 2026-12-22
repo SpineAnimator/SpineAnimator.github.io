@@ -98,7 +98,6 @@
       const blend=String(layer.blendMode||'normal').toLowerCase();
       if(layer.adjustment)addUnsupported(name,'adjustment layers are not supported');
       if(hasData(layer.text)||hasData(layer.textData)||hasData(layer.typeTool))addUnsupported(name,'text layers are not supported');
-      if(hasData(layer.vectorMask)||hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(name,'vector layers or vector masks are not supported');
       if(hasData(layer.layerEffects)||hasData(layer.filterMask))addUnsupported(name,'legacy layer effects and filter masks are not supported');
       if(layer.clipping)addUnsupported(name,'clipping masks are not supported');
       if(blend&&!['normal','pass through','passthrough'].includes(blend))addUnsupported(name,'blend mode '+blend+' is not supported');
@@ -159,22 +158,27 @@
           if(hasData(layer.effects))addUnsupported(sourceName,'group layer effects are not supported by the raster attachment renderer');
           if([layer.mask,layer.userMask,layer.realMask,layer.layerMask].some(mask=>hasData(mask)&&mask.disabled!==true))
             addUnsupported(sourceName,'group layer masks are not supported by the raster attachment renderer');
+          if(hasData(layer.vectorMask)&&layer.vectorMask.disable!==true)
+            addUnsupported(sourceName,'group vector masks are not supported by the raster attachment renderer');
           rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});
           walk(layer,depth+1,visible,[...groupPath,sourceName],null,effectiveOpacity);continue;
         }
         const activeLayerMasks=[...new Set([layer.mask,layer.userMask,layer.realMask,layer.layerMask].filter(mask=>hasData(mask)&&mask.disabled!==true))];
+        const activeVectorMask=hasData(layer.vectorMask)&&layer.vectorMask.disable!==true?layer.vectorMask:null;
         if(!rawCanvas){
           if(hasSmartSource)addUnsupported(sourceName,'Smart Object does not expose rasterized pixel content');
           if(activeLayerMasks.length)addUnsupported(sourceName,'layer mask has no rasterized source pixels');
-          if(layer.adjustment||hasData(layer.text)||hasSmartSource||hasData(layer.vectorMask))record.kind='unsupported';
+          if(activeVectorMask)addUnsupported(sourceName,'vector mask has no rasterized source pixels');
+          if(hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(sourceName,'vector fill/shape layer has no rasterized source pixels');
+          if(layer.adjustment||hasData(layer.text)||hasSmartSource||activeVectorMask||hasData(layer.vectorFill)||hasData(layer.shape))record.kind='unsupported';
           else record.kind='empty';
           continue;
         }
         let attachmentSource=rawCanvas;
-        if(activeLayerMasks.length){
+        if(activeLayerMasks.length||activeVectorMask){
           const maskRenderer=window.SpineLayerMasks;
-          if(!maskRenderer?.applyLayerMaskToRgba){
-            addUnsupported(sourceName,'layer-mask rasterizer failed to load');
+          if(!maskRenderer?.applyLayerMaskToRgba||(activeVectorMask&&!maskRenderer?.rasterizeVectorMaskToRgba)){
+            addUnsupported(sourceName,'layer-mask/vector-mask rasterizer failed to load');
           }else{
             try{
               const layerImageData=layer.imageData?.imageData||layer.imageData;
@@ -193,13 +197,32 @@
                 }
                 pixels=result.data;
               }
+              if(masksApplied&&activeVectorMask){
+                const vectorResult=maskRenderer.rasterizeVectorMaskToRgba({
+                  width:attachmentSource.width,height:attachmentSource.height,
+                  layerLeft:left,layerTop:top,vectorMask:activeVectorMask
+                });
+                if(!vectorResult.applied){
+                  addUnsupported(sourceName,'vector mask is not rasterizable: '+(vectorResult.reason||'unknown vector path format'));
+                  masksApplied=false;
+                }else{
+                  const result=maskRenderer.applyLayerMaskToRgba({
+                    width:attachmentSource.width,height:attachmentSource.height,data:pixels,
+                    layerLeft:left,layerTop:top,mask:vectorResult.mask
+                  });
+                  if(!result.applied){
+                    addUnsupported(sourceName,'vector mask alpha could not be applied');
+                    masksApplied=false;
+                  }else pixels=result.data;
+                }
+              }
               if(masksApplied){
                 const masked=document.createElement('canvas');masked.width=attachmentSource.width;masked.height=attachmentSource.height;
                 masked.getContext('2d').putImageData(new ImageData(pixels,masked.width,masked.height),0,0);
                 attachmentSource=masked;
               }
             }catch(error){
-              addUnsupported(sourceName,'layer mask rasterization failed: '+String(error?.message||error));
+              addUnsupported(sourceName,'layer/vector mask rasterization failed: '+String(error?.message||error));
             }
           }
         }

@@ -64,6 +64,28 @@ try {
   const responsePage = await page.goto('http://127.0.0.1:4173/spine-scripts/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   assert.equal(responsePage.status(), 200, 'priority browser PSD route must load');
   await page.waitForFunction(() => !!window.agPsd?.readPsd && !!window.SpineLayerEffects?.rasterizeLayerEffects, null, { timeout: 30000 });
+  const vectorMaskProbe = await page.evaluate(() => {
+    const renderer = window.SpineLayerMasks;
+    if (!renderer?.rasterizeVectorMaskToRgba) return { available: false };
+    const knot = (x, y) => ({ points: [x, y, x, y, x, y] });
+    const result = renderer.rasterizeVectorMaskToRgba({
+      width: 4, height: 4, layerLeft: 10, layerTop: 20,
+      vectorMask: {
+        disable: false, invert: false, fillStartsWithAllPixels: false,
+        paths: [{ open: false, fillRule: 'nonzero', operation: 'combine',
+          knots: [knot(11, 21), knot(13, 21), knot(13, 23), knot(11, 23)] }]
+      }
+    });
+    if (!result?.applied) return { available: true, applied: false, reason: result?.reason || 'unknown' };
+    const source = new Uint8ClampedArray(4 * 4 * 4).fill(255);
+    const masked = renderer.applyLayerMaskToRgba({
+      width: 4, height: 4, data: source, layerLeft: 10, layerTop: 20, mask: result.mask
+    });
+    const alphaAt = (x, y) => masked.data[(y * 4 + x) * 4 + 3];
+    return { available: true, applied: masked.applied, inside: alphaAt(1, 1), outside: alphaAt(0, 0) };
+  });
+  assert.deepEqual(vectorMaskProbe, { available: true, applied: true, inside: 255, outside: 0 },
+    'vector-mask path should rasterize to a document-aligned alpha mask');
   await page.evaluate(() => {
     const parser = window.agPsd || window['ag-psd'];
     if (!parser?.readPsd) throw new Error('ag-psd readPsd unavailable for safe drop-shadow diagnostics');

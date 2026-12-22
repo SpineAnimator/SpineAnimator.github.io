@@ -44,7 +44,71 @@
     return{data:output,applied:true};
   }
 
-  const api={applyLayerMaskToRgba};
+  function rasterizeVectorMaskToRgba(options){
+    const input=options||{};
+    const width=Number(input.width),height=Number(input.height);
+    const layerLeft=finite(input.layerLeft,0),layerTop=finite(input.layerTop,0);
+    const vectorMask=input.vectorMask;
+    if(!Number.isInteger(width)||width<1||!Number.isInteger(height)||height<1)
+      throw new Error('vector mask target dimensions must be positive integers');
+    if(!vectorMask||vectorMask.disable===true)return{applied:false,disabled:true};
+    if(!root.document?.createElement)return{applied:false,reason:'canvas-unavailable'};
+    const paths=vectorMask.paths;
+    if(!Array.isArray(paths)||paths.length===0)return{applied:false,reason:'vector-mask-paths-unavailable'};
+    const supportedOperations=new Set(['combine','subtract']);
+    for(const path of paths){
+      const operation=String(path.operation||'combine').toLowerCase();
+      if(path.open===true||!Array.isArray(path.knots)||path.knots.length<2||!supportedOperations.has(operation))
+        return{applied:false,reason:'unsupported-vector-path-operation-or-geometry'};
+      for(const knot of path.knots){
+        const points=knot?.points;
+        if(!Array.isArray(points)||points.length!==6||points.some(value=>!Number.isFinite(Number(value))))
+          return{applied:false,reason:'invalid-vector-path-knot'};
+      }
+    }
+    const canvas=root.document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    const context=canvas.getContext('2d',{willReadFrequently:true});
+    if(!context)return{applied:false,reason:'canvas-context-unavailable'};
+    if(vectorMask.fillStartsWithAllPixels===true){
+      context.fillStyle='#fff';context.fillRect(0,0,width,height);
+    }
+    for(const path of paths){
+      context.globalCompositeOperation=String(path.operation||'combine').toLowerCase()==='subtract'
+        ?'destination-out':'source-over';
+      context.fillStyle='#fff';
+      context.beginPath();
+      const knots=path.knots,first=knots[0].points;
+      context.moveTo(Number(first[2])-layerLeft,Number(first[3])-layerTop);
+      for(let index=0;index<knots.length;index++){
+        const current=knots[index].points,next=knots[(index+1)%knots.length].points;
+        context.bezierCurveTo(
+          Number(current[4])-layerLeft,Number(current[5])-layerTop,
+          Number(next[0])-layerLeft,Number(next[1])-layerTop,
+          Number(next[2])-layerLeft,Number(next[3])-layerTop
+        );
+      }
+      context.closePath();
+      context.fill(path.fillRule==='even-odd'?'evenodd':'nonzero');
+    }
+    context.globalCompositeOperation='source-over';
+    const rgba=context.getImageData(0,0,width,height).data;
+    const data=new Uint8ClampedArray(rgba.length),invert=vectorMask.invert===true;
+    for(let index=0;index<rgba.length;index+=4){
+      const value=invert?255-rgba[index+3]:rgba[index+3];
+      data[index]=data[index+1]=data[index+2]=value;
+      data[index+3]=255;
+    }
+    return{
+      applied:true,
+      mask:{
+        left:layerLeft,top:layerTop,defaultColor:0,positionRelativeToLayer:false,
+        imageData:{width,height,data}
+      }
+    };
+  }
+
+  const api={applyLayerMaskToRgba,rasterizeVectorMaskToRgba};
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.SpineLayerMasks=api;
 })(typeof window!=='undefined'?window:globalThis);

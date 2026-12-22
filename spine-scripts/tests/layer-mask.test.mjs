@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { applyLayerMaskToRgba } = require('../../layer-mask.js');
+const { applyLayerMaskToRgba, rasterizeVectorMaskToRgba } = require('../../layer-mask.js');
 
 test('layer mask multiplies source alpha by grayscale mask values', () => {
   const source = new Uint8ClampedArray([
@@ -89,4 +89,19 @@ test('PSD import applies active pixel masks before opacity and layer effects', (
   assert.match(appSource, /const layerImageData=layer\.imageData\?\.imageData\|\|layer\.imageData/);
   assert.match(appSource, /new Uint8ClampedArray\(layerImageData\.data\)/,
     'mask application must start from ag-psd decoded bytes rather than a lossy canvas readback');
+});
+
+test('vector-mask rasterizer is available for browser path rendering', () => {
+  assert.equal(typeof rasterizeVectorMaskToRgba, 'function');
+  assert.match(appSource, /rasterizeVectorMaskToRgba/);
+  assert.match(appSource, /activeVectorMask/);
+});
+
+test('vector-mask rasterizer fails closed when browser canvas is unavailable', () => {
+  const result = rasterizeVectorMaskToRgba({
+    width: 4, height: 4, layerLeft: 0, layerTop: 0,
+    vectorMask: { paths: [] }
+  });
+  assert.equal(result.applied, false);
+  assert.equal(result.reason, 'canvas-unavailable');
 });
