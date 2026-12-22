@@ -408,7 +408,7 @@ try {
           if (delta > maxAlphaDelta) maxAlphaDelta = delta;
         }
         return {
-          ...effectAwareAlphaStats, mismatchPixels, mismatchOver1Pixels,
+          ...effectAwareAlphaAuditSummary, ...effectAwareAlphaStats, mismatchPixels, mismatchOver1Pixels,
           effectAwareAlphaPixels, mergedAlphaPixels,
           meanAbsoluteAlphaDelta: deltaSum / effectAwareAlpha.length,
           maxAlphaDelta
