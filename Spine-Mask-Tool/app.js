@@ -1924,7 +1924,7 @@ $("bridge-choose").addEventListener("click",()=>connectEditor(false,true));
 window.addEventListener("message",event=>{
   if(event.source===window&&event.origin===location.origin&&
      event.data?.channel===BRIDGE_CHANNEL&&event.data.type==="ready")
-    void connectEditor(true);
+    void connectEditor(true); // reconnect automatically after the extension handshake
 });
 setTimeout(()=>void connectEditor(true),500);
 
