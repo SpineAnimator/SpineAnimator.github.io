@@ -46,3 +46,22 @@ test('PSD layer bounds include the rasterizer expansion offset', () => {
     'expanded shadow canvas must be positioned using its negative padding offset'
   );
 });
+
+test('drop-shadow choke spread follows a circular one-pixel radius', () => {
+  const pixels = new Uint8ClampedArray(4);
+  pixels[0] = 255; pixels[1] = 255; pixels[2] = 255; pixels[3] = 255;
+  const result = rasterizeLayerEffects({
+    width: 1, height: 1, data: pixels,
+    effects: { dropShadow: { enabled: true, size: 1, distance: 0, choke: 100, angle: 0, opacity: 1, color: { r: 0, g: 0, b: 0 } } }
+  });
+  const centerX = 3, centerY = 3;
+  const alphaAt = (x, y) => result.data[((y * result.width + x) * 4) + 3];
+  const shadowOffsets = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  assert.ok(shadowOffsets.every(([dx, dy]) => alphaAt(centerX + dx, centerY + dy) > 0),
+    'one-pixel choke spread must include the four cardinal neighbors');
+  assert.equal(alphaAt(centerX - 1, centerY - 1), 0,
+    'a one-pixel circular spread must not fill a diagonal corner outside its radius');
+  assert.equal(alphaAt(centerX + 1, centerY - 1), 0);
+  assert.equal(alphaAt(centerX - 1, centerY + 1), 0);
+  assert.equal(alphaAt(centerX + 1, centerY + 1), 0);
+});
