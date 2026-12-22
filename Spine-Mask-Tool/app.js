@@ -15,25 +15,46 @@ let bridgeInstalled = false;
 let bridgeNeedsUpdate = false;
 let linuxVerifyBusy = false;
 let linuxResultUrl = null;
-function configureBridgeDownload() {
-  const platform = String(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "").toLowerCase();
-  const asset = platform.includes("win")
+function bridgeInstallerForPlatform(platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "") {
+  const detected = String(platform).toLowerCase();
+  const asset = detected.includes("win")
     ? "Spine-Mask-Bridge-Windows.exe"
-    : platform.includes("mac")
+    : detected.includes("mac")
       ? "Spine-Mask-Bridge-macOS.zip"
       : "Spine-Mask-Bridge-Linux.tar.gz";
-  const url = "https://github.com/SpineAnimator/Spine-Resize/releases/download/spine-mask-bridge-v1/" + asset;
+  return {
+    asset,
+    url: "https://github.com/SpineAnimator/Spine-Resize/releases/download/spine-mask-bridge-v1/" + asset
+  };
+}
+function configureBridgeDownload() {
+  const installer = bridgeInstallerForPlatform();
   for (const id of ["quick-install-bridge", "bridge-install"]) {
     const link = $(id);
     if (!link) continue;
-    link.href = url;
+    link.href = installer.url;
     link.removeAttribute("download");
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = "Install Bridge";
   }
 }
+function beginBridgeInstall(event) {
+  const link = event?.currentTarget;
+  const instructions = $("bridge-install-instructions");
+  const setup = $("bridge-setup");
+  if (setup) setup.open = true;
+  if (instructions) instructions.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (link) {
+    const installer = bridgeInstallerForPlatform();
+    link.href = installer.url;
+  }
+  bridgeStatus("Opening the installer for this operating system. Follow the guided steps below, then return here; the Bridge reconnects automatically.");
+}
 configureBridgeDownload();
+for (const id of ["quick-install-bridge", "bridge-install"]) {
+  $(id)?.addEventListener("click", beginBridgeInstall);
+}
 function reflectBridgeInstall() {
   const label = bridgeNeedsUpdate ? "Update Bridge" : "Install Bridge";
   for (const id of ["quick-install-bridge", "bridge-install"]) {
