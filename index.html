@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0a0a0c">
-  <meta name="description" content="Turn layered PSD artwork into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
+  <meta name="description" content="Turn layered PSD or PSD2JSON artwork into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://spineanimator.github.io/">
   <meta property="og:type" content="website">
@@ -898,7 +898,7 @@ body.is-generating .chat-main .card-motion { position: static; }
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
   <script defer src="./source-composition.js?v=1.0.0"></script>
   <script defer src="./layer-effects.js?v=1.0.1"></script>
-  <script defer src="./app.js?v=1.4.17"></script>
+  <script defer src="./app.js?v=1.4.19"></script>
 </head>
 <body>
   <header class="topbar">
@@ -909,13 +909,13 @@ body.is-generating .chat-main .card-motion { position: static; }
       <span class="cross" aria-hidden="true">×</span>
       <a href="./" class="brand" aria-label="SPINE ANIMATOR"><span class="wordmark">SP<span class="i-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NE</span><span class="product">ANIMATOR</span></a>
     </div>
-    <span class="version">v.1.4.3</span>
+    <span class="version">v.1.4.19</span>
   </header>
   <main class="chat-main">
     <section class="chat-welcome" id="chat-welcome" aria-label="Welcome">
       <div class="chat-mark">SA</div>
       <h1>Turn layered PSD artwork into Spine 4.3 animations</h1>
-      <p>Attach a layered PSD or paste a direct link. Describe the motion and SA will prepare a Spine project.</p>
+      <p>Attach a layered PSD or a PSD2JSON package (.json with embedded PNG layers). Describe the motion and SA will prepare a Spine project.</p>
       <div class="chat-suggestions" aria-label="Example animation prompts">
         <span>Make the character wave naturally</span>
         <span>Create an idle breathing loop</span>
@@ -949,8 +949,8 @@ body.is-generating .chat-main .card-motion { position: static; }
         <div class="chat-attachment-row">
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             <input id="source-url" type="url" inputmode="url" aria-label="PSD link" placeholder="Paste link" autocomplete="off" spellcheck="false">
-            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD or JSON file">
-              <span>Add PSD</span><input id="source-file" type="file" accept=".psd,.json,image/vnd.adobe.photoshop,application/json"><span id="file-name" hidden></span>
+            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add layered PSD or PSD2JSON JSON package">
+              <span>Add source</span><input id="source-file" type="file" accept=".psd,.json,image/vnd.adobe.photoshop,application/json"><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
@@ -969,7 +969,7 @@ body.is-generating .chat-main .card-motion { position: static; }
       <div class="work-spinner-ring" role="progressbar" aria-label="Creating animation"></div>
     </div>
   </main>
-  <footer style="text-align:center;padding:18px;font:12px system-ui;opacity:.65">SPINE ANIMATOR · v.1.4.12</footer>
+  <footer style="text-align:center;padding:18px;font:12px system-ui;opacity:.65">SPINE ANIMATOR · v.1.4.19</footer>
   <noscript><div class="noscript">JavaScript is required.</div></noscript>
 </body>
 </html>
