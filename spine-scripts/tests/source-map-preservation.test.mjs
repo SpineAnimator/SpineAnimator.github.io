@@ -28,7 +28,7 @@ test('ignored and Background groups preserve descendants without animating them'
   assert.match(app, /record\.excludedReason=inheritedExcludedReason/);
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'ignore-tag',effectiveOpacity\)/);
   assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'background-layer',effectiveOpacity\)/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'hidden-layer',effectiveOpacity\)/);
+  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],exclusionReason,effectiveOpacity\)/);
 });
 
 

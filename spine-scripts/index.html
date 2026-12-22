@@ -61,8 +61,9 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/ag-psd@34.2.4/dist/bundle.js"></script>
 <script defer src="../layer-effects.js?v=20261208a"></script>
-<script defer src="./sa-handoff.js?v=20261206b"></script>
-<script defer src="./app.js?v=20261206b"></script>
+<script defer src="./visibility-policy.js?v=20261222a"></script>
+<script defer src="./sa-handoff.js?v=20261222a"></script>
+<script defer src="./app.js?v=20261222a"></script>
 </head>
 <body>
 <div class="app">
@@ -86,7 +87,7 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
         <div class="settings">
           <div class="section-label">Browser parser · source-preservation rules</div>
           <div class="checks">
-            <label class="check"><input id="ignoreHidden" type="checkbox"> Exclude hidden layers from animation</label>
+            <label class="check"><input id="ignoreHidden" type="checkbox" checked disabled> Always exclude hidden layers and folders from Spine import</label>
             <label class="check"><input id="ignoreBackground" type="checkbox"> Exclude Background layer from animation</label>
             <label class="check"><input id="trimWhitespace" type="checkbox"> Trim transparent borders</label>
             <label class="check"><input id="writeJson" type="checkbox" checked> Spine JSON</label>
