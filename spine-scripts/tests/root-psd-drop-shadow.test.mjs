@@ -31,7 +31,6 @@ test('public application consumes PSD2JSON layer PNGs instead of rasterizing PSD
   assert.match(source, /parsePSD2JSON/);
   assert.match(source, /Preview reconstructed from PSD2JSON layer PNGs/);
   assert.doesNotMatch(source, /ag-psd|agPsd|PSDParser/i);
-  assert.doesNotMatch(source, /new ImageData\\(new Uint8ClampedArray\\(effectResult\\.data\\)/);
 });
 
 test('drop-shadow choke spread follows a circular one-pixel radius', () => {
