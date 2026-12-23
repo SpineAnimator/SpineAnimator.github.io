@@ -21,3 +21,12 @@ test('active application uses PSD2JSON importer and has no legacy PSD parser', (
   assert.doesNotMatch(app, /ag-psd|agPsd|PSDParser/i);
   assert.doesNotMatch(app, /\.psd["'\s,)]/i);
 });
+
+
+test('Pages CI no longer invokes the removed PSD parser pipeline', () => {
+  const workflow = read('.github/workflows/pages.yml');
+  assert.match(workflow, /index\.html/);
+  assert.match(workflow, /app\.js/);
+  assert.match(workflow, /psd2json-import\.js/);
+  assert.doesNotMatch(workflow, /real-psd-browser\.e2e|root-psd-drop-shadow\.browser\.e2e|ag-psd route|Detect PSD pipeline changes/i);
+});
