@@ -1,8 +1,7 @@
 /* Public, frontend-only interface. Private 2Spine animation and Linux Spine code is NOT included. */
 (() => {
   'use strict';
-  const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', url: 'source-url', preview: 'source-preview' })[id] || id);
-  const STUDIO = 'https://spine-studio.spine-animator-f8692224.workers.dev';
+  const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', preview: 'source-preview' })[id] || id);
   const EXPORTER = 'https://spine-generator.spine-animator-f8692224.workers.dev';
   let downloadURL = null;
   const LIMIT = 180 * 1024 * 1024;
@@ -375,329 +374,12 @@
     throw Error('AI planner could not produce a valid scene after one schema repair');
   }
 
-  function sourceURL(text) {
-    const value = typeof text === 'string' ? text.trim() : '';
-    if (!value) throw Error('No PSD file selected. Attach a .psd file or paste a public HTTPS link.');
-    let u;
-    try { u = new URL(value); }
-    catch (_) { throw Error('The PSD link is not a valid absolute URL. Paste a complete HTTPS link or attach the PSD file.'); }
-    if (u.protocol !== 'https:' || u.username || u.password || u.port || u.hash)
-      throw Error('Provide a public HTTPS PSD or supported file-share link');
-    if (['localhost', '127.0.0.1', '[::1]'].includes(u.hostname))
-      throw Error('Private network URLs are not supported');
-    if (['drive.google.com', 'drive.usercontent.google.com'].includes(u.hostname)) {
-      const fileLink = u.hostname === 'drive.google.com' &&
-        /^\/file\/d\/[A-Za-z0-9_-]{10,128}(?:\/(?:view|preview|edit))?\/?$/.test(u.pathname);
-      const directLink = ['/uc', '/open', '/download'].includes(u.pathname) &&
-        /^[A-Za-z0-9_-]{10,128}$/.test(u.searchParams.get('id') || '');
-      if (!fileLink && !directLink) throw Error('Provide a Google Drive file link, not a folder');
-      return u;
-    }
-    if (u.hostname === 'storage.to') {
-      if (!/^\/[A-Za-z0-9]{4,64}$/.test(u.pathname) || u.search)
-        throw Error('Provide a public storage.to file-share link');
-      return u;
-    }
-    if (!/\.psd$/i.test(u.pathname)) throw Error('Provide a direct PSD, Google Drive or storage.to link');
-    return u;
+  async function parsePSD2JSON(files) {
+    const importer = globalThis.SpinePSD2JSON;
+    if (!importer || typeof importer.importFiles !== 'function')
+      throw Error('PSD2JSON importer failed to load.');
+    return importer.importFiles(files);
   }
-  const PUBLIC_MIRROR_SHA256 = 'b5f50a5dc500ee2c45d1c817213995ab092a33b754febc903aa5e861b20757d4';
-  async function checkMirror(bytes) {
-    if (bytes.byteLength !== 40062699) throw Error('Mirror size does not match archived original');
-    if (!crypto.subtle?.digest) throw Error('Browser cannot verify mirror SHA-256');
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-      b => b.toString(16).padStart(2, '0')).join('');
-    if (hash !== PUBLIC_MIRROR_SHA256) throw Error('Mirror content is not the verified original');
-    return bytes;
-  }
-  async function getBytes() {
-    const file = $('file')?.files?.[0] || null;
-    if (file) {
-      if (typeof file.arrayBuffer !== 'function') throw Error('The selected PSD file cannot be read by this browser');
-      if (!Number.isFinite(file.size) || file.size > LIMIT) throw Error('PSD is larger than 180 MB or has an invalid size');
-      if (file.size < (/\.json$/i.test(file.name || '') ? 2 : 26)) throw Error('Selected source file is empty or truncated');
-      const bytes = await file.arrayBuffer();
-      if (!(bytes instanceof ArrayBuffer) || bytes.byteLength !== file.size)
-        throw Error('The selected PSD could not be read completely');
-      return bytes;
-    }
-    const link = $('url').value.trim();
-    if (!link) throw Error('Attach a PSD file or paste a public HTTPS link before creating animation.');
-    const u = sourceURL(link);
-    const suffix = '/api/psd-source?url=' + encodeURIComponent(u.href);
-    const routes = [];
-    if (['files.catbox.moe', 'litter.catbox.moe'].includes(u.hostname)) {
-      routes.push(['PSD cache', 'https://spine-psd-cache.spine-animator-f8692224.workers.dev' + suffix]);
-      routes.push(['PSD generator', EXPORTER + suffix]);
-      // A local browser may reach Catbox even when Cloudflare cannot.
-      routes.push(['Direct Catbox', u.href]);
-      if (u.hostname === 'files.catbox.moe')
-        routes.push(['Alternate Catbox', 'https://litter.catbox.moe' + u.pathname]);
-    } else if (['drive.google.com', 'drive.usercontent.google.com'].includes(u.hostname)) {
-      routes.push(['Google Drive', 'https://spine-drive-source.spine-animator-f8692224.workers.dev' + suffix]);
-    } else if (u.hostname === 'storage.to') {
-      routes.push(['Public storage.to', STUDIO + '/api/source?url=' + encodeURIComponent(u.href)]);
-    } else {
-      routes.push(['PSD download', u.href]);
-    }
-    const failures = [];
-    for (const [name, endpoint] of routes) {
-      message('Loading PSD via ' + name + '…');
-      try {
-        const bytes = (await fetchLimited(endpoint, { method: 'GET' }, LIMIT, name, 45000)).bytes;
-        const head = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 6));
-        if (head.length !== 6 || String.fromCharCode(...head.slice(0, 4)) !== '8BPS' ||
-            head[4] !== 0 || head[5] !== 1)
-          throw Error(name + ': server returned an empty or invalid PSD');
-        return bytes;
-      } catch (error) { failures.push(error.message); }
-    }
-    // These mirrors were previously recorded for Cherry. Never substitute them
-    // for nf4g80 unless the ENTIRE 40 MB file matches the archived digest.
-    if (u.hostname === 'files.catbox.moe' && u.pathname === '/nf4g80.psd') {
-      for (const mirror of ['https://storage.to/CVheHAUuY', 'https://storage.to/GzLxDhgMT']) {
-        try {
-          message('Checking original Cherry backup…');
-          const endpoint = STUDIO + '/api/source?url=' + encodeURIComponent(mirror);
-          const bytes = (await fetchLimited(endpoint, { method: 'GET' }, LIMIT, 'Cherry backup', 45000)).bytes;
-          return await checkMirror(bytes);
-        } catch (error) { failures.push(error.message); }
-      }
-    }
-    throw Error('Source unavailable or empty. Choose the original PSD using File, or paste a working public Drive/storage.to link. Routes: ' +
-      failures.slice(0, 5).join(' | ').slice(0, 600));
-  }
-  function canvasOf(img) {
-    if (!img) return null;
-    if (img instanceof HTMLCanvasElement) return img;
-    const width = Number(img.width), height = Number(img.height);
-    if (!(width > 0 && height > 0)) return null;
-    const c = document.createElement('canvas');
-    c.width = width; c.height = height;
-    if (img.data && img.data.length === width * height * 4)
-      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data), width, height), 0, 0);
-    else if (img.canvas instanceof HTMLCanvasElement) c.getContext('2d').drawImage(img.canvas, 0, 0);
-    else return null;
-    return c;
-  }
-  function loadEmbeddedPNG(dataURL, layerId) {
-    return new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(Error('PSD2JSON layer PNG could not be decoded: ' + layerId));
-      image.src = dataURL;
-    });
-  }
-  async function parsePSD2JSON(buffer) {
-    let documentData;
-    try {
-      documentData = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer));
-    } catch (_) {
-      throw Error('File is neither a valid PSD nor a valid PSD2JSON package (.json with embedded PNG layers)');
-    }
-    if (!documentData || typeof documentData !== 'object' ||
-        !documentData.canvas || !Array.isArray(documentData.layers)) {
-      if (documentData?.PhotoshopToSpine || documentData?.skeleton || documentData?.bones)
-        throw Error('This is a Spine skeleton JSON, not a PSD2JSON source package. Export the layer images as PNG and package them as canvas + layers[].image data URLs.');
-      throw Error('PSD2JSON package must contain canvas {width,height} and layers[] with embedded PNG images');
-    }
-    const width = Number(documentData.canvas.width);
-    const height = Number(documentData.canvas.height);
-    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
-        width > 16384 || height > 16384 || width * height > 25000000)
-      throw Error('PSD2JSON canvas dimensions are invalid or exceed 25 megapixels');
-    if (documentData.layers.length < 1 || documentData.layers.length > 250)
-      throw Error('PSD2JSON package must contain 1..250 raster layers');
-    const ids = new Set();
-    let encodedBytes = 0;
-    const layers = [];
-    for (let index = 0; index < documentData.layers.length; index++) {
-      const layer = documentData.layers[index];
-      const bounds = layer?.bounds;
-      const id = String(layer?.id || '');
-      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(id) || ids.has(id))
-        throw Error('PSD2JSON layer ' + (index + 1) + ' has an invalid or duplicate ID');
-      ids.add(id);
-      if (!bounds || !Number.isInteger(bounds.x) || !Number.isInteger(bounds.y) ||
-          !Number.isInteger(bounds.width) || !Number.isInteger(bounds.height) ||
-          bounds.width < 1 || bounds.height < 1 || bounds.width > 16384 || bounds.height > 16384 ||
-          Math.abs(bounds.x) > 50000 || Math.abs(bounds.y) > 50000)
-        throw Error('PSD2JSON layer has invalid pixel bounds: ' + id);
-      const image = String(layer.image || '');
-      const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/i.exec(image);
-      if (!match) throw Error('PSD2JSON layer must contain an embedded PNG data URL: ' + id);
-      encodedBytes += match[1].length;
-      if (encodedBytes > 220 * 1024 * 1024)
-        throw Error('PSD2JSON embedded PNG data exceeds the 220 MB safety limit');
-      layers.push({ id, name: String(layer.name || id), bounds: { ...bounds }, image });
-    }
-    const composite = document.createElement('canvas');
-    composite.width = width; composite.height = height;
-    const context = composite.getContext('2d', { alpha: true });
-    if (!context) throw Error('Browser could not create the PSD2JSON composition canvas');
-    for (const layer of layers) {
-      const image = await loadEmbeddedPNG(layer.image, layer.id);
-      if (image.naturalWidth !== layer.bounds.width || image.naturalHeight !== layer.bounds.height)
-        throw Error('PSD2JSON PNG dimensions do not match layer bounds: ' + layer.id);
-      context.drawImage(image, layer.bounds.x, layer.bounds.y);
-    }
-    return { width, height, composite, layers, sourceFormat: 'PSD2JSON',
-      sourceOrigin: documentData.sourceOrigin || documentData.PhotoshopToSpine?.sourceOrigin || null };
-  }
-  async function parseSource(buffer, filename = '') {
-    if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 2)
-      throw Error('Source file is empty or unreadable');
-    const signature = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4));
-    if (signature.length === 4 && String.fromCharCode(...signature) === '8BPS')
-      return parsePSD(buffer);
-    if (/\.json$/i.test(filename) || [0x7b, 0x5b, 0xef].includes(signature[0]))
-      return await parsePSD2JSON(buffer);
-    if (/\.psd$/i.test(filename)) return parsePSD(buffer);
-    throw Error('Unsupported source format. Attach a layered .psd or PSD2JSON .json package.');
-  }
-  function parsePSD(buffer) {
-    const signature = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4));
-    if (signature.length !== 4 || String.fromCharCode(...signature) !== '8BPS')
-      throw Error('Invalid PSD header');
-    const parser = window.agPsd || window['ag-psd'];
-    if (!parser?.readPsd) throw Error('PSD parser failed to load');
-    const psd = parser.readPsd(buffer, { useImageData: true, skipThumbnail: true });
-    if (!(psd.width > 0 && psd.height > 0) || psd.width * psd.height > 25000000)
-      throw Error('Unsupported PSD dimensions');
-    const composite = canvasOf(psd.imageData || psd.canvas || psd);
-    if (!composite) throw Error('PSD composite is unavailable');
-    const layers = [], renderLayers = [], names = new Set();
-    function walk(container, visible = true, opacity = 1) {
-      for (const layer of (container.children || []).slice().reverse()) {
-        const enabled = visible && layer.hidden !== true;
-        if (!enabled) continue;
-        if (layer.blendMode && !['normal', 'pass through'].includes(layer.blendMode))
-          throw Error('Rasterize unsupported blend mode: ' + layer.blendMode);
-        let alpha = layer.opacity === undefined ? 1 : Number(layer.opacity);
-        if (alpha > 1) alpha /= 255;
-        alpha = Math.max(0, Math.min(1, alpha * opacity));
-        if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
-        const original = canvasOf(layer.imageData || layer.canvas || layer);
-        if (!original) continue;
-        let canvas = document.createElement('canvas');
-        canvas.width = original.width; canvas.height = original.height;
-        const context = canvas.getContext('2d');
-        context.globalAlpha = alpha; context.drawImage(original, 0, 0);
-        const effectRasterizer = window.SpineLayerEffects;
-        if (!effectRasterizer?.rasterizeLayerEffects || !effectRasterizer?.rasterizeLayerMask)
-          throw Error('PSD layer mask/effect rasterizer failed to load');
-        let sourceData = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        const maskResult = { applied: [], unsupported: [] };
-        for (const key of ['mask', 'realMask']) {
-          if (!layer[key]) continue;
-          const result = effectRasterizer.rasterizeLayerMask({
-            data: sourceData, width: canvas.width, height: canvas.height,
-            mask: layer[key], layerLeft: Number(layer.left || 0), layerTop: Number(layer.top || 0)
-          });
-          sourceData = result.data;
-          if (result.applied) maskResult.applied.push(key);
-          for (const reason of result.unsupported) maskResult.unsupported.push(key + ': ' + reason);
-        }
-        for (const key of ['vectorMask', 'userMask', 'filterMask', 'filterEffectsMasks']) {
-          if (layer[key]) maskResult.unsupported.push(key + ': mask type is not rasterized by the bitmap-mask renderer');
-        }
-        const effectResult = effectRasterizer.rasterizeLayerEffects({
-          width: canvas.width, height: canvas.height,
-          data: sourceData,
-          effects: layer.effects
-        });
-        const effectWidth = Number(effectResult.width) || canvas.width;
-        const effectHeight = Number(effectResult.height) || canvas.height;
-        const effectOffset = effectResult.offset || { x: 0, y: 0 };
-        const effectCanvas = document.createElement('canvas');
-        effectCanvas.width = effectWidth; effectCanvas.height = effectHeight;
-        const effectContext = effectCanvas.getContext('2d');
-        effectContext.putImageData(new ImageData(new Uint8ClampedArray(effectResult.data), effectWidth, effectHeight), 0, 0);
-        canvas = effectCanvas;
-        let id = String(layer.name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
-        const base = id; let suffix = 1;
-        while (names.has(id)) id = base + '_' + suffix++;
-        names.add(id);
-        const bounds = { x: Number(layer.left || 0) + Number(effectOffset.x || 0), y: Number(layer.top || 0) + Number(effectOffset.y || 0), width: canvas.width, height: canvas.height };
-        layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
-        const effects = effectResult.unsupported;
-        const masks = maskResult.unsupported;
-        renderLayers.push({ canvas, bounds, diagnostic: {
-          id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied,
-          masks, appliedMasks: maskResult.applied,
-          renderingBaked: effects.length === 0 && masks.length === 0
-        } });
-      }
-    }
-    walk(psd);
-    if (!layers.length || layers.length > 250) throw Error('PSD needs 1..250 visible raster layers');
-    const sourcePixels = composite.getContext('2d').getImageData(0, 0, psd.width, psd.height).data;
-    function renderLayerOrder(items) {
-      const canvas = document.createElement('canvas');
-      canvas.width = psd.width; canvas.height = psd.height;
-      const context = canvas.getContext('2d');
-      for (const item of items) context.drawImage(item.canvas, item.bounds.x, item.bounds.y);
-      return context.getImageData(0, 0, psd.width, psd.height).data;
-    }
-    const composition = window.SpineSourceComposition;
-    if (!composition?.compareRGBA) throw Error('PSD composition validator failed to load');
-    const renderingReadiness = composition.inspectLayerRendering?.(renderLayers.map(item => item.diagnostic));
-    if (!renderingReadiness) throw Error('PSD rendering-readiness validator failed to load');
-    if (!renderingReadiness.ready)
-      throw Error('PSD_RENDERING_PENDING: Photoshop effects and masks are not rasterized into source-layer PNGs: ' + renderingReadiness.blockedLayers.join('; ') + '. Export is blocked until the layer renderer bakes these features and composition parity passes.');
-    const forward = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers));
-    const reverse = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers.slice().reverse()));
-    const best = forward.meanAbsoluteError <= reverse.meanAbsoluteError ? forward : reverse;
-    if (!best.equivalent) {
-      const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
-      const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
-      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%).' + detail + ' Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
-    }
-    return { width: psd.width, height: psd.height, composite, layers };
-  }
-  // Submit the exported Spine ZIP to the private renderer. Credentials remain
-  // short-lived session tokens; the browser never receives a GitHub credential.
-  async function requestPrivateVideoRender(zipBytes, animationNames) {
-    const archive = 'https://spine-archive.vladyslavchaplygin.workers.dev';
-    const healthResponse = await fetch(archive + '/api/health', { cache: 'no-store' });
-    if (!healthResponse.ok) throw Error('Private video service health check failed (HTTP ' + healthResponse.status + ')');
-    const health = await healthResponse.json();
-    if (health.privateVideoRenderConfigured !== true)
-      throw Error('Private video previews are not enabled on the server yet. Your Spine ZIP is ready to download.');
-    const sessionResponse = await fetch(archive + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    if (!sessionResponse.ok) throw Error('Private render session could not be created (HTTP ' + sessionResponse.status + ')');
-    const session = await sessionResponse.json();
-    if (typeof session.token !== 'string' || session.token.length < 20) throw Error('Private render session response is invalid');
-    const file = new File([zipBytes], 'spine-project.zip', { type: 'application/zip' });
-    if (file.size > 64 * 1024 * 1024) throw Error('Spine ZIP exceeds the 64 MiB private render limit');
-    const form = new FormData(); form.set('file', file, file.name); form.set('purpose', 'private-render-source');
-    const upload = await fetch(archive + '/api/assets/catbox', { method: 'POST', headers: { authorization: 'Bearer ' + session.token }, body: form });
-    if (!upload.ok) throw Error('Private Spine ZIP upload failed (HTTP ' + upload.status + ')');
-    const source = await upload.json();
-    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', zipBytes)), b => b.toString(16).padStart(2, '0')).join('');
-    if (source.visibility !== 'private' || source.verified !== true || source.sha256 !== digest || typeof source.url !== 'string')
-      throw Error('Private ZIP upload did not pass SHA-256 read-back verification');
-    const created = await fetch(archive + '/api/private-render-jobs', {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session.token },
-      body: JSON.stringify({ sourceUrl: source.url, sourceSha256: digest, animations: animationNames })
-    });
-    if (!created.ok) throw Error('Private video render could not be queued (HTTP ' + created.status + ')');
-    let job = await created.json();
-    const deadline = Date.now() + 45 * 60 * 1000;
-    while (Date.now() < deadline) {
-      if (job.status === 'ready' && Array.isArray(job.videos) && job.videos.length) return job.videos;
-      if (job.status === 'failed') throw Error(job.error || 'Private video render failed');
-      message('Spine ZIP ready. Rendering video previews (' + String(job.status || 'queued') + ')…');
-      await new Promise(resolve => setTimeout(resolve, Math.max(5000, Math.min(15000, Number(job.pollAfterMs) || 7000))));
-      const poll = await fetch(archive + '/api/private-render-jobs/' + encodeURIComponent(job.jobId), {
-        headers: { authorization: 'Bearer ' + session.token }, cache: 'no-store'
-      });
-      if (!poll.ok) throw Error('Private video render status failed (HTTP ' + poll.status + ')');
-      job = await poll.json();
-    }
-    throw Error('Private video render exceeded the 45-minute wait limit');
-  }
-
   // The AI model may time out on complex PSDs. This explicitly labelled
   // technical motion preserves every original source layer at frame zero.
   // It is not an artistic animation or a substitute for the user's prompt.
@@ -708,18 +390,20 @@
     try {
       const motion = $('prompt').value.trim();
       if (!motion || motion.length > 20000) throw Error('Enter a motion description (up to 20,000 characters)');
-      stage = 'PSD input';
-      message('Loading source artwork…');
-      const rawPSD = await getBytes();
-      const selectedSourceFile = $('file').files[0] || null;
-      stage = /\.json$/i.test(selectedSourceFile?.name || '') ? 'PSD2JSON parsing' : 'PSD parsing';
-      const source = await parseSource(rawPSD, selectedSourceFile?.name || '');
-      source.loadedBytes = rawPSD.byteLength;
+      stage = 'PSD2JSON input';
+      message('Reading PSD2JSON metadata and PNG layers…');
+      const selectedFiles = $('file').files;
+      if (!selectedFiles || !selectedFiles.length)
+        throw Error('Select one PSD2JSON .json file and all PNG layer files exported by PSD2JSON.');
+      stage = 'PSD2JSON parsing';
+      const source = await parsePSD2JSON(selectedFiles);
       $('layer-count').textContent = String(source.layers.length);
       $('source-size').textContent = source.width + ' × ' + source.height;
-      $('source-mode').textContent = source.sourceFormat || 'PSD';
-      $('source-name').textContent = selectedSourceFile?.name || $('url').value.trim().split('/').pop().split('?')[0] || 'PSD';
+      $('source-mode').textContent = 'PSD2JSON';
+      $('source-name').textContent = source.sourceName || $('file').files[0]?.name || 'PSD2JSON';
       $('source-bytes').textContent = (source.loadedBytes || 0).toLocaleString('en-US');
+      $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. PSD2JSON does not include an independent merged Photoshop image, so pixel-for-pixel composition parity is not verified.';
+      $('source-notes').hidden = false;
       const preview = $('preview');
       preview.width = source.width; preview.height = source.height;
       preview.getContext('2d').drawImage(source.composite, 0, 0);
@@ -727,8 +411,8 @@
       const request = JSON.stringify({ canvas: { width: source.width, height: source.height },
         image: source.composite.toDataURL('image/png'),
         layers: source.layers, description: motion,
-        instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the source. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Every part MUST include motionRole: primary|secondary|effects|ui|static. Assign every visible source layer exactly once; classify only unrelated background as static. Every non-static part layer MUST have a changing numeric track. Opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. For WIN/reward/success/celebration, include an animated primary reveal, animated effects, and at least three distinct moving source layers. Never return subject as a plain string.' });
-      if (request.length > 19 * 1024 * 1024) throw Error('PSD exceeds cloud planning limit');
+        instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the assembled PSD2JSON layer preview; do not claim independent Photoshop composite parity. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Every part MUST include motionRole: primary|secondary|effects|ui|static. Assign every visible source layer exactly once; classify only unrelated background as static. Every non-static part layer MUST have a changing numeric track. Opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. For WIN/reward/success/celebration, include an animated primary reveal, animated effects, and at least three distinct moving source layers. Never return subject as a plain string.' });
+      if (request.length > 19 * 1024 * 1024) throw Error('PSD2JSON package exceeds cloud planning limit');
       stage = 'AI planning';
       message('Cloud animation in progress…');
       let plan;
@@ -757,18 +441,7 @@
       downloadURL = URL.createObjectURL(new Blob([result.bytes], { type: 'application/zip' }));
       $('download').href = downloadURL;
       $('download').hidden = false;
-      if (window.__SA_TEST_MODE__ === true) {
-        message('ZIP ready. Check animations in Spine Editor 4.3 before production.');
-      } else {
-        message('ZIP ready. Starting private Chromium/FFmpeg video render…');
-        requestPrivateVideoRender(result.bytes, animationAudit.animationNames).then(videos => {
-          showChatVideoPreviews(videos);
-          message('MP4/WebM previews are ready. Check the result in Spine Editor 4.3 before production.');
-        }).catch(error => {
-          console.warn('PRIVATE_SPINE_VIDEO_RENDER_FAILED', error);
-          message('ZIP ready. Video preview unavailable: ' + (error?.message || String(error)));
-        });
-      }
+      message('ZIP ready. Check animations in Spine Editor 4.3 before production.');
     } catch (error) {
       const detail = error?.name === 'AbortError' ? '15-second network timeout' :
         (error?.message || String(error));
@@ -779,17 +452,14 @@
   }
   $('create').addEventListener('click', create);
   $('prompt').addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); create(); } });
-  $('file').addEventListener('change', () => { $('url').value = ''; clearDownload(); });
-  $('url').addEventListener('change', () => { $('file').value = ''; clearDownload(); });
+  $('file').addEventListener('change', clearDownload);
   $('prompt').addEventListener('input', clearDownload);
 
-  // Conversation layer: preserves the existing PSD/Spine execution path.
+  // Conversation layer: preserves the existing PSD2JSON/Spine execution path.
   const chatHistory = $('chat-history');
   const chatWelcome = $('chat-welcome');
   let chatStatusBubble = null;
   let chatResultBubble = null;
-  let chatVideoBubble = null;
-  const chatVideoObjectUrls = new Set();
   function chatAppend(text, kind) {
     const value = String(text || '').trim();
     if (!value || !chatHistory) return null;
@@ -812,74 +482,14 @@
   const chatPrompt = $('prompt');
   const chatCreate = $('create');
   const chatFile = $('file');
-  const chatUrl = $('url');
   const chatStatus = $('status');
   const chatDownload = $('download');
   let lastChatPrompt = '';
   let lastChatSubmittedAt = 0;
   function clearChatResult() {
     if (chatResultBubble) { chatResultBubble.remove(); chatResultBubble = null; }
-    if (chatVideoBubble) { chatVideoBubble.remove(); chatVideoBubble = null; }
-    for (const url of chatVideoObjectUrls) URL.revokeObjectURL(url);
-    chatVideoObjectUrls.clear();
-    const sourcePreview = $('preview');
-    if (sourcePreview) sourcePreview.hidden = false;
     if (chatStatusBubble) { chatStatusBubble.remove(); chatStatusBubble = null; }
   }
-  function safeVideoSource(item) {
-    if (!item || typeof item !== 'object') return null;
-    const format = String(item.format || '').toLowerCase();
-    const mime = format === 'webm' ? 'video/webm' : format === 'mp4' ? 'video/mp4' : '';
-    if (!mime) return null;
-    let src = typeof item.url === 'string' ? item.url : typeof item.src === 'string' ? item.src : '';
-    if (!src && item.blob instanceof Blob) {
-      src = URL.createObjectURL(item.blob); chatVideoObjectUrls.add(src);
-    }
-    if (!src && (item.bytes instanceof ArrayBuffer || ArrayBuffer.isView(item.bytes))) {
-      const blob = new Blob([item.bytes], { type: mime });
-      src = URL.createObjectURL(blob); chatVideoObjectUrls.add(src);
-    }
-    if (!src || !(src.startsWith('blob:') || /^https:\/\//i.test(src))) return null;
-    return { animation: String(item.animation || 'animation').slice(0, 120), format, mime, src };
-  }
-  function showChatVideoPreviews(detail) {
-    const values = Array.isArray(detail) ? detail : Array.isArray(detail?.videos) ? detail.videos : [];
-    const groups = new Map();
-    for (const raw of values) {
-      const item = safeVideoSource(raw); if (!item) continue;
-      if (!groups.has(item.animation)) groups.set(item.animation, []);
-      groups.get(item.animation).push(item);
-    }
-    if (!groups.size || !chatHistory) return false;
-    if (chatVideoBubble) chatVideoBubble.remove();
-    chatVideoBubble = document.createElement('div');
-    chatVideoBubble.className = 'chat-assistant-message chat-video-message';
-    const heading = document.createElement('strong'); heading.textContent = 'Animation previews';
-    chatVideoBubble.appendChild(heading);
-    for (const [animation, sources] of groups) {
-      const card = document.createElement('section'); card.className = 'chat-video-clip';
-      const label = document.createElement('div'); label.className = 'chat-video-label'; label.textContent = animation;
-      const video = document.createElement('video');
-      video.className = 'chat-video-player'; video.controls = true; video.playsInline = true;
-      video.loop = true; video.muted = true; video.preload = 'metadata';
-      const ordered = sources.slice().sort((a, b) => (a.format === 'webm' ? 0 : 1) - (b.format === 'webm' ? 0 : 1));
-      for (const source of ordered) {
-        const tag = document.createElement('source'); tag.src = source.src; tag.type = source.mime; video.appendChild(tag);
-      }
-      card.append(label, video); chatVideoBubble.appendChild(card);
-    }
-    chatHistory.appendChild(chatVideoBubble);
-    document.body.classList.add('has-chat-content');
-    if (chatWelcome) chatWelcome.hidden = true;
-    const sourcePreview = $('preview');
-    if (sourcePreview) sourcePreview.hidden = true;
-    chatVideoBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    return true;
-  }
-  // Private video-render integration posts ready URLs here after CI artifacts
-  // have been moved to the authenticated result store. Static posters are not accepted.
-  window.addEventListener('sa:video-preview-ready', event => { showChatVideoPreviews(event.detail); });
-  window.SpineAnimatorVideoPreview = Object.freeze({ show: showChatVideoPreviews });
   function submitChatPrompt() {
     const value = chatPrompt?.value?.trim();
     const now = Date.now();
@@ -895,11 +505,7 @@
   }, true);
   if (chatFile) chatFile.addEventListener('change', () => {
     const file = chatFile.files && chatFile.files[0];
-    if (file) { clearChatResult(); chatAppend((/\.json$/i.test(file.name || '') ? 'Attached PSD2JSON package: ' : 'Attached PSD: ') + file.name, 'attachment'); }
-  });
-  if (chatUrl) chatUrl.addEventListener('change', () => {
-    const value = chatUrl.value.trim();
-    if (value) { clearChatResult(); chatAppend('Source link: ' + value, 'attachment'); }
+    if (file) { clearChatResult(); chatAppend('Attached PSD2JSON files: ' + file.name, 'attachment'); }
   });
   if (chatStatus && typeof MutationObserver === 'function') {
     const observer = new MutationObserver(() => {
