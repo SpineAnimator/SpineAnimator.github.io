@@ -35,38 +35,17 @@ jobs:
           node-version: 22
       - name: Run Spine Scripts tests
         run: node --test spine-scripts/tests/*.test.mjs
-      - name: Detect PSD pipeline changes
-        id: changed-scope
-        shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          PUSH_BASE_SHA: ${{ github.event.before }}
+      - name: Test PSD2JSON-only browser import contract
         run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            git fetch --no-tags --depth=1 origin "$BASE_REF"
-            base="FETCH_HEAD"
-          else
-            base="$PUSH_BASE_SHA"
-          fi
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
-            echo "psd_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if git diff --name-only "$base" "$GITHUB_SHA" | grep -Eq '^(spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$)'; then
-            echo "psd_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "psd_changed=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Install Chromium for real PSD browser regression
-        if: steps.changed-scope.outputs.psd_changed == 'true'
-        run: |
-          npm install --prefix "$RUNNER_TEMP/sa-psd-e2e" --no-audit --no-fund playwright@1.56.1
-          "$RUNNER_TEMP/sa-psd-e2e/node_modules/.bin/playwright" install chromium
-      - name: Run pinned real PSD through priority browser ag-psd route
-        if: steps.changed-scope.outputs.psd_changed == 'true'
-        env:
-          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sa-psd-e2e/node_modules/playwright/index.mjs
-        run: node spine-scripts/tests/real-psd-browser.e2e.mjs
+          node --test tests/psd2json-import.test.cjs tests/psd2json-only-contract.test.cjs
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const app = fs.readFileSync('app.js', 'utf8');
+          const html = fs.readFileSync('index.html', 'utf8');
+          if (!/globalThis\\.SpinePSD2JSON/.test(app)) throw new Error('PSD2JSON importer is not wired into the app');
+          if (!/parsePSD2JSON/.test(app)) throw new Error('PSD2JSON parsing path is missing');
+          if (/ag-psd|agPsd|PSDParser/i.test(app + html)) throw new Error('Legacy ag-psd parser reference remains in the public browser path');
+          if (!/psd2json-import\\.js/.test(html)) throw new Error('PSD2JSON importer script is not loaded');
+          NODE
       - name: Check browser scripts parse
         run: node --check spine-scripts/app.js && node --check spine-scripts/sa-handoff.js
