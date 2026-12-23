@@ -1,0 +1,36 @@
+name: PSD2JSON-only root Pages checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'app.js'
+      - 'psd2json-import.js'
+      - 'tests/psd2json-import.test.cjs'
+      - 'tests/psd2json-only-contract.test.cjs'
+      - '.github/workflows/psd2json-only-pages.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'app.js'
+      - 'psd2json-import.js'
+      - 'tests/psd2json-import.test.cjs'
+      - 'tests/psd2json-only-contract.test.cjs'
+      - '.github/workflows/psd2json-only-pages.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  importer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test PSD2JSON importer and public input contract
+        run: node --test tests/psd2json-import.test.cjs tests/psd2json-only-contract.test.cjs
