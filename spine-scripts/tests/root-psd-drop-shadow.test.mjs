@@ -28,7 +28,7 @@ test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffe
 
 test('public application consumes PSD2JSON layer PNGs instead of rasterizing PSD effects', () => {
   assert.match(source, /globalThis\\.SpinePSD2JSON/);
-  assert.match(source, /parsePSD2JSON/);
+  assert.match(source, /async function parsePSD2JSON\\(files\\)/);
   assert.match(source, /Preview reconstructed from PSD2JSON layer PNGs/);
   assert.doesNotMatch(source, /ag-psd|agPsd|PSDParser/i);
 });
