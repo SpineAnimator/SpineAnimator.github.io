@@ -6,6 +6,10 @@ on:
       - 'spine-scripts/**'
       - 'layer-effects.js'
       - 'app.js'
+      - 'index.html'
+      - 'psd2json-import.js'
+      - 'tests/psd2json-import.test.cjs'
+      - 'tests/psd2json-only-contract.test.cjs'
       - 'source-composition.js'
       - '.github/workflows/spine-scripts-sa-handoff.yml'
   push:
@@ -42,10 +46,10 @@ jobs:
           const fs = require('node:fs');
           const app = fs.readFileSync('app.js', 'utf8');
           const html = fs.readFileSync('index.html', 'utf8');
-          if (!/globalThis\\.SpinePSD2JSON/.test(app)) throw new Error('PSD2JSON importer is not wired into the app');
+          if (!/globalThis\.SpinePSD2JSON/.test(app)) throw new Error('PSD2JSON importer is not wired into the app');
           if (!/parsePSD2JSON/.test(app)) throw new Error('PSD2JSON parsing path is missing');
           if (/ag-psd|agPsd|PSDParser/i.test(app + html)) throw new Error('Legacy ag-psd parser reference remains in the public browser path');
-          if (!/psd2json-import\\.js/.test(html)) throw new Error('PSD2JSON importer script is not loaded');
+          if (!/psd2json-import\.js/.test(html)) throw new Error('PSD2JSON importer script is not loaded');
           NODE
       - name: Check browser scripts parse
         run: node --check spine-scripts/app.js && node --check spine-scripts/sa-handoff.js
