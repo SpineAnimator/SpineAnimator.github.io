@@ -147,6 +147,20 @@ test('imports a JSON plus PNG file selection into the expected layer and preview
       require('../psd2json-import.js').importFiles([jsonFile, mismatchedManifest, pngFile]),
       /manifest does not match/
     );
+
+    const manifestCases = [
+      { source: 'sample.psd', format: 'PSD2JSON', canvas: { width: 100, height: 80 }, layerCount: 2, layers: [{ name: 'spark', index: 0, bounds: { x: 4, y: 5, width: 2, height: 3 } }] },
+      { source: 'sample.psd', format: 'PSD2JSON', canvas: { width: 100, height: 80 }, layerCount: 1, layers: [{ name: 'renamed', index: 0, bounds: { x: 4, y: 5, width: 2, height: 3 } }] },
+      { source: 'sample.psd', format: 'PSD2JSON', canvas: { width: 100, height: 80 }, layerCount: 1, layers: [{ name: 'spark', index: 9, bounds: { x: 4, y: 5, width: 2, height: 3 } }] },
+      { source: 'sample.psd', format: 'PSD2JSON', canvas: { width: 100, height: 80 }, layerCount: 1, layers: [{ name: 'spark', index: 0, bounds: { x: 4, y: 5, width: 99, height: 3 } }] }
+    ];
+    for (const invalidManifest of manifestCases) {
+      const sidecar = new File([JSON.stringify(invalidManifest)], 'layers_manifest.json', { type: 'application/json' });
+      await assert.rejects(
+        require('../psd2json-import.js').importFiles([jsonFile, sidecar, pngFile]),
+        /manifest does not match/
+      );
+    }
   } finally {
     global.FileReader = previous.FileReader;
     global.Image = previous.Image;
