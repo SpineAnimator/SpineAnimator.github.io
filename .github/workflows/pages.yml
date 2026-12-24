@@ -1408,6 +1408,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/main-psd-smoke"
           cat > "$RUNNER_TEMP/main-psd-smoke/production.mjs" <<'NODE'
           import assert from 'node:assert/strict';
           import { createHash } from 'node:crypto';
