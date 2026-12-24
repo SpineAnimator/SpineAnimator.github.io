@@ -68,6 +68,28 @@ test('ZIP reader rejects traversal, duplicate names, encrypted entries and unsup
   await assert.rejects(zipReader.readZipEntries(unsupported), /compression|method/i);
 });
 
+test('ZIP reader rejects local/central header mismatches, invalid offsets and symbolic links', async () => {
+  assert.ok(zipReader, 'zip-reader.js must exist');
+
+  const localNameMismatch = makeZip([['valid.json', '{}']], 0);
+  localNameMismatch[30] ^= 1;
+  await assert.rejects(zipReader.readZipEntries(localNameMismatch), /local and central filenames disagree/i);
+
+  const localFlagsMismatch = makeZip([['valid.json', '{}']], 0);
+  localFlagsMismatch.writeUInt16LE(8, 6);
+  await assert.rejects(zipReader.readZipEntries(localFlagsMismatch), /local and central ZIP headers disagree/i);
+
+  const invalidOffset = makeZip([['valid.json', '{}']], 0);
+  const centralOffset = invalidOffset.length - 22 - (46 + Buffer.byteLength('valid.json'));
+  invalidOffset.writeUInt32LE(0xfffffff0, centralOffset + 42);
+  await assert.rejects(zipReader.readZipEntries(invalidOffset), /truncated ZIP structure|local file header/i);
+
+  const symbolicLink = makeZip([['link.json', '{}']], 0);
+  const symlinkCentralOffset = symbolicLink.length - 22 - (46 + Buffer.byteLength('link.json'));
+  symbolicLink.writeUInt32LE((0o120777 << 16) >>> 0, symlinkCentralOffset + 38);
+  await assert.rejects(zipReader.readZipEntries(symbolicLink), /symbolic links are not allowed/i);
+});
+
 test('ZIP reader verifies CRC and rejects truncated archives and expansion bombs', async () => {
   assert.ok(zipReader, 'zip-reader.js must exist');
   const corrupt = makeZip([['data.json', '{"ok":true}']], 0);
