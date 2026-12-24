@@ -1641,6 +1641,15 @@ jobs:
           export CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           node "$RUNNER_TEMP/main-psd-smoke/production.mjs"
 
+      - name: Publish public fixture Spine ZIP artifact
+        if: ${{ success() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-ag-psd-background-spine-zip
+          path: ${{ runner.temp }}/main-psd-smoke/production-ag-psd-background.zip
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload sanitized production ag-psd background diagnostics only
         if: ${{ always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
         uses: actions/upload-artifact@v4
