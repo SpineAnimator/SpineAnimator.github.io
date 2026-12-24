@@ -1410,6 +1410,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/main-psd-smoke"
           test -d "$RUNNER_TEMP/main-psd-smoke"
+          ln -s "$RUNNER_TEMP/mask-tool-e2e/node_modules" "$RUNNER_TEMP/main-psd-smoke/node_modules"
           cat > "$RUNNER_TEMP/main-psd-smoke/production.mjs" <<'NODE'
           import assert from 'node:assert/strict';
           import { createHash } from 'node:crypto';
