@@ -103,6 +103,7 @@ jobs:
             exit 0
           fi
           # The real PSD browser E2E covers both the local file picker and Catbox URL path.
+          # Smart-object transform/effect audit diagnostics are validated by the PSD parser gate.
           # Keep diagnostic-only app.js changes in the PR validation path as well.
           # Keep it coupled to every public source file or workflow gate that can change that route.
           path_pattern='^(app\.js|index\.html|planner-client\.js|spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/pages\.yml$)'
