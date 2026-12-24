@@ -59,6 +59,22 @@ jobs:
           grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' sitemap.xml
           grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' sitemap.xml
           test "$(grep -c '<loc>' sitemap.xml)" -eq 3
+
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: npm install --no-save playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify PSD2JSON ZIP import in Chromium
+        run: node spine-scripts/tests/psd2json-archive-browser.e2e.mjs
+
   seo-live:
     # Live verification is restricted to the trusted Pages main branch.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
