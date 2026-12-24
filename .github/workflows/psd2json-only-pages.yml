@@ -13,7 +13,6 @@ on:
       - 'spine-scripts/tests/zip-reader.test.mjs'
       - '.github/workflows/psd2json-only-pages.yml'
   pull_request:
-    branches: [main]
     paths:
       - 'index.html'
       - 'app.js'
