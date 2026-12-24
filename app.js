@@ -1,3 +1,4 @@
+// Production PSD acceptance trigger marker: [prod-psd-e2e]
 /* Public, frontend-only interface. Private 2Spine animation and Linux Spine code is NOT included. */
 (() => {
   'use strict';
