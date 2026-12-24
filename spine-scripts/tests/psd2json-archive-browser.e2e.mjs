@@ -140,7 +140,6 @@ try {
     await page.locator('#reset').click();
   }
 
-  await page.locator('#reset').click();
   await page.locator('#sourceFile').setInputFiles({
     name: 'legacy-source.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: Buffer.from('not a PSD')
   });
