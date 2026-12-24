@@ -79,6 +79,7 @@ const metadata = {
 };
 const archive = makeZip([
   ['metadata.json', JSON.stringify(metadata)],
+  ['layers_manifest.json', JSON.stringify({ source: 'synthetic.psd', format: 'PSD2JSON', compositionVerified: false, layers: [] })],
   ['layers/glow-a.png', makePng(255, 20, 10)],
   ['layers/glow-b.png', makePng(10, 20, 255)]
 ]);
@@ -117,7 +118,7 @@ try {
     name: 'legacy-source.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: Buffer.from('not a PSD')
   });
   await page.waitForFunction(() => document.getElementById('leftStatus')?.textContent.includes('Direct PSD/PSB input is disabled'));
-  console.log(JSON.stringify({ok:true,layers:2,duplicateNamesPreserved:true,zipValidation:true,directPsdRejected:true}));
+  console.log(JSON.stringify({ok:true,layers:2,duplicateNamesPreserved:true,zipValidation:true,manifestSidecarAccepted:true,directPsdRejected:true}));
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
