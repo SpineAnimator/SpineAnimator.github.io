@@ -191,8 +191,8 @@
         $('previewState').textContent=state.prepared?'BROWSER PARSED':'SOURCE NEEDS REVIEW';
         if(state.prepared){
           const hidden=parsed.sourceLayers.filter(x=>!x.visible).length;
-          status('leftStatus','Browser parser reconstructed '+parsed.layers.length+' visible raster layers; '+hidden+' hidden source records remain in the provenance map and were excluded from animation. Composite audit: '+parsed.compositeAudit.status+'.','success');
-          status('agentStatus','Source metadata preserves original names, duplicate names, visibility and bounds. Pixel-level equivalence with external editors is not certified.');
+          status('leftStatus','Imported '+parsed.layers.length+' raster layers from PSD2JSON. Only layers present in the archive are available; omitted or hidden source layers are not recoverable. Composite audit: '+parsed.compositeAudit.status+'.','success');
+          status('agentStatus','Original PSD filename, exported layer names, hierarchy and bounds are preserved. Photoshop pixel parity is not certified.');
         }else{
           status('leftStatus','Browser parser found unsupported PSD features or a composite mismatch. Export is locked.','error');
           status('agentStatus','Resolve unsupported features and achieve an exact source-composite audit before AI export.','error');
@@ -223,9 +223,9 @@
     const description=$('motion').value.trim();if(!description){status('agentStatus','Describe the motion before starting the animation agent.','error');return;}
     const selectionOnly=$('selectionOnly').checked;
     const selected=state.layers.filter(x=>window.SASourceVisibility.shouldIncludeAttachment(x,selectionOnly));
-    if(!selected.length){status('agentStatus','Select at least one visible source layer. Hidden layers remain preserved in source metadata but are not animated by default.','error');return;}
+    if(!selected.length){status('agentStatus','Select at least one exported raster layer. Layers omitted from the PSD2JSON archive cannot be recovered.','error');return;}
     if(!$('writeJson').checked||$('writeTemplate').checked){status('agentStatus','The connected server exporter currently requires Spine JSON and does not yet support template-data export. Keep Spine JSON enabled and Template data disabled.','error');return;}
-    if((state.psd.unsupported||[]).length){status('agentStatus','Resolve unsupported PSD features before export. This source is fail-closed.','error');return;}
+    if((state.psd.unsupported||[]).length){status('agentStatus','Resolve unsupported PSD2JSON archive content before export. This source is fail-closed.','error');return;}
     state.busy=true;$('animate').disabled=true;$('previewState').textContent='AI + SPINE EXPORT';
     $('processingTitle').textContent='AI ANIMATION';$('processingSub').textContent='Sending source artwork and source-layer metadata to the animation agents.';$('processingOverlay').classList.add('show');
     try{
@@ -240,7 +240,7 @@
       const compositeAudit=state.psd.compositeAudit;
       const instructions=state.kind==='png'
         ?'The source is one flattened PNG partitioned into disjoint AI-generated pixel masks. There is no original layer order or hidden anatomy to infer. Preserve the supplied region order and exact source composite at frame zero; treat mask regions as visual cutouts, not anatomical labels. Keep every supplied source mask exactly once. Create genuinely animated Spine scene clips with different numeric poses at distinct timestamps. Do not emit static fallback motion, empty clips, duplicate keys, or invented source layers.'
-        :'Preserve sourceName exactly, including duplicate names, and preserve sourceIndex, sourceRecordId, visibility, opacity and original bounds. The id field is a unique technical identifier only; never rename, merge or invent source layers. Preserve visible draw order and the exact frame-zero composite. Hidden layers remain in source metadata and are not animated by this export. Create genuinely animated Spine scene clips with different numeric poses at distinct timestamps. Do not emit static fallback motion, empty clips, duplicate keys, or invented source layers.';
+        :'Preserve each exported PSD2JSON layer name exactly, including duplicate names, sourceIndex, hierarchy, opacity and original bounds. The id field is a unique technical identifier only; never rename, merge or invent exported layers. Preserve the exported draw order. This ZIP contains only the raster layers included by the PSD2JSON export; hidden or omitted source layers cannot be reconstructed from it. The frame-zero composite is reconstructed from those PNGs and is not independently verified against Photoshop. Create genuinely animated Spine scene clips with different numeric poses at distinct timestamps. Do not emit static fallback motion, empty clips, duplicate keys, or invented source layers.';
       const sourceEnvelope=await window.SASourceHandoff.createSourceEnvelope({
         archiveBytes:state.psd.archiveBytes,
         fileBytes:state.psd.archiveBytes,
