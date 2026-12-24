@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { rasterizeLayerEffects, rasterizeLayerMask } = require('../../layer-effects.js');
+const { rasterizeLayerEffects, rasterizeLayerMask, mergeClippingStack } = require('../../layer-effects.js');
 const source = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
 
 test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffer', () => {
