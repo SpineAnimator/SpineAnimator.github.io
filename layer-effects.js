@@ -115,7 +115,7 @@
   }
   function gaussianBlurAlpha(source,width,height,sigma){
     if(sigma<=0)return source;
-    const support=Math.max(1,Math.ceil(sigma*3));
+    const support=Math.max(1,Math.ceil(sigma*2));
     const kernel=new Float32Array(support*2+1);
     let total=0;
     for(let offset=-support;offset<=support;offset++){
