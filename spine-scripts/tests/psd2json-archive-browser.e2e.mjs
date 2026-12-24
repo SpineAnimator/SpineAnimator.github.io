@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { deflateRawSync, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
@@ -84,6 +85,23 @@ const archive = makeZip([
   ['layers/glow-b.png', makePng(10, 20, 255)]
 ]);
 
+const scenarios = [{
+  label: 'synthetic',
+  archive,
+  expectedLayers: 2,
+  expectedDimensions: /1 × 1 px/,
+  expectedNames: ['Glow', 'Glow']
+}];
+if (process.env.PSD2JSON_FIXTURE_ZIP) {
+  scenarios.unshift({
+    label: 'psd-tools-built public PSD',
+    archive: readFileSync(process.env.PSD2JSON_FIXTURE_ZIP),
+    expectedLayers: 3,
+    expectedDimensions: /640 × 480 px/,
+    expectedNames: ['Background', 'Navy Circle', 'Pine Bar']
+  });
+}
+
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], {
   cwd: root, stdio: 'ignore'
 });
@@ -101,24 +119,33 @@ try {
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('http://127.0.0.1:' + PORT + '/spine-scripts/', {waitUntil: 'networkidle'});
-  await page.locator('#sourceFile').setInputFiles({
-    name: 'psd2json-export.zip', mimeType: 'application/zip', buffer: archive
-  });
-  await page.waitForFunction(() => document.getElementById('leftStatus')?.textContent.includes('Imported 2 raster layers'), null, {timeout: 10000});
-  assert.match(await page.locator('#layerCount').textContent(), /2 raster/);
-  assert.equal(await page.locator('#layerList .layer-item').count(), 2);
-  assert.match(await page.locator('#previewDimensions').textContent(), /1 × 1 px/);
-  assert.equal(await page.locator('#animate').isDisabled(), false);
-  const names = await page.locator('#layerList .layer-name').allTextContents();
-  assert.deepEqual(names, ['Glow', 'Glow'], 'duplicate source names must remain unchanged');
-  assert.deepEqual(pageErrors, [], 'browser page must not throw during ZIP import');
+  for (const scenario of scenarios) {
+    await page.locator('#sourceFile').setInputFiles({
+      name: scenario.label === 'synthetic' ? 'psd2json-export.zip' : 'psd-tools-built.zip',
+      mimeType: 'application/zip',
+      buffer: scenario.archive
+    });
+    await page.waitForFunction(
+      expected => document.getElementById('leftStatus')?.textContent.includes('Imported ' + expected + ' raster layers'),
+      scenario.expectedLayers,
+      {timeout: 15000}
+    );
+    assert.match(await page.locator('#layerCount').textContent(), new RegExp(scenario.expectedLayers + ' raster'));
+    assert.equal(await page.locator('#layerList .layer-item').count(), scenario.expectedLayers);
+    assert.match(await page.locator('#previewDimensions').textContent(), scenario.expectedDimensions);
+    assert.equal(await page.locator('#animate').isDisabled(), false);
+    const names = await page.locator('#layerList .layer-name').allTextContents();
+    assert.deepEqual(names, scenario.expectedNames, scenario.label + ': source layer names and order must be preserved');
+    assert.deepEqual(pageErrors, [], scenario.label + ': browser page must not throw during ZIP import');
+    await page.locator('#reset').click();
+  }
 
   await page.locator('#reset').click();
   await page.locator('#sourceFile').setInputFiles({
     name: 'legacy-source.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: Buffer.from('not a PSD')
   });
   await page.waitForFunction(() => document.getElementById('leftStatus')?.textContent.includes('Direct PSD/PSB input is disabled'));
-  console.log(JSON.stringify({ok:true,layers:2,duplicateNamesPreserved:true,zipValidation:true,manifestSidecarAccepted:true,directPsdRejected:true}));
+  console.log(JSON.stringify({ok:true,scenarios:scenarios.map(item=>item.label),manifestSidecarAccepted:true,realConverterArchive:scenarios.some(item=>item.label!=='synthetic'),directPsdRejected:true}));
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
