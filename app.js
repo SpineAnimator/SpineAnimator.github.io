@@ -400,7 +400,7 @@
         throw Error('Provide a public storage.to file-share link');
       return u;
     }
-    if (!/\.psd$/i.test(u.pathname)) throw Error('Provide a direct PSD, Google Drive or storage.to link');
+    if (!/\.(psd|psb)$/i.test(u.pathname)) throw Error('Provide a direct PSD/PSB, Google Drive or storage.to link');
     return u;
   }
   const PUBLIC_MIRROR_SHA256 = 'b5f50a5dc500ee2c45d1c817213995ab092a33b754febc903aa5e861b20757d4';
