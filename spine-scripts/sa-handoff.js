@@ -36,12 +36,13 @@
     if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) {
       fail('source does not have a valid ZIP signature');
     }
-    if (typeof fileName !== 'string' || fileName.length > 180 ||
-        /[\\/\\0-\\x1f\\x7f]/.test(fileName) || !/\\.zip$/i.test(fileName)) {
+    const safeBasename = value => typeof value === 'string' && value.length <= 180 &&
+      !value.includes('/') && !value.includes('\\') &&
+      ![...value].some(ch => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127);
+    if (!safeBasename(fileName) || !/\.zip$/i.test(fileName)) {
       fail('PSD2JSON archive filename must be a simple ZIP basename');
     }
-    if (typeof originalFileName !== 'string' || originalFileName.length > 180 ||
-        /[\\/\\0-\\x1f\\x7f]/.test(originalFileName) || !/\\.(psd|psb)$/i.test(originalFileName)) {
+    if (!safeBasename(originalFileName) || !/\.(psd|psb)$/i.test(originalFileName)) {
       fail('original PSD/PSB filename must be a simple basename');
     }
   }
