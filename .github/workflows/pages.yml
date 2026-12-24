@@ -1402,7 +1402,7 @@ jobs:
       # Follow-up one-shot: verify original-canvas and 20 MiB async response fixes against live clgb71.psd.
       # [source-layer-map-e2e] Verify duplicate original names and unique technical IDs against the live exporter.
       # One-shot production acceptance: dispatch manually or push with [prod-psd-e2e].
-      - name: Production ag-psd bitmap fixture AI planner and Spine ZIP E2E (single bounded request)
+      - name: Production ag-psd round fixture AI planner and Spine ZIP E2E (single bounded request)
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]')) }}
         timeout-minutes: 22
         shell: bash
@@ -1427,7 +1427,7 @@ jobs:
           const origin='https://spineanimator.github.io';
           // Immutable public ag-psd fixture: simple PSD for exercising the complete
           // browser → planner → Spine ZIP path without the complex clgb71 effects.
-          const approved='https://raw.githubusercontent.com/Agamnentzar/ag-psd/2fb6ea811587bf2f3674936f293c0bdafc751fff/test/read/bitmap/src.psd';
+          const approved='https://raw.githubusercontent.com/Agamnentzar/ag-psd/2fb6ea811587bf2f3674936f293c0bdafc751fff/test/read-write/round/src.psd';
           const sourceResponse=await fetch(approved,{redirect:'error',signal:AbortSignal.timeout(25000)});
           assert.equal(sourceResponse.status,200,'pinned public PSD fixture must download');
           const psd=Buffer.from(await sourceResponse.arrayBuffer());
@@ -1515,7 +1515,7 @@ jobs:
           });
 
           try{
-            const response=await page.goto(origin+'/?production-ag-psd-bitmap-e2e='+Date.now(),{
+            const response=await page.goto(origin+'/?production-ag-psd-round-e2e='+Date.now(),{
               waitUntil:'load',timeout:45000
             });
             assert.equal(response.status(),200,'public site must load for production E2E');
@@ -1526,9 +1526,23 @@ jobs:
             await page.locator('#source-file').setInputFiles({
               name:'ag-psd-bitmap.psd',mimeType:'image/vnd.adobe.photoshop',buffer:psd
             });
-            await page.waitForFunction(()=>Number(document.getElementById('layer-count')?.textContent||0)>0,{timeout:30000});
+            await page.waitForFunction(()=>{
+              const layers=Number(document.getElementById('layer-count')?.textContent||0);
+              const status=document.getElementById('status')?.textContent||'';
+              return layers>0 || status.startsWith('Generation failed [');
+            },null,{timeout:30000});
             expectedLayerCount=await page.evaluate(()=>Number(document.getElementById('layer-count')?.textContent||0));
-            assert.ok(expectedLayerCount>0,'fixture must expose at least one PSD layer');
+            if(expectedLayerCount===0){
+              const earlyState=await page.evaluate(()=>({
+                status:document.getElementById('status')?.textContent||'',
+                dimensions:document.getElementById('source-size')?.textContent||'',
+                parserLoaded:!!window.agPsd?.readPsd,
+                fileBytes:document.getElementById('source-file')?.files?.[0]?.size||0
+              }));
+              const earlyPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-round-diagnostics.json');
+              writeFileSync(earlyPath,JSON.stringify({earlyState,failures},null,2));
+              throw new Error('Pinned PSD fixture failed before layer extraction: '+earlyState.status);
+            }
             await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             await page.locator('#generate').click();
             await page.waitForFunction(()=>{
@@ -1622,7 +1636,7 @@ jobs:
           export CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           node "$RUNNER_TEMP/main-psd-smoke/production.mjs"
 
-      - name: Upload sanitized production ag-psd bitmap diagnostics only
+      - name: Upload sanitized production ag-psd round diagnostics only
         if: ${{ always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
         uses: actions/upload-artifact@v4
         with:
