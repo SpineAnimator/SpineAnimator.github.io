@@ -72,6 +72,24 @@ jobs:
         run: npm install --no-save playwright
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build real PSD2JSON ZIP with the free converter
+        env:
+          CONVERTER_SOURCE_SHA: b293396009ad40cc5783343c050b137ffbb82e43
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check 'psd-tools[composite]==1.28.0'
+          curl --fail --silent --show-error --location \
+            'https://pnb-freetoolsforweb.s3.us-east-2.amazonaws.com/samples/images/psd/sample-design-640x480.psd' \
+            -o "$RUNNER_TEMP/sample-design.psd"
+          SOURCE="https://raw.githubusercontent.com/SpineAnimator/spine-web-source/$CONVERTER_SOURCE_SHA"
+          curl --fail --silent --show-error --location "$SOURCE/tools/convert_psd_with_psd_tools.py" -o "$RUNNER_TEMP/convert_psd.py"
+          curl --fail --silent --show-error --location "$SOURCE/tools/build_psd2json_package.py" -o "$RUNNER_TEMP/build_package.py"
+          python "$RUNNER_TEMP/convert_psd.py" "$RUNNER_TEMP/sample-design.psd" "$RUNNER_TEMP/raw-psd2json.zip"
+          python "$RUNNER_TEMP/build_package.py" "$RUNNER_TEMP/raw-psd2json.zip" "$RUNNER_TEMP/psd-tools-built.zip"
+          echo "PSD2JSON_FIXTURE_ZIP=$RUNNER_TEMP/psd-tools-built.zip" >> "$GITHUB_ENV"
       - name: Verify PSD2JSON ZIP import in Chromium
         run: node spine-scripts/tests/psd2json-archive-browser.e2e.mjs
 
