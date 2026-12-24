@@ -110,3 +110,40 @@ test('bitmap mask normalizes 16-bit and float samples', () => {
   assert.equal(a.data[3],0);
   assert.equal(b.data[3],128);
 });
+
+
+function clippingLayer(id, rgba, bounds, clipping = false) {
+  const width = bounds.width, height = bounds.height;
+  return { id, name:id, clipping, bounds:{...bounds}, width, height, data:new Uint8ClampedArray(rgba) };
+}
+
+test('clipping layers are merged into the nearest base and omitted as separate attachments', () => {
+  const base = clippingLayer('base', [255,0,0,255, 0,0,0,0], {x:0,y:0,width:2,height:1});
+  const clipped = clippingLayer('shine', [0,0,255,255, 0,255,0,255], {x:0,y:0,width:2,height:1}, true);
+  const below = clippingLayer('below', [10,20,30,255], {x:0,y:0,width:1,height:1});
+  const result = mergeClippingStack([base,clipped,below]);
+  assert.deepEqual(result.map(layer=>layer.id), ['base','below']);
+  assert.deepEqual([...result[0].data], [0,0,255,255, 0,0,0,0]);
+  assert.deepEqual([...base.data], [255,0,0,255, 0,0,0,0], 'the source base pixels must not be mutated');
+});
+
+test('clipping layers are clipped by the base alpha and global pixel bounds', () => {
+  const base = clippingLayer('base', [255,0,0,255, 255,0,0,0], {x:10,y:10,width:2,height:1});
+  const clipped = clippingLayer('clip', [255,255,0,255, 0,0,255,255, 0,255,0,255], {x:9,y:10,width:3,height:1}, true);
+  const result = mergeClippingStack([base,clipped]);
+  assert.deepEqual([...result[0].data], [0,0,255,255, 255,0,0,0]);
+});
+
+test('each clipped layer uses the original base alpha, not alpha added by previous clipped layers', () => {
+  const base = clippingLayer('base', [255,255,255,128], {x:0,y:0,width:1,height:1});
+  const red = clippingLayer('red', [255,0,0,255], {x:0,y:0,width:1,height:1}, true);
+  const blue = clippingLayer('blue', [0,0,255,255], {x:0,y:0,width:1,height:1}, true);
+  const result = mergeClippingStack([base,red,blue]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].data[3],223);
+});
+
+test('a clipping layer without a base below fails closed', () => {
+  const clipped = clippingLayer('orphan', [0,0,0,255], {x:0,y:0,width:1,height:1}, true);
+  assert.throws(()=>mergeClippingStack([clipped]), /no base layer below/i);
+});
