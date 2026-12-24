@@ -2,7 +2,7 @@ name: PSD2JSON-only root Pages checks
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     paths:
       - 'index.html'
       - 'app.js'
