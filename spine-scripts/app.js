@@ -9,10 +9,10 @@
   const state = { file:null, kind:null, psd:null, layers:[], selected:new Set(), composite:null, prepared:false, busy:false, timer:null, objectUrl:null };
   let contourModelPromise=null;
   const messages = [
-    ['PSD PREPARE','Reading the document structure and source canvas.'],
-    ['LAYER SCAN','Inspecting visibility, groups and layer bounds.'],
+    ['PSD2JSON PREPARE','Reading the archive and source canvas.'],
+    ['LAYER SCAN','Inspecting exported layer hierarchy and bounds.'],
     ['PIXEL CHECK','Checking transparency and attachment boundaries.'],
-    ['SOURCE MAP','Mapping layer names and draw order for Spine.'],
+    ['SOURCE MAP','Mapping PSD2JSON names and draw order for Spine.'],
     ['AI HANDOFF','Preparing a private request for the animation agents.']
   ];
   function status(id,text,kind=''){const el=$(id);el.textContent=text;el.className='status'+(kind?' '+kind:'');}
@@ -66,246 +66,54 @@
     out.getContext('2d').drawImage(source,bounds.x,bounds.y,bounds.width,bounds.height,pad,pad,Math.round(bounds.width*scale),Math.round(bounds.height*scale));
     return{canvas:out,offset:{x:bounds.x,y:bounds.y},bounds:{width:w,height:h}};
   }
-  function parsePsd(buffer){
-    const sig=new Uint8Array(buffer,0,Math.min(4,buffer.byteLength));
-    if(sig.length!==4||String.fromCharCode(...sig)!=='8BPS')throw Error('Invalid PSD / PSB header.');
-    const parser=window.agPsd||window['ag-psd'];if(!parser?.readPsd)throw Error('PSD parser failed to load.');
-    const visibilityPolicy=window.SASourceVisibility;
-    if(!visibilityPolicy?.isLayerVisible||!visibilityPolicy?.getLayerExclusionReason||!visibilityPolicy?.shouldIncludeAttachment)
-      throw Error('Mandatory PSD hidden-layer visibility policy failed to load.');
-    const psd=parser.readPsd(buffer,{skipThumbnail:true,useImageData:true});
-    const resolutionInfo=psd.imageResources?.resolutionInfo;
-    const resolutionValue=Number.isFinite(resolutionInfo?.horizontalResolution)&&resolutionInfo.horizontalResolution>0
-      ? resolutionInfo.horizontalResolution : null;
-    const resolutionDpi=resolutionInfo?.horizontalResolutionUnit==='PPI'
-      ? resolutionValue
-      : resolutionInfo?.horizontalResolutionUnit==='PPCM'&&resolutionValue!==null ? resolutionValue*2.54 : null;
-    const psdEffectResolutionScale=resolutionDpi!==null ? resolutionDpi/72 : 1;
-    if(!Number.isInteger(psd.width)||!Number.isInteger(psd.height)||psd.width<1||psd.height<1||psd.width*psd.height>25000000)throw Error('Unsupported PSD canvas dimensions.');
-    const candidates=[psd.imageData,psd.canvas,psd].map(canvasOf).filter(Boolean);
-    const composite=candidates.find(c=>c.width===psd.width&&c.height===psd.height);
-    if(!composite)throw Error('PSD composite is missing or does not match the original canvas.');
-    const rows=[],flat=[],sourceLayers=[],debugRawLayers=[],names=new Set(),unsupported=[];
-    // v7.87 parity: hidden layers and folders are never optional animation content.
-    const ignoreBg=$('ignoreBackground').checked;
-    const scale=Number($('scale').value)/100,padding=Number($('padding').value),trim=$('trimWhitespace').checked;
-    let sourceIndex=0;
-    const hasData=value=>!!value&&(Array.isArray(value)?value.length>0:typeof value==='object'?Object.keys(value).length>0:true);
-    const safeId=value=>String(value||'layer').replace(/[^\w.-]/g,'_').slice(0,70)||'layer';
-    function addUnsupported(name,reason){unsupported.push(name+': '+reason);}
-    function inspectFeatures(layer,name){
-      const reasons=[];
-      const blend=String(layer.blendMode||'normal').toLowerCase();
-      if(layer.adjustment)addUnsupported(name,'adjustment layers are not supported');
-      if(hasData(layer.text)||hasData(layer.textData)||hasData(layer.typeTool))addUnsupported(name,'text layers are not supported');
-      if(hasData(layer.mask)||hasData(layer.userMask)||hasData(layer.realMask)||hasData(layer.layerMask))addUnsupported(name,'layer masks are not supported');
-      if(hasData(layer.vectorMask)||hasData(layer.vectorFill)||hasData(layer.shape))addUnsupported(name,'vector layers or vector masks are not supported');
-      if(hasData(layer.layerEffects)||hasData(layer.filterMask))addUnsupported(name,'legacy layer effects and filter masks are not supported');
-      if(layer.clipping)addUnsupported(name,'clipping masks are not supported');
-      if(blend&&!['normal','pass through','passthrough'].includes(blend))addUnsupported(name,'blend mode '+blend+' is not supported');
-      const opacity=layer.opacity===undefined?255:Number(layer.opacity);
-      if(!Number.isFinite(opacity)||opacity<0||opacity>255)addUnsupported(name,'layer opacity outside 0..255 is not supported');
-      const fillOpacity=layer.fillOpacity===undefined?255:Number(layer.fillOpacity);
-      if(!Number.isFinite(fillOpacity)||fillOpacity!==255)addUnsupported(name,'fill opacity other than 100% is not supported');
-      if(layer.knockout)addUnsupported(name,'knockout compositing is not supported');
-      return reasons;
-    }
-    function walk(group,depth=0,parentVisible=true,groupPath=[],inheritedExcludedReason=null,parentOpacity=1){
-      const children=group.children||[];
-      for(const layer of children){
-        const index=sourceIndex++;
-        const sourceName=typeof layer.name==='string'?layer.name:'Layer '+index;
-        const visible=visibilityPolicy.isLayerVisible(layer,parentVisible);
-        let id=safeId(sourceName);
-        if(names.has(id))id=id+'__record_'+index;
-        let suffix=1;while(names.has(id))id=safeId(sourceName)+'__record_'+index+'_'+suffix++;
-        names.add(id);
-        const sourceRecordId=layer.layerId??layer.id??null;
-        const rawOpacity=layer.opacity===undefined?1:Number(layer.opacity);
-        const opacity=rawOpacity<=1?Math.round(rawOpacity*255):rawOpacity;
-        const ownOpacity=opacity/255;
-        const effectiveOpacity=parentOpacity*ownOpacity;
-        if(!Number.isFinite(effectiveOpacity)||effectiveOpacity<0||effectiveOpacity>1)addUnsupported(sourceName,'effective group/layer opacity is outside 0..1');
-        const isGroup=Array.isArray(layer.children)&&layer.children.length>0;
-        const left=Number(layer.left||0),top=Number(layer.top||0);
-        const rawCanvas=isGroup?null:canvasOf(layer.imageData||layer.canvas||layer);
-        const sourceBounds={x:left,y:top,width:rawCanvas?.width||Math.max(0,Number(layer.right||left)-left),height:rawCanvas?.height||Math.max(0,Number(layer.bottom||top)-top)};
-        const hasSmartSource=hasData(layer.smartObject)||hasData(layer.placedLayer)||hasData(layer.linkedLayer);
-        const record={id,sourceName,sourceIndex:index,sourceRecordId:sourceRecordId===null?null:String(sourceRecordId),
-          kind:isGroup?'group':'raster',visible,opacity,depth,groupPath:[...groupPath],bounds:sourceBounds,selected:false,...(hasSmartSource?{rasterizedFromSmartObject:!!rawCanvas}:{})};
-        const exclusionReason=visibilityPolicy.getLayerExclusionReason(layer,parentVisible,inheritedExcludedReason);
-        if(exclusionReason){
-          record.excludedReason=exclusionReason;sourceLayers.push(record);
-          if(isGroup){
-            if(exclusionReason==='hidden-layer')rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});
-            walk(layer,depth+1,visible,[...groupPath,sourceName],exclusionReason,effectiveOpacity);
-          }
-          continue;
-        }
-        if(/\[ignore\]/i.test(sourceName)){
-          record.kind='ignored';record.excludedReason='ignore-tag';sourceLayers.push(record);
-          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],'ignore-tag',effectiveOpacity);
-          continue;
-        }
-        sourceLayers.push(record);
-        if(ignoreBg&&((sourceName||'').toLowerCase()==='background'||layer.isBackground)){
-          record.excludedReason='background-layer';
-          if(isGroup)walk(layer,depth+1,visible,[...groupPath,sourceName],'background-layer',effectiveOpacity);
-          continue;
-        }
-        const tagMatch=sourceName.match(/\[(bone|slot|skin|mesh|linkedmesh|clip|overlay|merge|draworder|event)\]/i);
-        if(tagMatch)addUnsupported(sourceName,'Legacy layer-export tag ['+tagMatch[1]+'] is not mapped by the browser exporter');
-        inspectFeatures(layer,sourceName);
-        if(isGroup){
-          if(hasData(layer.effects))addUnsupported(sourceName,'group layer effects are not supported by the raster attachment renderer');
-          rows.push({type:'group',name:sourceName,depth,visible,sourceIndex:index});
-          walk(layer,depth+1,visible,[...groupPath,sourceName],null,effectiveOpacity);continue;
-        }
-        if(!rawCanvas){
-          if(hasSmartSource)addUnsupported(sourceName,'Smart Object does not expose rasterized pixel content');
-          if(layer.adjustment||hasData(layer.text)||hasSmartSource||hasData(layer.vectorMask))record.kind='unsupported';
-          else record.kind='empty';
-          continue;
-        }
-        let attachmentSource=applyOpacity(rawCanvas,Math.max(0,Math.min(1,effectiveOpacity))),effectOffset={x:0,y:0};
-        if(hasData(layer.effects)){
-          const rasterizer=window.SpineLayerEffects;
-          if(!rasterizer?.rasterizeLayerEffects)throw Error('PSD layer-effect rasterizer failed to load.');
-          const effectResult=rasterizer.rasterizeLayerEffects({
-            width:attachmentSource.width,height:attachmentSource.height,
-            data:attachmentSource.getContext('2d',{willReadFrequently:true}).getImageData(0,0,attachmentSource.width,attachmentSource.height).data,
-            effects:layer.effects,
-            resolutionScale:psdEffectResolutionScale,
-            globalAngle:psd.imageResources?.globalAngle
-          });
-          if(effectResult.unsupported.length)addUnsupported(sourceName,'unsupported Photoshop effects: '+effectResult.unsupported.join(', '));
-          effectOffset=effectResult.offset||effectOffset;
-          const baked=document.createElement('canvas');
-          baked.width=effectResult.width||attachmentSource.width;
-          baked.height=effectResult.height||attachmentSource.height;
-          baked.getContext('2d').putImageData(new ImageData(effectResult.data,baked.width,baked.height),0,0);
-          attachmentSource=baked;
-        }
-        const attachment=makeAttachment(attachmentSource,scale,padding,trim);
-        const x=left+effectOffset.x+attachment.offset.x,y=top+effectOffset.y+attachment.offset.y;
-        const item={...record,canvas:attachment.canvas,selected:visible,sourceBounds,
-          bounds:{x:Math.round(x*scale-padding*scale),y:Math.round(y*scale-padding*scale),
-            width:attachment.bounds.width,height:attachment.bounds.height}};
-        record.selected=visible;record.exportId=id;
-        flat.push(item);rows.push({type:'layer',item,depth});
-        if(window.__SA_DEBUG_PSD__===true)debugRawLayers.push({visible:item.visible,canvas:rawCanvas,bounds:{x:left,y:top,width:rawCanvas.width,height:rawCanvas.height}});
-      }
-    }
-    walk(psd);
-    if(!flat.length)throw Error('No supported raster layers found.');
-    if(flat.length>250)throw Error('This web pipeline currently accepts up to 250 raster layers.');
-    const outWidth=Math.round(psd.width*scale),outHeight=Math.round(psd.height*scale);
-    const renderLayerOrder=items=>{
-      const canvas=document.createElement('canvas');canvas.width=outWidth;canvas.height=outHeight;
-      const context=canvas.getContext('2d');
-      for(const layer of items)if(layer.visible)context.drawImage(layer.canvas,layer.bounds.x,layer.bounds.y);
-      return canvas;
-    };
-    let rendered=renderLayerOrder(flat.slice().reverse());
-    let debugRawCandidates=null;
-    let compositeAudit={status:'not-checked',reason:'Scaling, trimming or padding changes source geometry.'};
-    if(scale===1&&!trim&&padding===0){
-      const original=composite.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
-      const audit=canvas=>{
-        const rebuilt=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,psd.width,psd.height).data;
-        let mismatchPixels=0,maxChannelDelta=0,alphaMismatchPixels=0,originalAlphaPixels=0,rebuiltAlphaPixels=0;
-        let mismatchOver1=0,mismatchOver2=0,mismatchOver4=0,mismatchOver8=0,totalChannelDelta=0;
-        let visualMismatchPixels=0,visualMismatchOver2=0,visualMismatchOver4=0,visualMismatchOver8=0,visualMismatchOver16=0,visualMismatchOver32=0,visualMismatchOver64=0,visualTotalChannelDelta=0,visualMaxChannelDelta=0;
-        const channelMismatchPixels=[0,0,0,0],samples=[];
-        const regions=Array.from({length:9},(_,index)=>({index,originalAlphaPixels:0,rebuiltAlphaPixels:0,alphaMismatchPixels:0,visualMismatchOver2Pixels:0}));
-        let mismatchBounds={left:psd.width,top:psd.height,right:-1,bottom:-1};
-        for(let p=0;p<original.length;p+=4){
-          let changed=false,pixelDelta=0;
-          const pixel=p/4,x=pixel%psd.width,y=Math.floor(pixel/psd.width);
-          const region=regions[Math.min(2,Math.floor(y*3/psd.height))*3+Math.min(2,Math.floor(x*3/psd.width))];
-          if(original[p+3]>0)region.originalAlphaPixels++;
-          if(rebuilt[p+3]>0)region.rebuiltAlphaPixels++;
-          if(original[p+3]!==rebuilt[p+3])region.alphaMismatchPixels++;
-          if(original[p+3]>0)originalAlphaPixels++;
-          if(rebuilt[p+3]>0)rebuiltAlphaPixels++;
-          for(let k=0;k<4;k++){
-            const delta=Math.abs(original[p+k]-rebuilt[p+k]);
-            totalChannelDelta+=delta;
-            if(delta){changed=true;channelMismatchPixels[k]++;if(delta>maxChannelDelta)maxChannelDelta=delta;if(delta>pixelDelta)pixelDelta=delta;}
-          }
-          if(original[p+3]!==rebuilt[p+3])alphaMismatchPixels++;
-          if(pixelDelta>1)mismatchOver1++;
-          if(pixelDelta>2)mismatchOver2++;
-          if(pixelDelta>4)mismatchOver4++;
-          if(pixelDelta>8)mismatchOver8++;
-          let visualChanged=false,visualPixelDelta=0;
-          const originalAlpha=original[p+3]/255,rebuiltAlpha=rebuilt[p+3]/255;
-          for(let channel=0;channel<3;channel++){
-            const delta=Math.abs(Math.round(original[p+channel]*originalAlpha)-Math.round(rebuilt[p+channel]*rebuiltAlpha));
-            visualTotalChannelDelta+=delta;if(delta>visualMaxChannelDelta)visualMaxChannelDelta=delta;
-            if(delta){visualChanged=true;if(delta>visualPixelDelta)visualPixelDelta=delta;}
-          }
-          const alphaDelta=Math.abs(original[p+3]-rebuilt[p+3]);
-          visualTotalChannelDelta+=alphaDelta;if(alphaDelta>visualMaxChannelDelta)visualMaxChannelDelta=alphaDelta;
-          if(alphaDelta){visualChanged=true;if(alphaDelta>visualPixelDelta)visualPixelDelta=alphaDelta;}
-          if(visualChanged)visualMismatchPixels++;
-          if(visualPixelDelta>2)visualMismatchOver2++;
-          if(visualPixelDelta>4)visualMismatchOver4++;
-          if(visualPixelDelta>8)visualMismatchOver8++;
-          if(visualPixelDelta>16)visualMismatchOver16++;
-          if(visualPixelDelta>32)visualMismatchOver32++;
-          if(visualPixelDelta>64)visualMismatchOver64++;
-          if(visualPixelDelta>2)region.visualMismatchOver2Pixels++;
-          if(changed){
-            mismatchPixels++;
-            mismatchBounds.left=Math.min(mismatchBounds.left,x);
-            mismatchBounds.top=Math.min(mismatchBounds.top,y);
-            mismatchBounds.right=Math.max(mismatchBounds.right,x);
-            mismatchBounds.bottom=Math.max(mismatchBounds.bottom,y);
-            if(samples.length<12)samples.push({x,y,
-              original:Array.from(original.slice(p,p+4)),rebuilt:Array.from(rebuilt.slice(p,p+4))});
-          }
-        }
-        const totalPixels=psd.width*psd.height;
-        return {mismatchPixels,mismatchRatio:mismatchPixels/totalPixels,maxChannelDelta,
-          mismatchOver1,mismatchOver1Ratio:mismatchOver1/totalPixels,
-          mismatchOver2,mismatchOver2Ratio:mismatchOver2/totalPixels,
-          mismatchOver4,mismatchOver4Ratio:mismatchOver4/totalPixels,
-          mismatchOver8,mismatchOver8Ratio:mismatchOver8/totalPixels,
-          meanAbsoluteChannelDelta:totalChannelDelta/(totalPixels*4),
-          visualMismatchPixels,visualMismatchRatio:visualMismatchPixels/totalPixels,
-          visualMismatchOver2,visualMismatchOver2Ratio:visualMismatchOver2/totalPixels,
-          visualMismatchOver4Ratio:visualMismatchOver4/totalPixels,visualMismatchOver8Ratio:visualMismatchOver8/totalPixels,
-          visualMismatchOver16Ratio:visualMismatchOver16/totalPixels,visualMismatchOver32Ratio:visualMismatchOver32/totalPixels,
-          visualMismatchOver64Ratio:visualMismatchOver64/totalPixels,
-          visualMeanAbsoluteChannelDelta:visualTotalChannelDelta/(totalPixels*4),
-          visualMaxChannelDelta,alphaMismatchPixels,channelMismatchPixels,originalAlphaPixels,rebuiltAlphaPixels,
-          regions,mismatchBounds:mismatchPixels?mismatchBounds:{left:0,top:0,right:0,bottom:0},samples};
+  function canvasFromDataUrl(url){
+    return new Promise((resolve,reject)=>{
+      const image=new Image();
+      image.onload=()=>{
+        const canvas=document.createElement('canvas');
+        canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+        canvas.getContext('2d').drawImage(image,0,0);
+        resolve(canvas);
       };
-      const forwardCanvas=renderLayerOrder(flat),reverseCanvas=renderLayerOrder(flat.slice().reverse());
-      const forward=audit(forwardCanvas),reverse=audit(reverseCanvas);
-      const best=forward.visualMismatchOver2<=reverse.visualMismatchOver2
-        ?{...forward,direction:'forward',canvas:forwardCanvas}
-        :{...reverse,direction:'reverse',canvas:reverseCanvas};
-      const visualEquivalent=best.visualMismatchOver2Ratio<=0.05&&best.visualMeanAbsoluteChannelDelta<=5.1;
-      const auditStatus=best.mismatchPixels===0?'exact':visualEquivalent?'equivalent':'mismatch';
-      rendered=best.canvas;
-      compositeAudit={status:auditStatus,mismatchPixels:best.mismatchPixels,mismatchRatio:best.mismatchRatio,
-        visualMismatchPixels:best.visualMismatchPixels,visualMismatchOver2Ratio:best.visualMismatchOver2Ratio,
-        visualMeanAbsoluteChannelDelta:best.visualMeanAbsoluteChannelDelta,maxChannelDelta:best.maxChannelDelta,
-        direction:best.direction,candidates:{forward,reverse},width:psd.width,height:psd.height,
-        comparison:'premultiplied-alpha ag-psd merged composite vs visible raster-layer reconstruction; 95% pixel agreement gate'};
-      if(auditStatus==='mismatch')addUnsupported('PSD composite','premultiplied-alpha visual parity is below 95% (forward '+forward.visualMismatchOver2Ratio+', reverse '+reverse.visualMismatchOver2Ratio+'); export is locked');
-      if(window.__SA_DEBUG_PSD__===true){
-        const rawForward=renderLayerOrder(debugRawLayers),rawReverse=renderLayerOrder(debugRawLayers.slice().reverse());
-        const rawForwardAudit=audit(rawForward),rawReverseAudit=audit(rawReverse);
-        debugRawCandidates={forward:{mismatchRatio:rawForwardAudit.mismatchRatio,visualMismatchOver2Ratio:rawForwardAudit.visualMismatchOver2Ratio,visualMeanAbsoluteChannelDelta:rawForwardAudit.visualMeanAbsoluteChannelDelta,alphaMismatchPixels:rawForwardAudit.alphaMismatchPixels},
-          reverse:{mismatchRatio:rawReverseAudit.mismatchRatio,visualMismatchOver2Ratio:rawReverseAudit.visualMismatchOver2Ratio,visualMeanAbsoluteChannelDelta:rawReverseAudit.visualMeanAbsoluteChannelDelta,alphaMismatchPixels:rawReverseAudit.alphaMismatchPixels}};
-      }
+      image.onerror=()=>reject(Error('Could not decode PSD2JSON layer PNG'));
+      image.src=url;
+    });
+  }
+  async function parsePsd2JsonArchive(file){
+    if(!window.SAZipReader?.readZipEntries||!window.SpinePSD2JSON?.importFiles)
+      throw Error('PSD2JSON ZIP reader or layer importer failed to load.');
+    const archiveBytes=new Uint8Array(await file.arrayBuffer());
+    const entries=await window.SAZipReader.readZipEntries(archiveBytes);
+    const files=[];
+    for(const [name,data] of entries){
+      const type=/\.json$/i.test(name)?'application/json':/\.png$/i.test(name)?'image/png':'application/octet-stream';
+      files.push(new File([data],name,{type}));
     }
-    if(window.__SA_DEBUG_PSD__===true){window.__saPsdAudit={...compositeAudit,rawCandidates:debugRawCandidates};window.__saPsdUnsupported=unsupported;}
-    return{width:outWidth,height:outHeight,originalWidth:psd.width,originalHeight:psd.height,
-      composite:rendered,layers:flat,rows,sourceLayers,compositeAudit,unsupported};
+    const imported=await window.SpinePSD2JSON.importFiles(files);
+    const layers=[],rows=[],sourceLayers=[];
+    for(const item of imported.layers){
+      const canvas=await canvasFromDataUrl(item.image);
+      const sourceIndex=Number.isInteger(item.sourceIndex)?item.sourceIndex:layers.length;
+      const groupPath=Array.isArray(item.hierarchy)?item.hierarchy.slice(0,-1):[];
+      const record={
+        id:item.id,sourceName:item.name,sourceIndex,sourceRecordId:null,
+        kind:'raster',visible:true,opacity:255,depth:groupPath.length,groupPath,
+        bounds:{...item.bounds},selected:true
+      };
+      const layer={...record,canvas,selected:true,sourceBounds:{...item.bounds}};
+      layers.push(layer);sourceLayers.push({...record});
+      rows.push({type:'layer',item:layer,depth:groupPath.length});
+    }
+    if(!layers.length)throw Error('PSD2JSON archive contains no raster layers.');
+    const originalFileName=String(imported.sourceName||'');
+    if(!/^[^/\\\u0000-\u001f\u007f]{1,180}\.(psd|psb)$/i.test(originalFileName))
+      throw Error('PSD2JSON metadata must preserve the original PSD/PSB basename.');
+    return {
+      width:imported.width,height:imported.height,originalWidth:imported.width,originalHeight:imported.height,
+      composite:imported.composite,layers,rows,sourceLayers,originalFileName,
+      archiveBytes,compositeAudit:{status:'not-checked',reason:'PSD2JSON export has no independent flattened Photoshop composite.'},
+      unsupported:[]
+    };
   }
   function drawPreview(canvas){
     const target=$('previewCanvas'),area=$('previewArea');
@@ -340,7 +148,7 @@
   function selectFile(file){
     if(!file)return;
     const ext=file.name.split('.').pop().toLowerCase();
-    if(!['psd','psb','png'].includes(ext)){status('leftStatus','Choose a PSD, PSB or PNG file.','error');return;}
+    if(!['zip','png'].includes(ext)){status('leftStatus','Choose a PSD2JSON ZIP export or PNG preview. Direct PSD/PSB input is disabled.','error');return;}
     if(file.size>180*1024*1024){status('leftStatus','File exceeds the 180 MB browser intake limit.','error');return;}
     state.file=file;state.kind=ext;state.psd=null;state.layers=[];state.selected.clear();state.prepared=false;$('downloadPsd').disabled=true;
     $('workspace').classList.add('has-file');$('fileInfo').classList.add('show');
@@ -375,7 +183,7 @@
         status('leftStatus','Image loaded at original dimensions. High-quality anatomical decomposition is not yet connected; no layers were fabricated.','error');
         status('agentStatus','Blocked before animation. Connect A2 semantic decomposition, A3 rig feasibility and A5 independent mask/art review in the SA operation graph.','error');
       }else{
-        const buffer=await state.file.arrayBuffer();const parsed=parsePsd(buffer);
+        const parsed=await parsePsd2JsonArchive(state.file);
         state.psd=parsed;state.layers=parsed.layers;state.selected=new Set(parsed.layers.filter(x=>x.visible).map(x=>x.id));
         drawPreview(parsed.composite);renderLayers(parsed.rows);
         if(parsed.unsupported.length){$('layerWarning').textContent='Unsupported PSD features or source-composite mismatch were detected. They are not silently discarded: '+parsed.unsupported.slice(0,8).join(' · ');$('layerWarning').classList.add('show');}
@@ -428,14 +236,16 @@
       const layers=selected.map(x=>({id:x.id,sourceName:x.sourceName,sourceIndex:x.sourceIndex,visible:x.visible,
         opacity:x.opacity,depth:x.depth,groupPath:x.groupPath,image:x.canvas.toDataURL('image/png'),bounds:x.bounds}));
       const sourceLayers=state.psd.sourceLayers.map(x=>({...x,selected:!!state.layers.find(layer=>layer.id===x.id)?.selected}));
-      const sourceFileName=state.file.name;
+      const sourceFileName=state.psd.originalFileName||state.file.name;
       const compositeAudit=state.psd.compositeAudit;
       const instructions=state.kind==='png'
         ?'The source is one flattened PNG partitioned into disjoint AI-generated pixel masks. There is no original layer order or hidden anatomy to infer. Preserve the supplied region order and exact source composite at frame zero; treat mask regions as visual cutouts, not anatomical labels. Keep every supplied source mask exactly once. Create genuinely animated Spine scene clips with different numeric poses at distinct timestamps. Do not emit static fallback motion, empty clips, duplicate keys, or invented source layers.'
         :'Preserve sourceName exactly, including duplicate names, and preserve sourceIndex, sourceRecordId, visibility, opacity and original bounds. The id field is a unique technical identifier only; never rename, merge or invent source layers. Preserve visible draw order and the exact frame-zero composite. Hidden layers remain in source metadata and are not animated by this export. Create genuinely animated Spine scene clips with different numeric poses at distinct timestamps. Do not emit static fallback motion, empty clips, duplicate keys, or invented source layers.';
       const sourceEnvelope=await window.SASourceHandoff.createSourceEnvelope({
-        fileBytes:new Uint8Array(await state.file.arrayBuffer()),
-        fileName:sourceFileName,
+        archiveBytes:state.psd.archiveBytes,
+        fileBytes:state.psd.archiveBytes,
+        fileName:state.file.name,
+        originalFileName:sourceFileName,
         canvas:{width:state.psd.width,height:state.psd.height},
         composite,
         layers,sourceLayers,compositeAudit,
@@ -458,7 +268,7 @@
       const zip=await result.arrayBuffer();if(zip.byteLength<22||new Uint8Array(zip,0,4).some((v,i)=>v!==[80,75,3,4][i]))throw Error('Spine generator returned an invalid ZIP.');
       if(state.objectUrl)URL.revokeObjectURL(state.objectUrl);
       state.objectUrl=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));
-      const link=document.createElement('a');link.href=state.objectUrl;link.download=state.file.name.replace(/\.(psd|psb|png)$/i,'')+'_spine43.zip';link.click();
+      const link=document.createElement('a');link.href=state.objectUrl;link.download=state.file.name.replace(/\.(psd|psb|png|zip)$/i,'')+'_spine43.zip';link.click();
       $('previewState').textContent='ZIP GENERATED';status('agentStatus','Spine ZIP generated and downloaded. Original source names are retained in source-layer-map.json. Not release-ready: import, render and review every clip in Spine Editor 4.3.26 before production.','success');
     }catch(error){status('agentStatus',error.message||String(error),'error');$('previewState').textContent='PIPELINE FAILED';}
     finally{$('processingOverlay').classList.remove('show');state.busy=false;$('animate').disabled=!state.prepared||($('selectionOnly').checked&&state.selected.size===0);}
@@ -472,7 +282,7 @@
     $('previewCanvas').hidden=true;$('previewEmpty').hidden=false;$('previewDimensions').textContent='No image';$('previewName').textContent='No source loaded';$('previewState').textContent='IDLE';
     $('layerList').innerHTML='<div class="preview-empty">Your PSD layer structure will appear here.</div>';$('layerCount').textContent='0 layers';$('layerWarning').classList.remove('show');
     $('prepare').disabled=true;$('reset').disabled=true;$('animate').disabled=true;$('downloadPsd').disabled=true;$('motion').value='';
-    status('leftStatus','Waiting for a source file.');status('agentStatus','Browser-side ag-psd parser ready. Pixel-level equivalence with external editors is not certified.');
+    status('leftStatus','Waiting for a source file.');status('agentStatus','PSD2JSON ZIP importer ready. Pixel-level equivalence with Photoshop is not certified.');
   }
   $('sourceFile').addEventListener('change',e=>selectFile(e.target.files?.[0]));
   $('dropzone').addEventListener('dragover',e=>{e.preventDefault();$('dropzone').classList.add('drag');});
