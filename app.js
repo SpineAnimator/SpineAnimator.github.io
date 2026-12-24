@@ -574,7 +574,7 @@
         !effectRasterizer?.mergeClippingStack)
       throw Error('PSD layer mask/effect/clipping rasterizer failed to load');
     function uniqueLayerId(name) {
-      let id = String(name || 'layer').replace(/[^\\w.-]/g, '_').slice(0,70) || 'layer';
+      let id = String(name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
       const base = id; let suffix = 1;
       while (names.has(id)) id = base + '_' + suffix++;
       names.add(id);
@@ -651,6 +651,7 @@
       for (let record of merged) {
         record = applyEffects(record);
         const clippedDiagnostics = record.mergedClippingLayers || [];
+        record.diagnostic.mergedClippingLayers = clippedDiagnostics;
         for (const clipped of clippedDiagnostics) {
           record.diagnostic.effects.push(...(clipped.effects || []));
           record.diagnostic.masks.push(...(clipped.masks || []));
