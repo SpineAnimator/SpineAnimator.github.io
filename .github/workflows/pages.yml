@@ -1402,7 +1402,7 @@ jobs:
       # Follow-up one-shot: verify original-canvas and 20 MiB async response fixes against live clgb71.psd.
       # [source-layer-map-e2e] Verify duplicate original names and unique technical IDs against the live exporter.
       # One-shot production acceptance: dispatch manually or push with [prod-psd-e2e].
-      - name: Production ag-psd round fixture AI planner and Spine ZIP E2E (single bounded request)
+      - name: Production ag-psd bitmap fixture AI planner and Spine ZIP E2E (single bounded request)
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]')) }}
         timeout-minutes: 22
         shell: bash
@@ -1427,7 +1427,7 @@ jobs:
           const origin='https://spineanimator.github.io';
           // Immutable public ag-psd fixture: simple PSD for exercising the complete
           // browser → planner → Spine ZIP path without the complex clgb71 effects.
-          const approved='https://raw.githubusercontent.com/Agamnentzar/ag-psd/2fb6ea811587bf2f3674936f293c0bdafc751fff/test/read-write/round/src.psd';
+          const approved='https://raw.githubusercontent.com/Agamnentzar/ag-psd/2fb6ea811587bf2f3674936f293c0bdafc751fff/test/read/bitmap/src.psd';
           const sourceResponse=await fetch(approved,{redirect:'error',signal:AbortSignal.timeout(25000)});
           assert.equal(sourceResponse.status,200,'pinned public PSD fixture must download');
           const psd=Buffer.from(await sourceResponse.arrayBuffer());
@@ -1517,7 +1517,7 @@ jobs:
           });
 
           try{
-            const response=await page.goto(origin+'/?production-ag-psd-round-e2e='+Date.now(),{
+            const response=await page.goto(origin+'/?production-ag-psd-bitmap-e2e='+Date.now(),{
               waitUntil:'load',timeout:45000
             });
             assert.equal(response.status(),200,'public site must load for production E2E');
@@ -1621,13 +1621,13 @@ jobs:
           export CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           node "$RUNNER_TEMP/main-psd-smoke/production.mjs"
 
-      - name: Upload sanitized production ag-psd round diagnostics only
+      - name: Upload sanitized production ag-psd bitmap diagnostics only
         if: ${{ always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
         uses: actions/upload-artifact@v4
         with:
-          name: production-ag-psd-round-diagnostics
+          name: production-ag-psd-bitmap-diagnostics
           # The ZIP contains source-derived PSD layer pixels. Never retain it in this public repository.
-          path: ${{ runner.temp }}/main-psd-smoke/production-ag-psd-round-diagnostics.json
+          path: ${{ runner.temp }}/main-psd-smoke/production-ag-psd-bitmap-diagnostics.json
           if-no-files-found: ignore
           retention-days: 7
 
