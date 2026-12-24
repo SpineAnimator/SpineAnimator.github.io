@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', url: 'source-url', preview: 'source-preview' })[id] || id);
+  const sourceUrlInput = $('url');
   const STUDIO = 'https://spine-studio.spine-animator-f8692224.workers.dev';
   const EXPORTER = 'https://spine-generator.spine-animator-f8692224.workers.dev';
   let downloadURL = null;
@@ -421,7 +422,7 @@
         throw Error('The selected PSD could not be read completely');
       return bytes;
     }
-    const link = $('url').value.trim();
+    const link = sourceUrlInput?.value?.trim() || '';
     if (!link) throw Error('Attach a PSD file or paste a public HTTPS link before creating animation.');
     const u = sourceURL(link);
     const suffix = '/api/psd-source?url=' + encodeURIComponent(u.href);
@@ -718,7 +719,7 @@
       $('layer-count').textContent = String(source.layers.length);
       $('source-size').textContent = source.width + ' × ' + source.height;
       $('source-mode').textContent = source.sourceFormat || 'PSD';
-      $('source-name').textContent = selectedSourceFile?.name || $('url').value.trim().split('/').pop().split('?')[0] || 'PSD';
+      $('source-name').textContent = selectedSourceFile?.name || sourceUrlInput?.value?.trim().split('/').pop().split('?')[0] || 'PSD';
       $('source-bytes').textContent = (source.loadedBytes || 0).toLocaleString('en-US');
       const preview = $('preview');
       preview.width = source.width; preview.height = source.height;
@@ -779,8 +780,8 @@
   }
   $('create').addEventListener('click', create);
   $('prompt').addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); create(); } });
-  $('file').addEventListener('change', () => { $('url').value = ''; clearDownload(); });
-  $('url').addEventListener('change', () => { $('file').value = ''; clearDownload(); });
+  $('file')?.addEventListener('change', () => { if (sourceUrlInput) sourceUrlInput.value = ''; clearDownload(); });
+  sourceUrlInput?.addEventListener('change', () => { const fileInput = $('file'); if (fileInput) fileInput.value = ''; clearDownload(); });
   $('prompt').addEventListener('input', clearDownload);
 
   // Conversation layer: preserves the existing PSD/Spine execution path.
