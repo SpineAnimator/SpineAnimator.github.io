@@ -28,6 +28,9 @@ on:
       - 'spine-scripts/tests/zip-reader.test.mjs'
       - 'spine-scripts/sa-handoff.js'
       - 'spine-scripts/tests/sa-handoff.test.mjs'
+      - 'spine-scripts/tests/psd2json-zip-contract.test.mjs'
+      - 'spine-scripts/app.js'
+      - 'spine-scripts/index.html'
       - '.github/workflows/psd2json-only-pages.yml'
 
 permissions:
