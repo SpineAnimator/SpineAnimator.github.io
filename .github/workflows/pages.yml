@@ -1609,6 +1609,8 @@ jobs:
                 return status.includes('MP4/WebM previews are ready.') || status.includes('Video preview unavailable:');
               },null,{timeout:18*60*1000});
               const videoStatus=await page.evaluate(()=>document.getElementById('status')?.textContent||'');
+              diagnostics.videoStatus=videoStatus;
+              writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
               assert.ok(videoStatus.includes('MP4/WebM previews are ready.'),
                 'private video render must complete successfully: '+videoStatus);
               await page.waitForFunction(()=>{
