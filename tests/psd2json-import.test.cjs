@@ -142,6 +142,11 @@ test('imports a JSON plus PNG file selection into the expected layer and preview
     assert.equal(result.layers[0].id, 'spark');
     assert.deepEqual(result.layers[0].bounds, { x: 4, y: 5, width: 2, height: 3 });
     assert.equal(draws.length, 1);
+    const mismatchedManifest = new File([JSON.stringify({ source: 'sample.psd', format: 'PSD2JSON', canvas: { width: 101, height: 80 }, layerCount: 1, layers: [{ name: 'spark', index: 0, bounds: { x: 4, y: 5, width: 2, height: 3 } }] })], 'layers_manifest.json', { type: 'application/json' });
+    await assert.rejects(
+      require('../psd2json-import.js').importFiles([jsonFile, mismatchedManifest, pngFile]),
+      /manifest does not match/
+    );
   } finally {
     global.FileReader = previous.FileReader;
     global.Image = previous.Image;
