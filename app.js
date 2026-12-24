@@ -590,6 +590,7 @@
       const effectWidth = Number(effectResult.width) || record.width;
       const effectHeight = Number(effectResult.height) || record.height;
       const effectOffset = effectResult.offset || { x: 0, y: 0 };
+      record.diagnostic.effectRaster = { inputWidth: record.width, inputHeight: record.height, outputWidth: effectWidth, outputHeight: effectHeight, offset: effectOffset, applied: effectResult.applied || [], unsupported: effectResult.unsupported || [] };
       record.data = new Uint8ClampedArray(effectResult.data);
       record.width = effectWidth;
       record.height = effectHeight;
@@ -602,6 +603,14 @@
       record.diagnostic.appliedEffects = effectResult.applied || [];
       return record;
     }
+    function summarizeEffect(effect) {
+      if (!effect || typeof effect !== 'object') return effect;
+      const summary = {};
+      for (const key of ['enabled','size','distance','angle','opacity','useGlobalLight','spread','choke','noise','blendMode','color','antiAlias','contour']) {
+        if (effect[key] !== undefined) summary[key] = effect[key];
+      }
+      return summary;
+    }
     function auditLayerFeatures(layer, group = false) {
       const effects = [];
       if (layer.effects && typeof layer.effects === 'object') {
@@ -613,6 +622,14 @@
       }
       const masks = ['mask','realMask','vectorMask','userMask','filterMask','filterEffectsMasks']
         .filter(key => !!layer[key]);
+      const raster = layer.imageData || layer.canvas || layer;
+      const effectDetails = {};
+      if (layer.effects && typeof layer.effects === 'object') {
+        for (const [key, raw] of Object.entries(layer.effects)) {
+          if (key === 'disabled' || key === 'scale') continue;
+          effectDetails[key] = Array.isArray(raw) ? raw.map(summarizeEffect) : summarizeEffect(raw);
+        }
+      }
       sourceFeatureAudit.push({
         name: String(layer.name || 'Layer'), group,
         clipping: layer.clipping === true,
@@ -621,7 +638,16 @@
         adjustment: !!layer.adjustment,
         text: !!layer.text,
         smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
-        masks, effects,
+        imageData: { width: Number(raster.width || 0), height: Number(raster.height || 0) },
+        placedLayer: layer.placedLayer ? {
+          type: layer.placedLayer.type || null,
+          width: Number(layer.placedLayer.width || 0),
+          height: Number(layer.placedLayer.height || 0),
+          transform: Array.isArray(layer.placedLayer.transform) ? layer.placedLayer.transform.slice(0,8) : null,
+          nonAffineTransform: !!layer.placedLayer.nonAffineTransform,
+          warp: !!layer.placedLayer.warp
+        } : null,
+        masks, effects, effectDetails,
         bounds: {
           left: Number(layer.left || 0), top: Number(layer.top || 0),
           right: Number(layer.right || 0), bottom: Number(layer.bottom || 0)
