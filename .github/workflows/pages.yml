@@ -1433,7 +1433,7 @@ jobs:
           const psd=Buffer.from(await sourceResponse.arrayBuffer());
           assert.ok(psd.length>1000 && psd.length<10*1024*1024,'PSD fixture size is outside the safe test range');
           const sourceSha256=createHash('sha256').update(psd).digest('hex');
-          assert.deepEqual([...psd.subarray(0,6)],[0x38,0x42,0x50,0,1,0],'invalid PSD header');
+          assert.deepEqual([...psd.subarray(0,6)],[0x38,0x42,0x50,0x53,0,1],'invalid PSD header');
           console.log('PRODUCTION_PSD_FIXTURE_SOURCE',JSON.stringify({url:approved,bytes:psd.length,sha256:sourceSha256}));
 
           const opts={headless:true,args:['--no-sandbox','--disable-dev-shm-usage']};
