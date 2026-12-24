@@ -1402,7 +1402,7 @@ jobs:
       # Follow-up one-shot: verify original-canvas and 20 MiB async response fixes against live clgb71.psd.
       # [source-layer-map-e2e] Verify duplicate original names and unique technical IDs against the live exporter.
       # One-shot production acceptance: dispatch manually or push with [prod-psd-e2e].
-      - name: Production ag-psd bitmap fixture AI planner and Spine ZIP E2E (single bounded request)
+      - name: Production ag-psd background fixture AI planner and Spine ZIP E2E (single bounded request)
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]')) }}
         timeout-minutes: 22
         shell: bash
@@ -1427,7 +1427,7 @@ jobs:
           const origin='https://spineanimator.github.io';
           // Immutable public ag-psd fixture: simple PSD for exercising the complete
           // browser → planner → Spine ZIP path without the complex clgb71 effects.
-          const approved='https://raw.githubusercontent.com/Agamnentzar/ag-psd/2fb6ea811587bf2f3674936f293c0bdafc751fff/test/read/bitmap/src.psd';
+          const approved='https://raw.githubusercontent.com/Agamnentzar/ag-psd/2fb6ea811587bf2f3674936f293c0bdafc751fff/test/read/background/src.psd';
           const sourceResponse=await fetch(approved,{redirect:'error',signal:AbortSignal.timeout(25000)});
           assert.equal(sourceResponse.status,200,'pinned public PSD fixture must download');
           const psd=Buffer.from(await sourceResponse.arrayBuffer());
@@ -1517,7 +1517,7 @@ jobs:
           });
 
           try{
-            const response=await page.goto(origin+'/?production-ag-psd-bitmap-e2e='+Date.now(),{
+            const response=await page.goto(origin+'/?production-ag-psd-background-e2e='+Date.now(),{
               waitUntil:'load',timeout:45000
             });
             assert.equal(response.status(),200,'public site must load for production E2E');
@@ -1526,7 +1526,7 @@ jobs:
               'Create a short source-preserving idle animation for the original character. Keep every visible layer, pivot and draw order. Preserve the exact frame-zero setup pose and return to it at the end. Do not invent anatomy, geometry, IK or additional parts.'
             );
             await page.locator('#source-file').setInputFiles({
-              name:'ag-psd-bitmap.psd',mimeType:'image/vnd.adobe.photoshop',buffer:psd
+              name:'ag-psd-background.psd',mimeType:'image/vnd.adobe.photoshop',buffer:psd
             });
             await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             await page.locator('#generate').click();
@@ -1545,10 +1545,11 @@ jobs:
               downloadHidden:!!document.getElementById('download')?.hidden,
               downloadHref:document.getElementById('download')?.getAttribute('href')||''
             }));
-            const diagnosticsPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-bitmap-diagnostics.json');
+            const diagnosticsPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-background-diagnostics.json');
             const diagnostics={state,planRequests:planRequests.length,buildRequests:buildRequests.length,responses,failures};
             writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
             console.log('PRODUCTION_AG_PSD_BITMAP_STATUS',JSON.stringify(diagnostics));
+            if(state.layers===0) throw new Error('PSD parsing did not produce raster layers: '+state.status);
             assert.equal(state.layers,expectedLayerCount,'real PSD parser must preserve every source layer');
             assert.ok(state.dimensions && state.dimensions!=='—','real PSD canvas dimensions must be available');
 
@@ -1567,7 +1568,7 @@ jobs:
               const downloadPromise=page.waitForEvent('download');
               await page.locator('#download').click();
               const download=await downloadPromise;
-              const zipPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-bitmap.zip');
+              const zipPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-background.zip');
               await download.saveAs(zipPath);
               const zip=readFileSync(zipPath);
               assert.deepEqual([...zip.subarray(0,4)],[0x50,0x4b,0x03,0x04],'production export must be a ZIP');
@@ -1621,13 +1622,13 @@ jobs:
           export CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           node "$RUNNER_TEMP/main-psd-smoke/production.mjs"
 
-      - name: Upload sanitized production ag-psd bitmap diagnostics only
+      - name: Upload sanitized production ag-psd background diagnostics only
         if: ${{ always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
         uses: actions/upload-artifact@v4
         with:
-          name: production-ag-psd-bitmap-diagnostics
+          name: production-ag-psd-background-diagnostics
           # The ZIP contains source-derived PSD layer pixels. Never retain it in this public repository.
-          path: ${{ runner.temp }}/main-psd-smoke/production-ag-psd-bitmap-diagnostics.json
+          path: ${{ runner.temp }}/main-psd-smoke/production-ag-psd-background-diagnostics.json
           if-no-files-found: ignore
           retention-days: 7
 
