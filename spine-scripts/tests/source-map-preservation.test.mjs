@@ -4,57 +4,30 @@ import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const handoff = readFileSync(new URL('../sa-handoff.js', import.meta.url), 'utf8');
 
-test('hidden layers and hidden folders are excluded as a mandatory import invariant', () => {
-  assert.match(app, /SASourceVisibility/);
-  assert.match(app, /getLayerExclusionReason\(layer,parentVisible,inheritedExcludedReason\)/);
-  assert.match(app, /record\.excludedReason=exclusionReason/);
-  assert.match(app, /shouldIncludeAttachment\(x,selectionOnly\)/);
-  assert.match(page, /id="ignoreHidden" type="checkbox" checked disabled/);
-  assert.match(page, /Always exclude hidden layers and folders from Spine import/);
-  assert.match(page, /\.\/visibility-policy\.js\?v=20261222a/);
+test('PSD2JSON layer map retains source names, source indices, hierarchy and bounds', () => {
+  assert.match(app, /sourceIndex=Number\.isInteger\(item\.sourceIndex\)/);
+  assert.match(app, /item\.hierarchy\)\?item\.hierarchy\.slice\(0,-1\):\[\]/);
+  assert.match(app, /bounds:\{\.\.\.item\.bounds\}/);
+  assert.match(app, /sourceName:item\.name/);
+  assert.match(handoff, /sourceName:layer\.sourceName, sourceIndex:layer\.sourceIndex/);
 });
 
-
-test('background PSD layers remain in the source map when excluded from animation', () => {
-  assert.doesNotMatch(app, /if\s*\(ignoreBg\s*&&[\s\S]{0,120}?\)\s*continue/);
-  assert.match(app, /record\.excludedReason\s*=\s*['"]background-layer['"]/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],\x27background-layer\x27,effectiveOpacity\)/);
-  assert.match(page, /Exclude Background layer from animation/);
+test('PSD2JSON archive scope does not claim omitted or hidden source layers are preserved', () => {
+  assert.match(app, /hidden or omitted source layers cannot be reconstructed/i);
+  assert.doesNotMatch(app, /Hidden layers remain in source metadata/);
+  assert.match(page, /Only the raster layers included by the PSD2JSON export/);
 });
 
-test('ignored and Background groups preserve descendants without animating them', () => {
-  assert.match(app, /function walk\(group,depth=0,parentVisible=true,groupPath=\[\],inheritedExcludedReason=null,parentOpacity=1\)/);
-  assert.match(app, /record\.excludedReason=exclusionReason/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'ignore-tag',effectiveOpacity\)/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],'background-layer',effectiveOpacity\)/);
-  assert.match(app, /walk\(layer,depth\+1,visible,\[\.\.\.groupPath,sourceName\],exclusionReason,effectiveOpacity\)/);
+test('PSD2JSON composite is explicitly marked unverified against Photoshop', () => {
+  assert.match(app, /compositeAudit:\{status:'not-checked'/);
+  assert.match(page, /no independent flattened Photoshop composite/);
+  assert.match(app, /Photoshop pixel parity is not certified/);
 });
 
-
-test('priority browser PSD parser rasterizes supported layer effects and preserves expanded offsets',()=>{
-  assert.match(page, /..\/layer-effects\.js/);
-  assert.match(app, /window\.SpineLayerEffects/);
-  assert.match(app, /rasterizeLayerEffects\(/);
-  assert.match(app, /function applyOpacity\(source,opacity\)/);
-  assert.match(app, /applyOpacity\(rawCanvas,Math\.max\(0,Math\.min\(1,effectiveOpacity\)\)\)/);
-  assert.match(app, /parentOpacity=1/);
-  assert.match(app, /effectOffset\.x\+attachment\.offset\.x/);
-  assert.match(app, /effectOffset\.y\+attachment\.offset\.y/);
-  assert.match(app, /const children=group\.children\|\|\[\]/);
-  assert.match(app, /const renderLayerOrder=items=>/);
-  assert.match(app, /for\(const layer of items\)if\(layer\.visible\)context\.drawImage/);
-  assert.match(app, /const forwardCanvas=renderLayerOrder\(flat\),reverseCanvas=renderLayerOrder\(flat\.slice\(\)\.reverse\(\)\)/);
-  assert.match(app, /if\(auditStatus==='mismatch'\)addUnsupported\('PSD composite'/);
-  assert.match(app, /rasterizedFromSmartObject/);
-  assert.match(app, /Smart Object does not expose rasterized pixel content/);
-  assert.doesNotMatch(app, /hasData\(layer\.smartObject\).*addUnsupported/);
-  assert.match(app, /mismatchRatio:mismatchPixels\/totalPixels/);
-  assert.doesNotMatch(app, /hasData\(layer\.effects\)\)addUnsupported\(name,'layer effects and filter masks are not supported'\)/);
-});
-
-test('priority ag-psd parser keeps decoded pixel buffers as ImageData to avoid canvas premultiplied-alpha loss',()=>{
-  assert.match(app,/readPsd\(buffer,\{skipThumbnail:true,useImageData:true\}\)/);
-  assert.match(app,/image\.data&&Number\.isFinite\(image\.width\)&&Number\.isFinite\(image\.height\)/);
-  assert.match(app,/new ImageData\(new Uint8ClampedArray\(image\.data\),image\.width,image\.height\)/);
+test('legacy direct PSD parser and Photoshop layer-effect rasterizer are not loaded', () => {
+  assert.doesNotMatch(app + page, /ag-psd|agPsd|readPsd|SpineLayerEffects/);
+  assert.match(page, /zip-reader\.js/);
+  assert.match(page, /psd2json-import\.js/);
 });
