@@ -267,3 +267,33 @@ test('drop shadow blur produces a smooth Gaussian-like falloff',()=>{
  assert.ok(alphaAt(3)>alphaAt(4),'blur tails must decay smoothly toward the configured radius');
  assert.equal(alphaAt(5),0,'blur must not exceed the configured radius');
 });
+
+
+test('SA source envelope v2 binds the ZIP archive digest to PSD2JSON provenance without relabeling it as the PSD digest',async()=>{
+ const archive=new Uint8Array([0x50,0x4b,0x03,0x04,0,0,0,0,1,2,3,4]);
+ const source=input();
+ source.fileName='hero.psd2json.zip';
+ source.fileBytes=archive;
+ source.originalFileName='hero.psd';
+ const envelope=await createSourceEnvelope(source);
+ assert.equal(envelope.schema,'symbiotyc.sa.source.v2');
+ assert.equal(envelope.source.fileName,'hero.psd2json.zip');
+ assert.equal(envelope.source.format,'psd2json-export');
+ assert.equal(envelope.source.bytes,archive.byteLength);
+ assert.equal(envelope.source.provenance.originalFileName,'hero.psd');
+ assert.equal(envelope.source.provenance.archiveSha256,envelope.source.sha256);
+ assert.equal(envelope.sourceFileName,'hero.psd');
+});
+
+test('SA source envelope v2 rejects invalid ZIP signatures and unsafe original PSD names',async()=>{
+ const invalid=input();
+ invalid.fileName='hero.psd2json.zip';
+ invalid.fileBytes=new Uint8Array([1,2,3,4,0,0,0,0]);
+ invalid.originalFileName='hero.psd';
+ await assert.rejects(createSourceEnvelope(invalid),/ZIP signature/i);
+ const unsafe=input();
+ unsafe.fileName='hero.psd2json.zip';
+ unsafe.fileBytes=new Uint8Array([0x50,0x4b,0x03,0x04,0,0,0,0]);
+ unsafe.originalFileName='../hero.psd';
+ await assert.rejects(createSourceEnvelope(unsafe),/original.*basename|filename/i);
+});
