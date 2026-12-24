@@ -1615,17 +1615,41 @@ jobs:
                 const videos=[...document.querySelectorAll('.chat-video-player')];
                 return videos.length>0 && videos.every(video=>video.readyState>=1 && Number.isFinite(video.duration) && video.duration>0);
               },null,{timeout:90000});
-              const videoPreview=await page.evaluate(()=>({
-                count:document.querySelectorAll('.chat-video-player').length,
-                sources:[...document.querySelectorAll('.chat-video-player source')].map(source=>source.type),
-                durations:[...document.querySelectorAll('.chat-video-player')].map(video=>video.duration)
-              }));
+              const videoPreview=await page.evaluate(async()=>{
+                const clips=[...document.querySelectorAll('.chat-video-player')];
+                const files=[];
+                for(let index=0;index<clips.length;index++){
+                  const video=clips[index];
+                  const label=video.parentElement?.querySelector('.chat-video-label')?.textContent||('clip-'+(index+1));
+                  for(const source of [...video.querySelectorAll('source')]){
+                    const response=await fetch(source.src);
+                    if(!response.ok)throw new Error('Could not read rendered video blob: HTTP '+response.status);
+                    const bytes=new Uint8Array(await response.arrayBuffer());
+                    let binary='';
+                    for(let offset=0;offset<bytes.length;offset+=0x8000)
+                      binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+                    files.push({name:label.replace(/[^a-z0-9_-]+/gi,'-')+(source.type.includes('mp4')?'.mp4':'.webm'),
+                      type:source.type,base64:btoa(binary),bytes:bytes.length});
+                  }
+                }
+                return {count:clips.length,sources:files.map(file=>file.type),
+                  durations:clips.map(video=>video.duration),files};
+              });
               assert.ok(videoPreview.sources.some(type=>type.startsWith('video/mp4')),'MP4 preview source is missing');
               assert.ok(videoPreview.sources.some(type=>type.startsWith('video/webm')),'WebM preview source is missing');
+              const videoDir=join(process.env.RUNNER_TEMP,'main-psd-smoke','videos');
+              mkdirSync(videoDir,{recursive:true});
+              for(const file of videoPreview.files){
+                const output=join(videoDir,file.name);
+                writeFileSync(output,Buffer.from(file.base64,'base64'));
+                assert.equal(readFileSync(output).length,file.bytes,'saved video size must match browser blob');
+              }
               const report={bytes:zip.length,sha256:digest,entries:entries.length,
                 pngs:entries.filter(x=>/\.png$/i.test(x)).length,keyCount:sceneBake.keyCount,
                 keyframePolicy:sceneBake.keyframePolicy,sampling:sceneBake.sampling,
-                videoPreview,planRequests:planRequests.length,buildRequests:buildRequests.length,responses};
+                videoPreview:{count:videoPreview.count,sources:videoPreview.sources,durations:videoPreview.durations,
+                  files:videoPreview.files.map(file=>({name:file.name,bytes:file.bytes}))},
+                planRequests:planRequests.length,buildRequests:buildRequests.length,responses};
               diagnostics.zip=report;
               writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
               console.log('PRODUCTION_AG_PSD_BITMAP_REAL_SPINE_ZIP_AND_VIDEO_VALIDATED',JSON.stringify(report));
@@ -1641,12 +1665,14 @@ jobs:
           export CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           node "$RUNNER_TEMP/main-psd-smoke/production.mjs"
 
-      - name: Publish public fixture Spine ZIP artifact
+      - name: Publish public fixture Spine ZIP and rendered MP4/WebM artifacts
         if: ${{ success() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
         uses: actions/upload-artifact@v4
         with:
-          name: production-ag-psd-background-spine-zip
-          path: ${{ runner.temp }}/main-psd-smoke/production-ag-psd-background.zip
+          name: production-ag-psd-background-spine-and-video
+          path: |
+            ${{ runner.temp }}/main-psd-smoke/production-ag-psd-background.zip
+            ${{ runner.temp }}/main-psd-smoke/videos/*
           if-no-files-found: error
           retention-days: 7
 
