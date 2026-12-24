@@ -146,3 +146,16 @@ test('imports a JSON plus PNG file selection into the expected layer and preview
     global.document = previous.document;
   }
 });
+
+
+test('excludes hidden PSD2JSON raster layers and entire hidden groups', () => {
+  const result = validateDocument({
+    size: [100, 100], options: { flattenOpacity: true },
+    layers: [
+      layer({ index: 0, name: 'visible' }),
+      layer({ index: 1, name: 'hidden', visible: false }),
+      { name: 'Hidden Group', index: 2, set: true, visible: false, blendMode: 'normal', layers: [layer({ index: 3, name: 'child' })] }
+    ]
+  });
+  assert.deepEqual(result.layers.map(item => item.name), ['visible']);
+});
