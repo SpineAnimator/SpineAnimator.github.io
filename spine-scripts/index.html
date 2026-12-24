@@ -10,18 +10,18 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Spine Animator">
 <meta property="og:title" content="PSD2JSON ZIP → Spine — Spine Animator">
-<meta property="og:description" content="Parse layered PSD/PSB artwork in the browser, inspect layers, and prepare a Spine 4.3 animation task. PSB support remains experimental.">
+<meta property="og:description" content="Parse a PSD2JSON ZIP export in the browser, inspect layers, and prepare a Spine 4.3 animation task.">
 <meta property="og:url" content="https://spineanimator.github.io/spine-scripts/">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Browser PSD Parser → Spine — Spine Animator">
-<meta name="twitter:description" content="Parse layered PSD/PSB artwork in the browser, inspect layers, and prepare a Spine 4.3 animation task. PSB support remains experimental.">
+<meta name="twitter:title" content="PSD2JSON ZIP → Spine — Spine Animator">
+<meta name="twitter:description" content="Parse a PSD2JSON ZIP export in the browser, inspect layers, and prepare a Spine 4.3 animation task.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
   "name": "PSD2JSON ZIP to Spine",
   "url": "https://spineanimator.github.io/spine-scripts/",
-  "description": "Parse layered PSD/PSB artwork in the browser, inspect layers, and prepare a Spine 4.3 animation task. PSB support remains experimental.",
+  "description": "Parse a PSD2JSON ZIP export in the browser, inspect layers, and prepare a Spine 4.3 animation task.",
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Web browser",
   "browserRequirements": "Requires JavaScript and a modern browser",
@@ -33,7 +33,7 @@
   ]
 }
 </script>
-<title>Browser PSD Parser → Spine — Spine Animator</title>
+<title>PSD2JSON ZIP → Spine — Spine Animator</title>
 <style>
 :root{color-scheme:dark;font-family:"IBM Plex Sans",Inter,ui-sans-serif,system-ui,sans-serif;--bg:#111112;--panel:#19191b;--panel2:#202023;--line:#303034;--muted:#929297;--text:#f1f1f2;--orange:#ff741c;--orange2:#ff9a4b;--danger:#e28d83;--green:#86c79b}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text)}body{min-height:100vh;background-image:radial-gradient(ellipse at 90% 0%,#ff741c12,transparent 38%)}
@@ -69,8 +69,8 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
 <body>
 <div class="app">
 <header class="topbar">
-  <div class="brand"><div class="brand-mark"><span>2S</span></div><div><div class="brand-name">Browser Parser<em> → Spine</em></div><div class="brand-sub">SPINE ANIMATOR · WEB TOOLCHAIN</div></div></div>
-  <div class="top-actions"><span class="pill"><strong>PSD / PSB</strong> → Spine 4.3+</span><span class="pill">AI ANIMATION PIPELINE</span><a class="pill" href="https://chatgpt.com/plugins/plugins_6aee58be7afc8191ab38906919ca3dad" target="_blank" rel="noopener noreferrer" style="color:var(--orange)">GPT-6 anatomy ↗</a></div>
+  <div class="brand"><div class="brand-mark"><span>2S</span></div><div><div class="brand-name">PSD2JSON<em> → Spine</em></div><div class="brand-sub">SPINE ANIMATOR · WEB TOOLCHAIN</div></div></div>
+  <div class="top-actions"><span class="pill"><strong>PSD2JSON ZIP</strong> → Spine 4.3+</span><span class="pill">AI ANIMATION PIPELINE</span><a class="pill" href="https://chatgpt.com/plugins/plugins_6aee58be7afc8191ab38906919ca3dad" target="_blank" rel="noopener noreferrer" style="color:var(--orange)">GPT-6 anatomy ↗</a></div>
 </header>
 <main>
   <div class="intro"><div><div class="eyebrow">Independent web utility</div><h1>PSD2JSON ZIP → Spine animation</h1><p>PSD2JSON layer extraction and AI-assisted scene planning. Export the source in Photoshop with JSON + PNGs and Flatten Opacity enabled.</p></div><div class="version">WEB EXPORTER · v1.0</div></div>
@@ -112,7 +112,7 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
         <textarea id="motion" rows="3" placeholder="Describe the motion, timing and acting you want the AI animation agents to create…" style="resize:vertical;width:100%;background:#111113;color:#eee;border:1px solid var(--line);padding:10px;font-size:11px;line-height:1.5"></textarea>
         <button class="action secondary" id="downloadPsd" type="button" disabled title="PSD reconstruction is not implemented in this browser pipeline.">Layered PSD reconstruction unavailable</button>
         <button class="action" id="animate" type="button" disabled>Send to animation agents</button>
-        <div class="status" id="agentStatus" aria-live="polite">Prepare a PSD source to enable the animation pipeline.</div>
+        <div class="status" id="agentStatus" aria-live="polite">Prepare a PSD2JSON ZIP export to enable the animation pipeline.</div>
       </div>
     </section>
     <section class="panel hidden-panel" id="previewPanel" aria-label="Artwork preview">
@@ -120,7 +120,7 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
       <div class="preview-area" id="previewArea">
         <div class="preview-empty" id="previewEmpty">The selected artwork appears here.</div>
         <canvas id="previewCanvas" hidden></canvas>
-        <div class="processing-overlay" id="processingOverlay"><div class="spinner"></div><div class="processing-title" id="processingTitle">PSD PREPARE</div><div class="processing-sub" id="processingSub">Inspecting artwork and preparing the layer structure.</div></div>
+        <div class="processing-overlay" id="processingOverlay"><div class="spinner"></div><div class="processing-title" id="processingTitle">PSD2JSON PREPARE</div><div class="processing-sub" id="processingSub">Inspecting artwork and preparing the layer structure.</div></div>
       </div>
       <div class="preview-footer"><span id="previewName">No source loaded</span><strong id="previewState">IDLE</strong></div>
     </section>
