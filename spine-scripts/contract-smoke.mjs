@@ -20,7 +20,7 @@ assert.ok(!/ag-psd|agPsd|readPsd/.test(html+app),'legacy direct PSD parser must 
 assert.ok(html.includes('Parser provenance:'),'visible source provenance note is required');
 assert.ok(html.includes('no independent flattened Photoshop composite'),'missing independent composite must be disclosed');
 assert.ok(html.includes('Only the raster layers included by the PSD2JSON export'),'archive layer scope must be disclosed');
-assert.ok(html.includes('app.js?v=20261222a'),'app.js cache key must match the reviewed source');
+assert.ok(html.includes('app.js?v=20261224b'),'app.js cache key must match the reviewed source');
 assert.ok(!html.includes('GitHub + Photoshop'),'misleading Photoshop branding must be absent');
 assert.match(html,/accept="\.zip,\.png,application\/zip,image\/png"/,'only ZIP and PNG preview inputs may be accepted');
 assert.match(inputTag('ignoreHidden'),/checked disabled/,'hidden layers must not be made selectable');
