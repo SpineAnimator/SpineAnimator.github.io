@@ -1603,13 +1603,32 @@ jobs:
               assert.ok(entries.some(x=>/\.atlas$/i.test(x)),'ZIP must contain an atlas');
               assert.ok(entries.some(x=>/\.png$/i.test(x)),'ZIP must contain raster attachments');
               const digest=createHash('sha256').update(zip).digest('hex');
+              // Keep the browser alive until the private Chromium/FFmpeg render finishes.
+              await page.waitForFunction(()=>{
+                const status=document.getElementById('status')?.textContent||'';
+                return status.includes('MP4/WebM previews are ready.') || status.includes('Video preview unavailable:');
+              },null,{timeout:18*60*1000});
+              const videoStatus=await page.evaluate(()=>document.getElementById('status')?.textContent||'');
+              assert.ok(videoStatus.includes('MP4/WebM previews are ready.'),
+                'private video render must complete successfully: '+videoStatus);
+              await page.waitForFunction(()=>{
+                const videos=[...document.querySelectorAll('.chat-video-player')];
+                return videos.length>0 && videos.every(video=>video.readyState>=1 && Number.isFinite(video.duration) && video.duration>0);
+              },null,{timeout:90000});
+              const videoPreview=await page.evaluate(()=>({
+                count:document.querySelectorAll('.chat-video-player').length,
+                sources:[...document.querySelectorAll('.chat-video-player source')].map(source=>source.type),
+                durations:[...document.querySelectorAll('.chat-video-player')].map(video=>video.duration)
+              }));
+              assert.ok(videoPreview.sources.some(type=>type.startsWith('video/mp4')),'MP4 preview source is missing');
+              assert.ok(videoPreview.sources.some(type=>type.startsWith('video/webm')),'WebM preview source is missing');
               const report={bytes:zip.length,sha256:digest,entries:entries.length,
                 pngs:entries.filter(x=>/\.png$/i.test(x)).length,keyCount:sceneBake.keyCount,
                 keyframePolicy:sceneBake.keyframePolicy,sampling:sceneBake.sampling,
-                planRequests:planRequests.length,buildRequests:buildRequests.length,responses};
+                videoPreview,planRequests:planRequests.length,buildRequests:buildRequests.length,responses};
               diagnostics.zip=report;
               writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
-              console.log('PRODUCTION_AG_PSD_BITMAP_REAL_SPINE_ZIP_VALIDATED',JSON.stringify(report));
+              console.log('PRODUCTION_AG_PSD_BITMAP_REAL_SPINE_ZIP_AND_VIDEO_VALIDATED',JSON.stringify(report));
               process.exitCode=0;
             }else{
               throw new Error('Production E2E did not complete at the AI planning boundary: '+state.status+
