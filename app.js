@@ -569,6 +569,7 @@
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
     if (!composite) throw Error('PSD composite is unavailable');
     const layers = [], renderLayers = [], names = new Set();
+    const sourceFeatureAudit = [];
     const effectRasterizer = window.SpineLayerEffects;
     if (!effectRasterizer?.rasterizeLayerEffects || !effectRasterizer?.rasterizeLayerMask ||
         !effectRasterizer?.mergeClippingStack)
@@ -601,7 +602,35 @@
       record.diagnostic.appliedEffects = effectResult.applied || [];
       return record;
     }
+    function auditLayerFeatures(layer, group = false) {
+      const effects = [];
+      if (layer.effects && typeof layer.effects === 'object') {
+        for (const [key, raw] of Object.entries(layer.effects)) {
+          if (key === 'disabled' || key === 'scale') continue;
+          const items = Array.isArray(raw) ? raw : [raw];
+          if (items.some(effect => effect?.enabled === true)) effects.push(key);
+        }
+      }
+      const masks = ['mask','realMask','vectorMask','userMask','filterMask','filterEffectsMasks']
+        .filter(key => !!layer[key]);
+      sourceFeatureAudit.push({
+        name: String(layer.name || 'Layer'), group,
+        clipping: layer.clipping === true,
+        blendMode: String(layer.blendMode || 'normal'),
+        opacity: Number(layer.opacity ?? 1),
+        adjustment: !!layer.adjustment,
+        text: !!layer.text,
+        smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
+        masks, effects,
+        bounds: {
+          left: Number(layer.left || 0), top: Number(layer.top || 0),
+          right: Number(layer.right || 0), bottom: Number(layer.bottom || 0)
+        },
+        children: Array.isArray(layer.children) ? layer.children.length : 0
+      });
+    }
     function prepareLayer(layer, alpha) {
+      auditLayerFeatures(layer, false);
       const original = canvasOf(layer.imageData || layer.canvas || layer);
       if (!original) return null;
       const canvas = document.createElement('canvas');
@@ -681,6 +710,7 @@
         if (alpha > 1) alpha /= 255;
         alpha = Math.max(0, Math.min(1, alpha * opacity));
         if (layer.children && layer.children.length) {
+          auditLayerFeatures(layer, true);
           flush();
           if (layer.clipping) throw Error('PSD clipping groups require Photoshop-compatible group rasterization');
           if (layer.effects && Object.values(layer.effects).some(value =>
@@ -723,6 +753,7 @@
     const reverse = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers.slice().reverse()));
     const best = forward.meanAbsoluteError <= reverse.meanAbsoluteError ? forward : reverse;
     if (!best.equivalent) {
+      console.info('PSD_SOURCE_FEATURE_AUDIT', JSON.stringify(sourceFeatureAudit));
       const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
       const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
       const clippingLayers = renderLayers.flatMap(item => item.diagnostic.mergedClippingLayers || []);
