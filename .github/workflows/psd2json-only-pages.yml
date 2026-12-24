@@ -13,6 +13,9 @@ on:
       - 'spine-scripts/tests/zip-reader.test.mjs'
       - 'spine-scripts/sa-handoff.js'
       - 'spine-scripts/tests/sa-handoff.test.mjs'
+      - 'spine-scripts/tests/psd2json-zip-contract.test.mjs'
+      - 'spine-scripts/app.js'
+      - 'spine-scripts/index.html'
       - '.github/workflows/psd2json-only-pages.yml'
   pull_request:
     paths:
@@ -40,4 +43,4 @@ jobs:
         with:
           node-version: 22
       - name: Test PSD2JSON importer and public input contract
-        run: node --test tests/psd2json-import.test.cjs tests/psd2json-only-contract.test.cjs spine-scripts/tests/zip-reader.test.mjs spine-scripts/tests/sa-handoff.test.mjs
+        run: node --test tests/psd2json-import.test.cjs tests/psd2json-only-contract.test.cjs spine-scripts/tests/zip-reader.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/psd2json-zip-contract.test.mjs && node --check spine-scripts/app.js && node --check spine-scripts/sa-handoff.js && node --check spine-scripts/zip-reader.js
