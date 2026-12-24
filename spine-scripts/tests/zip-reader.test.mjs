@@ -70,9 +70,9 @@ test('ZIP reader rejects traversal, duplicate names, encrypted entries and unsup
 
 test('ZIP reader verifies CRC and rejects truncated archives and expansion bombs', async () => {
   assert.ok(zipReader, 'zip-reader.js must exist');
-  const corrupt = makeZip([['data.json', '{"ok":true}']]);
+  const corrupt = makeZip([['data.json', '{"ok":true}']], 0);
   corrupt[30 + Buffer.byteLength('data.json')] ^= 0x01;
   await assert.rejects(zipReader.readZipEntries(corrupt), /CRC|checksum/i);
   await assert.rejects(zipReader.readZipEntries(Buffer.from([1, 2, 3])), /central|ZIP|archive/i);
-  await assert.rejects(zipReader.readZipEntries(makeZip([['huge.txt', 'x'.repeat(1024)] ])), /expanded|limit/i);
+  await assert.rejects(zipReader.readZipEntries(makeZip([['huge.txt', 'x'.repeat(1024)] ]), undefined, {maxExpandedBytes: 16}), /expanded|limit/i);
 });
