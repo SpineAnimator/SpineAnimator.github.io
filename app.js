@@ -630,6 +630,7 @@
       });
     }
     function prepareLayer(layer, alpha) {
+      auditLayerFeatures(layer, false);
       const original = canvasOf(layer.imageData || layer.canvas || layer);
       if (!original) return null;
       const canvas = document.createElement('canvas');
@@ -708,7 +709,8 @@
         let alpha = layer.opacity === undefined ? 1 : Number(layer.opacity);
         if (alpha > 1) alpha /= 255;
         alpha = Math.max(0, Math.min(1, alpha * opacity));
-        if (layer.children && layer.children.length) {\n          auditLayerFeatures(layer, true);
+        if (layer.children && layer.children.length) {
+          auditLayerFeatures(layer, true);
           flush();
           if (layer.clipping) throw Error('PSD clipping groups require Photoshop-compatible group rasterization');
           if (layer.effects && Object.values(layer.effects).some(value =>
@@ -750,7 +752,8 @@
     const forward = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers));
     const reverse = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers.slice().reverse()));
     const best = forward.meanAbsoluteError <= reverse.meanAbsoluteError ? forward : reverse;
-    if (!best.equivalent) {\n      console.info('PSD_SOURCE_FEATURE_AUDIT', JSON.stringify(sourceFeatureAudit));
+    if (!best.equivalent) {
+      console.info('PSD_SOURCE_FEATURE_AUDIT', JSON.stringify(sourceFeatureAudit));
       const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
       const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
       const clippingLayers = renderLayers.flatMap(item => item.diagnostic.mergedClippingLayers || []);
