@@ -113,6 +113,37 @@
     for(const passRadius of radii)output=boxBlurAxis(output,width,height,passRadius,false);
     return output;
   }
+  function gaussianBlurAlpha(source,width,height,sigma){
+    if(sigma<=0)return source;
+    const support=Math.max(1,Math.ceil(sigma*3));
+    const kernel=new Float32Array(support*2+1);
+    let total=0;
+    for(let offset=-support;offset<=support;offset++){
+      const weight=Math.exp(-(offset*offset)/(2*sigma*sigma));
+      kernel[offset+support]=weight;
+      total+=weight;
+    }
+    for(let i=0;i<kernel.length;i++)kernel[i]/=total;
+    const horizontal=new Float32Array(source.length);
+    const output=new Float32Array(source.length);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let value=0;
+      for(let offset=-support;offset<=support;offset++){
+        const sx=x+offset;
+        if(sx>=0&&sx<width)value+=source[y*width+sx]*kernel[offset+support];
+      }
+      horizontal[y*width+x]=value;
+    }
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let value=0;
+      for(let offset=-support;offset<=support;offset++){
+        const sy=y+offset;
+        if(sy>=0&&sy<height)value+=horizontal[sy*width+x]*kernel[offset+support];
+      }
+      output[y*width+x]=value;
+    }
+    return output;
+  }
   function dilateAlpha(source,width,height,radius){
     if(radius<=0)return source;
     const whole=Math.floor(radius),fraction=radius-whole;
@@ -179,22 +210,29 @@
       throw new Error('dropShadow requires an RGB color in 0..255');
     const spreadRadius=size*choke/100,blurRadius=Math.max(0,size-spreadRadius);
     const rad=angle*Math.PI/180,dx=-Math.cos(rad)*distance,dy=Math.sin(rad)*distance;
-    const shiftX=Math.round(dx),shiftY=Math.round(dy);
     const padding=Math.ceil(size+distance+2+(effectScalePresent?1:0));
     const padLeft=padding,padRight=padding,padTop=padding,padBottom=padding;
     const outWidth=width+padLeft+padRight,outHeight=height+padTop+padBottom;
     if(outWidth*outHeight>64*1024*1024)throw new Error('dropShadow expanded canvas exceeds the pixel limit');
     const mask=new Float32Array(outWidth*outHeight);
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      const alpha=data[(y*width+x)*4+3]/255;
-      if(alpha<=0)continue;
-      const tx=x+padLeft+shiftX,ty=y+padTop+shiftY;
-      if(tx<0||ty<0||tx>=outWidth||ty>=outHeight)continue;
-      const index=ty*outWidth+tx;
-      mask[index]=Math.max(mask[index],alpha);
+    // Translate the alpha field with bilinear sampling so non-integer offsets survive.
+    for(let y=0;y<outHeight;y++){
+      const sourceY=y-padTop-dy,y0=Math.floor(sourceY),fy=sourceY-y0,y1=y0+1;
+      for(let x=0;x<outWidth;x++){
+        const sourceX=x-padLeft-dx,x0=Math.floor(sourceX),fx=sourceX-x0,x1=x0+1;
+        let alpha=0;
+        for(const [sy,wy] of [[y0,1-fy],[y1,fy]]){
+          if(sy<0||sy>=height||wy<=0)continue;
+          for(const [sx,wx] of [[x0,1-fx],[x1,fx]]){
+            if(sx<0||sx>=width||wx<=0)continue;
+            alpha+=(data[(sy*width+sx)*4+3]/255)*wy*wx;
+          }
+        }
+        mask[y*outWidth+x]=alpha;
+      }
     }
     const spread=dilateAlpha(mask,outWidth,outHeight,spreadRadius);
-    const blurred=boxBlurAlpha(spread,outWidth,outHeight,Math.floor(blurRadius));
+    const blurred=gaussianBlurAlpha(spread,outWidth,outHeight,blurRadius/2);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
