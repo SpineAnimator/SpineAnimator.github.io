@@ -61,7 +61,6 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
 </style>
 <script defer src="../psd2json-import.js?v=20261224a"></script>
 <script defer src="./zip-reader.js?v=20261224a"></script>
-<script defer src="../layer-effects.js?v=20261208a"></script>
 <script defer src="./visibility-policy.js?v=20261222a"></script>
 <script defer src="./sa-handoff.js?v=20261222a"></script>
 <script defer src="./app.js?v=20261222a"></script>
@@ -74,7 +73,7 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
 </header>
 <main>
   <div class="intro"><div><div class="eyebrow">Independent web utility</div><h1>PSD2JSON ZIP → Spine animation</h1><p>PSD2JSON layer extraction and AI-assisted scene planning. Export the source in Photoshop with JSON + PNGs and Flatten Opacity enabled.</p></div><div class="version">WEB EXPORTER · v1.0</div></div>
-  <div class="parser-note" role="note"><strong>Parser provenance:</strong> PSD2JSON JSON + PNG files are read from the selected ZIP in this browser. The archive SHA-256 identifies the ZIP, while the original PSD/PSB basename is preserved separately. The export has no independent flattened Photoshop composite, so pixel-level equivalence is not certified.</div>
+  <div class="parser-note" role="note"><strong>Parser provenance:</strong> PSD2JSON JSON + PNG files are read from the selected ZIP in this browser. The archive SHA-256 identifies the ZIP, while the original PSD/PSB basename is preserved separately. Only the raster layers included by the PSD2JSON export are available; hidden or omitted source layers cannot be reconstructed. The export has no independent flattened Photoshop composite, so pixel-level equivalence is not certified.</div>
   <section class="workspace" id="workspace">
     <section class="panel" aria-label="Source file and settings">
       <div class="panel-head">01 / SOURCE FILE <small>PSD2JSON ZIP · PNG</small></div>
