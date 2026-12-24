@@ -132,7 +132,8 @@ test('imports a JSON plus PNG file selection into the expected layer and preview
     };
     const jsonFile = new File([JSON.stringify(metadata)], 'sample.json', { type: 'application/json' });
     const pngFile = new File([png], 'spark.png', { type: 'image/png' });
-    const result = await require('../psd2json-import.js').importFiles([jsonFile, pngFile]);
+    const manifestFile = new File([JSON.stringify({ format: 'PSD2JSON', layers: [] })], 'layers_manifest.json', { type: 'application/json' });
+    const result = await require('../psd2json-import.js').importFiles([jsonFile, manifestFile, pngFile]);
     assert.equal(result.width, 100);
     assert.equal(result.height, 80);
     assert.equal(result.sourceName, 'sample.psd');
