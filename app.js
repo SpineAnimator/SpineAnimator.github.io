@@ -569,67 +569,139 @@
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
     if (!composite) throw Error('PSD composite is unavailable');
     const layers = [], renderLayers = [], names = new Set();
+    const effectRasterizer = window.SpineLayerEffects;
+    if (!effectRasterizer?.rasterizeLayerEffects || !effectRasterizer?.rasterizeLayerMask ||
+        !effectRasterizer?.mergeClippingStack)
+      throw Error('PSD layer mask/effect/clipping rasterizer failed to load');
+    function uniqueLayerId(name) {
+      let id = String(name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
+      const base = id; let suffix = 1;
+      while (names.has(id)) id = base + '_' + suffix++;
+      names.add(id);
+      return id;
+    }
+    function applyEffects(record) {
+      const effectResult = effectRasterizer.rasterizeLayerEffects({
+        width: record.width, height: record.height, data: record.data,
+        effects: record.layerEffects, resolutionScale: record.resolutionScale,
+        globalAngle: record.globalAngle
+      });
+      const effectWidth = Number(effectResult.width) || record.width;
+      const effectHeight = Number(effectResult.height) || record.height;
+      const effectOffset = effectResult.offset || { x: 0, y: 0 };
+      record.data = new Uint8ClampedArray(effectResult.data);
+      record.width = effectWidth;
+      record.height = effectHeight;
+      record.bounds = {
+        x: record.bounds.x + Number(effectOffset.x || 0),
+        y: record.bounds.y + Number(effectOffset.y || 0),
+        width: effectWidth, height: effectHeight
+      };
+      record.diagnostic.effects = effectResult.unsupported || [];
+      record.diagnostic.appliedEffects = effectResult.applied || [];
+      return record;
+    }
+    function prepareLayer(layer, alpha) {
+      const original = canvasOf(layer.imageData || layer.canvas || layer);
+      if (!original) return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = original.width; canvas.height = original.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw Error('PSD layer raster canvas is unavailable');
+      context.globalAlpha = alpha;
+      context.drawImage(original, 0, 0);
+      let sourceData = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const maskResult = { applied: [], unsupported: [] };
+      for (const key of ['mask', 'realMask']) {
+        if (!layer[key]) continue;
+        const result = effectRasterizer.rasterizeLayerMask({
+          data: sourceData, width: canvas.width, height: canvas.height,
+          mask: layer[key], layerLeft: Number(layer.left || 0), layerTop: Number(layer.top || 0)
+        });
+        sourceData = result.data;
+        if (result.applied) maskResult.applied.push(key);
+        for (const reason of result.unsupported) maskResult.unsupported.push(key + ': ' + reason);
+      }
+      for (const key of ['vectorMask', 'userMask', 'filterMask', 'filterEffectsMasks']) {
+        if (layer[key]) maskResult.unsupported.push(key + ': mask type is not rasterized by the bitmap-mask renderer');
+      }
+      const name = String(layer.name || 'Layer');
+      const id = uniqueLayerId(name);
+      return {
+        id, name, clipping: layer.clipping === true,
+        width: canvas.width, height: canvas.height,
+        data: new Uint8ClampedArray(sourceData),
+        bounds: { x: Number(layer.left || 0), y: Number(layer.top || 0), width: canvas.width, height: canvas.height },
+        layerEffects: layer.effects,
+        resolutionScale: (Number(psd.imageResources?.resolutionInfo?.horizontalResolution) || 72) / 72,
+        globalAngle: psd.imageResources?.globalAngle,
+        diagnostic: {
+          id, name, effects: [], appliedEffects: [],
+          masks: maskResult.unsupported, appliedMasks: maskResult.applied,
+          renderingBaked: false
+        }
+      };
+    }
+    function finalizeSegment(records) {
+      if (!records.length) return;
+      // PhotoshopToSpine v7.54 merges clipped layers into their base first.
+      // Clip-layer effects are baked before the merge; base effects are baked after it.
+      const prepared = records.map(record => record.clipping ? applyEffects(record) : record);
+      const merged = effectRasterizer.mergeClippingStack(prepared);
+      for (let record of merged) {
+        record = applyEffects(record);
+        const clippedDiagnostics = record.mergedClippingLayers || [];
+        record.diagnostic.mergedClippingLayers = clippedDiagnostics;
+        for (const clipped of clippedDiagnostics) {
+          record.diagnostic.effects.push(...(clipped.effects || []));
+          record.diagnostic.masks.push(...(clipped.masks || []));
+          record.diagnostic.appliedEffects.push(...(clipped.appliedEffects || []));
+          record.diagnostic.appliedMasks.push(...(clipped.appliedMasks || []));
+        }
+        record.diagnostic.renderingBaked =
+          record.diagnostic.effects.length === 0 && record.diagnostic.masks.length === 0;
+        const canvas = document.createElement('canvas');
+        canvas.width = record.width; canvas.height = record.height;
+        const context = canvas.getContext('2d');
+        if (!context) throw Error('PSD merged layer canvas is unavailable');
+        context.putImageData(new ImageData(new Uint8ClampedArray(record.data), record.width, record.height), 0, 0);
+        layers.push({ id: record.id, image: canvas.toDataURL('image/png'), bounds: { ...record.bounds } });
+        renderLayers.push({ canvas, bounds: { ...record.bounds }, diagnostic: record.diagnostic });
+      }
+    }
     function walk(container, visible = true, opacity = 1) {
+      const segment = [];
+      const flush = () => { finalizeSegment(segment); segment.length = 0; };
       for (const layer of (container.children || []).slice().reverse()) {
         const enabled = visible && layer.hidden !== true;
-        if (!enabled) continue;
+        if (!enabled) { flush(); continue; }
         if (layer.blendMode && !['normal', 'pass through'].includes(layer.blendMode))
           throw Error('Rasterize unsupported blend mode: ' + layer.blendMode);
         let alpha = layer.opacity === undefined ? 1 : Number(layer.opacity);
         if (alpha > 1) alpha /= 255;
         alpha = Math.max(0, Math.min(1, alpha * opacity));
-        if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
-        const original = canvasOf(layer.imageData || layer.canvas || layer);
-        if (!original) continue;
-        let canvas = document.createElement('canvas');
-        canvas.width = original.width; canvas.height = original.height;
-        const context = canvas.getContext('2d');
-        context.globalAlpha = alpha; context.drawImage(original, 0, 0);
-        const effectRasterizer = window.SpineLayerEffects;
-        if (!effectRasterizer?.rasterizeLayerEffects || !effectRasterizer?.rasterizeLayerMask)
-          throw Error('PSD layer mask/effect rasterizer failed to load');
-        let sourceData = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        const maskResult = { applied: [], unsupported: [] };
-        for (const key of ['mask', 'realMask']) {
-          if (!layer[key]) continue;
-          const result = effectRasterizer.rasterizeLayerMask({
-            data: sourceData, width: canvas.width, height: canvas.height,
-            mask: layer[key], layerLeft: Number(layer.left || 0), layerTop: Number(layer.top || 0)
-          });
-          sourceData = result.data;
-          if (result.applied) maskResult.applied.push(key);
-          for (const reason of result.unsupported) maskResult.unsupported.push(key + ': ' + reason);
+        if (layer.children && layer.children.length) {
+          flush();
+          if (layer.clipping) throw Error('PSD clipping groups require Photoshop-compatible group rasterization');
+          if (layer.effects && Object.values(layer.effects).some(value =>
+            Array.isArray(value) ? value.some(effect => effect?.enabled === true) : value?.enabled === true))
+            throw Error('PSD group layer effects require Photoshop-compatible group rasterization');
+          walk(layer, enabled, alpha);
+          continue;
         }
-        for (const key of ['vectorMask', 'userMask', 'filterMask', 'filterEffectsMasks']) {
-          if (layer[key]) maskResult.unsupported.push(key + ': mask type is not rasterized by the bitmap-mask renderer');
+        if (layer.adjustment) {
+          flush();
+          throw Error('PSD adjustment layers require Photoshop-compatible rasterization before animation');
         }
-        const effectResult = effectRasterizer.rasterizeLayerEffects({
-          width: canvas.width, height: canvas.height,
-          data: sourceData,
-          effects: layer.effects
-        });
-        const effectWidth = Number(effectResult.width) || canvas.width;
-        const effectHeight = Number(effectResult.height) || canvas.height;
-        const effectOffset = effectResult.offset || { x: 0, y: 0 };
-        const effectCanvas = document.createElement('canvas');
-        effectCanvas.width = effectWidth; effectCanvas.height = effectHeight;
-        const effectContext = effectCanvas.getContext('2d');
-        effectContext.putImageData(new ImageData(new Uint8ClampedArray(effectResult.data), effectWidth, effectHeight), 0, 0);
-        canvas = effectCanvas;
-        let id = String(layer.name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
-        const base = id; let suffix = 1;
-        while (names.has(id)) id = base + '_' + suffix++;
-        names.add(id);
-        const bounds = { x: Number(layer.left || 0) + Number(effectOffset.x || 0), y: Number(layer.top || 0) + Number(effectOffset.y || 0), width: canvas.width, height: canvas.height };
-        layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
-        const effects = effectResult.unsupported;
-        const masks = maskResult.unsupported;
-        renderLayers.push({ canvas, bounds, diagnostic: {
-          id, name: String(layer.name || id), effects, appliedEffects: effectResult.applied,
-          masks, appliedMasks: maskResult.applied,
-          renderingBaked: effects.length === 0 && masks.length === 0
-        } });
+        const record = prepareLayer(layer, alpha);
+        if (!record) {
+          if (layer.clipping) throw Error('PSD clipping layer has no rasterized pixel content: ' + String(layer.name || 'unnamed'));
+          flush();
+          continue;
+        }
+        segment.push(record);
       }
+      flush();
     }
     walk(psd);
     if (!layers.length || layers.length > 250) throw Error('PSD needs 1..250 visible raster layers');
@@ -653,7 +725,8 @@
     if (!best.equivalent) {
       const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
       const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
-      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%).' + detail + ' Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
+      const clippingLayers = renderLayers.flatMap(item => item.diagnostic.mergedClippingLayers || []);
+      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%).' + detail + (clippingLayers.length ? ' Merged clipping layers: ' + clippingLayers.map(layer => layer.name || layer.id).join(', ') + '.' : '') + ' Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
     }
     return { width: psd.width, height: psd.height, composite, layers };
   }

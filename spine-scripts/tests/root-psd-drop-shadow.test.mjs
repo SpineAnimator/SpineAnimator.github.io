@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { rasterizeLayerEffects, rasterizeLayerMask } = require('../../layer-effects.js');
+const { rasterizeLayerEffects, rasterizeLayerMask, mergeClippingStack } = require('../../layer-effects.js');
 const source = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
 
 test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffer', () => {
@@ -29,7 +29,7 @@ test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffe
 test('PSD layer effects construct ImageData with the rasterized output dimensions', () => {
   assert.match(
     source,
-    /new ImageData\(new Uint8ClampedArray\(effectResult\.data\),\s*effectWidth,\s*effectHeight\)/,
+    /new ImageData\(new Uint8ClampedArray\(record\.data\),\s*record\.width,\s*record\.height\)/,
     'expanded drop-shadow pixels must use the dimensions returned by the rasterizer'
   );
 });
@@ -37,12 +37,12 @@ test('PSD layer effects construct ImageData with the rasterized output dimension
 test('PSD layer bounds include the rasterizer expansion offset', () => {
   assert.match(
     source,
-    /x:\s*Number\(layer\.left\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.x\s*\|\|\s*0\)/,
+    /x:\s*record\.bounds\.x\s*\+\s*Number\(effectOffset\.x\s*\|\|\s*0\)/,
     'expanded shadow canvas must be positioned using its negative padding offset'
   );
   assert.match(
     source,
-    /y:\s*Number\(layer\.top\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.y\s*\|\|\s*0\)/,
+    /y:\s*record\.bounds\.y\s*\+\s*Number\(effectOffset\.y\s*\|\|\s*0\)/,
     'expanded shadow canvas must be positioned using its negative padding offset'
   );
 });
@@ -109,4 +109,41 @@ test('bitmap mask normalizes 16-bit and float samples', () => {
   const b=rasterizeLayerMask({data:source,width:1,height:1,mask:{imageData:{data:new Float32Array([0.5,0.5,0.5,1]),width:1,height:1}}});
   assert.equal(a.data[3],0);
   assert.equal(b.data[3],128);
+});
+
+
+function clippingLayer(id, rgba, bounds, clipping = false) {
+  const width = bounds.width, height = bounds.height;
+  return { id, name:id, clipping, bounds:{...bounds}, width, height, data:new Uint8ClampedArray(rgba) };
+}
+
+test('clipping layers are merged into the nearest base and omitted as separate attachments', () => {
+  const base = clippingLayer('base', [255,0,0,255, 0,0,0,0], {x:0,y:0,width:2,height:1});
+  const clipped = clippingLayer('shine', [0,0,255,255, 0,255,0,255], {x:0,y:0,width:2,height:1}, true);
+  const below = clippingLayer('below', [10,20,30,255], {x:0,y:0,width:1,height:1});
+  const result = mergeClippingStack([base,clipped,below]);
+  assert.deepEqual(result.map(layer=>layer.id), ['base','below']);
+  assert.deepEqual([...result[0].data], [0,0,255,255, 0,0,0,0]);
+  assert.deepEqual([...base.data], [255,0,0,255, 0,0,0,0], 'the source base pixels must not be mutated');
+});
+
+test('clipping layers are clipped by the base alpha and global pixel bounds', () => {
+  const base = clippingLayer('base', [255,0,0,255, 255,0,0,0], {x:10,y:10,width:2,height:1});
+  const clipped = clippingLayer('clip', [255,255,0,255, 0,0,255,255, 0,255,0,255], {x:9,y:10,width:3,height:1}, true);
+  const result = mergeClippingStack([base,clipped]);
+  assert.deepEqual([...result[0].data], [0,0,255,255, 255,0,0,0]);
+});
+
+test('each clipped layer uses the original base alpha, not alpha added by previous clipped layers', () => {
+  const base = clippingLayer('base', [255,255,255,128], {x:0,y:0,width:1,height:1});
+  const red = clippingLayer('red', [255,0,0,255], {x:0,y:0,width:1,height:1}, true);
+  const blue = clippingLayer('blue', [0,0,255,255], {x:0,y:0,width:1,height:1}, true);
+  const result = mergeClippingStack([base,red,blue]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].data[3],224);
+});
+
+test('a clipping layer without a base below fails closed', () => {
+  const clipped = clippingLayer('orphan', [0,0,0,255], {x:0,y:0,width:1,height:1}, true);
+  assert.throws(()=>mergeClippingStack([clipped]), /no base layer below/i);
 });

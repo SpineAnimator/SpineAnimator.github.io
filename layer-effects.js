@@ -295,7 +295,66 @@
     }
     return {data,width:outputWidth,height:outputHeight,offset,applied,unsupported};
   }
-  const api={rasterizeLayerEffects,rasterizeLayerMask,applyLayerOpacity};
+  function mergeClippingStack(layers){
+    if(!Array.isArray(layers))throw new TypeError('Clipping stack must be an array');
+    const output=[];
+    let base=null,baseAlpha=null;
+    function validate(layer,label){
+      const width=Number(layer?.width),height=Number(layer?.height),bounds=layer?.bounds;
+      if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
+         !layer.data||layer.data.length!==width*height*4)
+        throw new TypeError(label+' has invalid RGBA dimensions');
+      if(!bounds||!Number.isInteger(bounds.x)||!Number.isInteger(bounds.y)||
+         bounds.width!==width||bounds.height!==height)
+        throw new TypeError(label+' has invalid global pixel bounds');
+    }
+    function compositeClippedLayer(target,source,maskAlpha){
+      const data=new Uint8ClampedArray(target.data);
+      for(let sy=0;sy<source.height;sy++){
+        const globalY=source.bounds.y+sy,ty=globalY-target.bounds.y;
+        if(ty<0||ty>=target.height)continue;
+        for(let sx=0;sx<source.width;sx++){
+          const globalX=source.bounds.x+sx,tx=globalX-target.bounds.x;
+          if(tx<0||tx>=target.width)continue;
+          const sourceIndex=(sy*source.width+sx)*4;
+          const targetIndex=(ty*target.width+tx)*4;
+          const clipBaseAlpha=maskAlpha[targetIndex/4]/255;
+          const sourceAlpha=(source.data[sourceIndex+3]/255)*clipBaseAlpha;
+          if(sourceAlpha<=0)continue;
+          const destinationAlpha=data[targetIndex+3]/255;
+          const outputAlpha=sourceAlpha+destinationAlpha*(1-sourceAlpha);
+          if(outputAlpha<=0)continue;
+          for(let channel=0;channel<3;channel++){
+            data[targetIndex+channel]=Math.round(
+              (source.data[sourceIndex+channel]*sourceAlpha+
+               data[targetIndex+channel]*destinationAlpha*(1-sourceAlpha))/outputAlpha
+            );
+          }
+          data[targetIndex+3]=Math.round(outputAlpha*255);
+        }
+      }
+      return data;
+    }
+    for(let index=0;index<layers.length;index++){
+      const layer=layers[index];
+      validate(layer,'PSD layer '+index);
+      if(layer.clipping===true){
+        if(!base)throw new Error('Clipping layer has no base layer below it: '+String(layer.name||layer.id||index));
+        base.data=compositeClippedLayer(base,layer,baseAlpha);
+        const diagnostic=layer.diagnostic||{id:layer.id||null,name:layer.name||null};
+        base.mergedClippingLayers.push(diagnostic);
+        continue;
+      }
+      if(base)output.push(base);
+      base={...layer,data:new Uint8ClampedArray(layer.data),
+        mergedClippingLayers:Array.isArray(layer.mergedClippingLayers)?layer.mergedClippingLayers.slice():[]};
+      baseAlpha=new Uint8Array(base.width*base.height);
+      for(let pixel=0;pixel<baseAlpha.length;pixel++)baseAlpha[pixel]=base.data[pixel*4+3];
+    }
+    if(base)output.push(base);
+    return output;
+  }
+  const api={rasterizeLayerEffects,rasterizeLayerMask,applyLayerOpacity,mergeClippingStack};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.SpineLayerEffects=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
