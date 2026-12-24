@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0a0a0c">
-  <meta name="description" content="Turn PSD2JSON layer exports into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
+  <meta name="description" content="Animate layered PSD/PSB artwork in Spine 4.3. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://spineanimator.github.io/">
   <meta property="og:type" content="website">
@@ -881,7 +881,8 @@ body.is-generating .chat-main .card-motion { position: static; }
 </style>
   
 
-  <script defer src="./psd2json-import.js?v=1.0.0"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/ag-psd@14.5.2/dist/bundle.js" crossorigin="anonymous"></script>
+  <script defer src="./layer-effects.js?v=1.0.0"></script>
   <script defer src="./planner-client.js?v=1.0.0"></script>
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
   <script defer src="./source-composition.js?v=1.0.0"></script>
@@ -902,7 +903,7 @@ body.is-generating .chat-main .card-motion { position: static; }
     <section class="chat-welcome" id="chat-welcome" aria-label="Welcome">
       <div class="chat-mark">SA</div>
       <h1>Turn PSD2JSON layer exports into Spine 4.3 animations</h1>
-      <p>Select one PSD2JSON JSON metadata file and all PNG layer files exported alongside it. Describe the motion and SA will prepare a Spine project.</p>
+      <p>Upload a layered PSD/PSB or paste its Catbox link. Press Animate to send the source through the SA 2Spine pipeline.</p>
       <div class="chat-suggestions" aria-label="Example animation prompts">
         <span>Make the character wave naturally</span>
         <span>Create an idle breathing loop</span>
@@ -936,8 +937,9 @@ body.is-generating .chat-main .card-motion { position: static; }
         <div class="chat-attachment-row">
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             
-            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD2JSON JSON and PNG layer files">
-              <span>Add source</span><input id="source-file" type="file" accept=".json,.png,application/json,image/png" multiple><span id="file-name" hidden></span>
+            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Catbox PSD or PSB link" placeholder="Catbox PSD/PSB link" style="min-width:0;flex:1 1 220px">
+            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD or PSB artwork">
+              <span>Add PSD / PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png"><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
