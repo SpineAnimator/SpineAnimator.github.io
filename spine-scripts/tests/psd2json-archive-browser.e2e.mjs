@@ -79,7 +79,7 @@ const metadata = {
 };
 const archive = makeZip([
   ['metadata.json', JSON.stringify(metadata)],
-  ['layers_manifest.json', JSON.stringify({ source: 'synthetic.psd', format: 'PSD2JSON', compositionVerified: false, layers: [] })],
+  ['layers_manifest.json', JSON.stringify({ source: 'synthetic.psd', format: 'PSD2JSON', compositionVerified: false, canvas: { width: 1, height: 1 }, layerCount: 2, layers: [{ name: 'Glow', index: 1, bounds: { x: 0, y: 0, width: 1, height: 1 } }, { name: 'Glow', index: 2, bounds: { x: 0, y: 0, width: 1, height: 1 } }] })],
   ['layers/glow-a.png', makePng(255, 20, 10)],
   ['layers/glow-b.png', makePng(10, 20, 255)]
 ]);
