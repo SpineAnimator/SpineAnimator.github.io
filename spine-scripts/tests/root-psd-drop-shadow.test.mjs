@@ -147,3 +147,27 @@ test('a clipping layer without a base below fails closed', () => {
   const clipped = clippingLayer('orphan', [0,0,0,255], {x:0,y:0,width:1,height:1}, true);
   assert.throws(()=>mergeClippingStack([clipped]), /no base layer below/i);
 });
+
+
+test('drop-shadow blur uses a Gaussian kernel with Photoshop-style size semantics', () => {
+  const result = rasterizeLayerEffects({
+    width:1, height:1, data:new Uint8ClampedArray([255,255,255,255]),
+    effects:{dropShadow:{enabled:true,size:2,distance:0,choke:0,angle:0,opacity:1,color:{r:0,g:0,b:0}}}
+  });
+  const cx = -result.offset.x, cy = -result.offset.y;
+  const alphaAt = (x,y) => result.data[(y*result.width+x)*4+3];
+  assert.ok(alphaAt(cx+1,cy) >= 23 && alphaAt(cx+1,cy) <= 27,
+    'one-pixel Gaussian shoulder should match the normalized sigma=1 kernel');
+  assert.equal(alphaAt(cx-1,cy), alphaAt(cx+1,cy), 'Gaussian blur must be symmetric');
+});
+
+test('drop-shadow distance preserves fractional subpixel offsets', () => {
+  const result = rasterizeLayerEffects({
+    width:1, height:1, data:new Uint8ClampedArray([255,255,255,255]),
+    effects:{dropShadow:{enabled:true,size:0,distance:1,choke:0,angle:45,opacity:1,color:{r:0,g:0,b:0}}}
+  });
+  const cx = -result.offset.x, cy = -result.offset.y;
+  const alphaAt = (x,y) => result.data[(y*result.width+x)*4+3];
+  assert.ok(alphaAt(cx-1,cy)>0, 'fractional x offset must distribute shadow coverage to the left neighbor');
+  assert.ok(alphaAt(cx,cy+1)>0, 'fractional y offset must distribute shadow coverage to the lower neighbor');
+});
