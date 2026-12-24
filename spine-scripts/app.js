@@ -155,8 +155,8 @@
             status('leftStatus','Imported '+parsed.layers.length+' raster layers from PSD2JSON. Only layers present in the archive are available; omitted or hidden source layers are not recoverable. Composite audit: '+parsed.compositeAudit.status+'.','success');
           status('agentStatus','Original PSD filename, exported layer names, hierarchy and bounds are preserved. Photoshop pixel parity is not certified.');
         }else{
-          status('leftStatus','Browser parser found unsupported PSD features or a composite mismatch. Export is locked.','error');
-          status('agentStatus','Resolve unsupported features and achieve an exact source-composite audit before AI export.','error');
+          status('leftStatus','PSD2JSON archive contains unsupported layer metadata. Export is locked.','error');
+          status('agentStatus','Resolve unsupported PSD2JSON layer metadata before AI export.','error');
         }
       }
     }catch(error){status('leftStatus',error.message||String(error),'error');$('previewState').textContent='PREPARE FAILED';}
@@ -242,7 +242,7 @@
     $('sourceFile').value='';$('workspace').classList.remove('has-file');$('fileInfo').classList.remove('show');
     $('previewCanvas').hidden=true;$('previewEmpty').hidden=false;$('previewDimensions').textContent='No image';$('previewName').textContent='No source loaded';$('previewState').textContent='IDLE';
     $('layerList').innerHTML='<div class="preview-empty">Your PSD layer structure will appear here.</div>';$('layerCount').textContent='0 layers';$('layerWarning').classList.remove('show');
-    $('prepare').disabled=true;$('reset').disabled=true;$('animate').disabled=true;$('downloadPsd').disabled=true;$('motion').value='';
+    ['ignoreBackground','trimWhitespace','scale','padding'].forEach(id=>$(id).disabled=false);$('prepare').disabled=true;$('reset').disabled=true;$('animate').disabled=true;$('downloadPsd').disabled=true;$('motion').value='';
     status('leftStatus','Waiting for a source file.');status('agentStatus','PSD2JSON ZIP importer ready. Pixel-level equivalence with Photoshop is not certified.');
   }
   $('sourceFile').addEventListener('change',e=>selectFile(e.target.files?.[0]));
