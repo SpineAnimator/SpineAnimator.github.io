@@ -138,11 +138,21 @@
   async function importFiles(fileList) {
     const files = fileIndex(fileList);
     const jsonFiles = Array.from(files.entries()).filter(([key]) => /\.json$/i.test(key));
-    if (jsonFiles.length !== 1) throw new Error('Select exactly one PSD2JSON .json file together with its PNG layer files.');
-    const [jsonName, jsonFile] = jsonFiles[0];
-    let metadata;
+    const manifestFiles = jsonFiles.filter(([key]) => /(^|\/)layers_manifest\.json$/i.test(key));
+    const metadataFiles = jsonFiles.filter(([key]) => !/(^|\/)layers_manifest\.json$/i.test(key));
+    if (metadataFiles.length !== 1 || manifestFiles.length > 1)
+      throw new Error('Select one PSD2JSON metadata JSON, its optional layers_manifest.json, and all PNG layer files.');
+    const [jsonName, jsonFile] = metadataFiles[0];
+    let metadata, manifest = null;
     try { metadata = JSON.parse(await jsonFile.text()); }
     catch (_) { throw new Error('PSD2JSON metadata is not valid JSON: ' + jsonName); }
+    if (manifestFiles.length) {
+      const [manifestName, manifestFile] = manifestFiles[0];
+      try { manifest = JSON.parse(await manifestFile.text()); }
+      catch (_) { throw new Error('PSD2JSON layer manifest is not valid JSON: ' + manifestName); }
+      if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.layers))
+        throw new Error('PSD2JSON layer manifest has an invalid structure: ' + manifestName);
+    }
     const parsedDocument = validateDocument(metadata);
     const canvas = document.createElement('canvas');
     canvas.width = parsedDocument.width;
@@ -180,6 +190,7 @@
       layers: outputLayers,
       sourceName: metadata.name || jsonName,
       sourceFormat: 'PSD2JSON',
+      manifest,
       compositionVerified: false,
       loadedBytes: Array.from(files.values()).reduce((sum, file) => sum + file.size, 0)
     };
