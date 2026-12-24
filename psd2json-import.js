@@ -165,6 +165,7 @@
       context.drawImage(image, item.bounds.x, item.bounds.y);
       outputLayers.push({
         id: makeUniqueId(item.name, item.index, usedIds),
+        sourceIndex: item.index,
         image: url,
         bounds: item.bounds,
         name: item.name,
