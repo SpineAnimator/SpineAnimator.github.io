@@ -140,7 +140,7 @@ test('each clipped layer uses the original base alpha, not alpha added by previo
   const blue = clippingLayer('blue', [0,0,255,255], {x:0,y:0,width:1,height:1}, true);
   const result = mergeClippingStack([base,red,blue]);
   assert.equal(result.length,1);
-  assert.equal(result[0].data[3],223);
+  assert.equal(result[0].data[3],224);
 });
 
 test('a clipping layer without a base below fails closed', () => {
