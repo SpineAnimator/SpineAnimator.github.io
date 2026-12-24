@@ -22,38 +22,12 @@
     $('leftProgress').classList.toggle('show',on);
     $('prepare').disabled=on||!state.file;
     $('animate').disabled=on||!state.prepared;
-    $('processingTitle').textContent=kind==='PNG'?'AI CONTOUR PREPARE':'PSD PREPARE';
+    $('processingTitle').textContent=kind==='PNG'?'AI CONTOUR PREPARE':'PSD2JSON PREPARE';
     if(state.timer)clearInterval(state.timer);
     if(on){let i=0;const paint=()=>{$('processingTitle').textContent=messages[i%messages.length][0];$('processingSub').textContent=messages[i%messages.length][1];i++;};paint();state.timer=setInterval(paint,1250);}
   }
   function bytesLabel(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
   function canvasFromImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);resolve(c);};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Could not decode PNG image'));};img.src=url;});}
-  function alphaBounds(canvas){
-    const {width:w,height:h}=canvas,ctx=canvas.getContext('2d',{willReadFrequently:true}),d=ctx.getImageData(0,0,w,h).data;
-    let x0=w,y0=h,x1=-1,y1=-1;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>0){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
-    if(x1<0)return{x:0,y:0,width:w,height:h};
-    return{x:x0,y:y0,width:x1-x0+1,height:y1-y0+1};
-  }
-  function applyOpacity(source,opacity){
-    if(!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('PSD layer opacity must resolve to 0..1.');
-    if(opacity===1)return source;
-    const rasterizer=window.SpineLayerEffects;
-    if(!rasterizer?.applyLayerOpacity)throw Error('PSD layer-opacity rasterizer failed to load.');
-    const pixels=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,source.width,source.height);
-    const data=rasterizer.applyLayerOpacity(pixels.data,source.width,source.height,opacity*255);
-    const out=document.createElement('canvas');out.width=source.width;out.height=source.height;
-    out.getContext('2d').putImageData(new ImageData(data,source.width,source.height),0,0);
-    return out;
-  }
-  function makeAttachment(source,scale,padding,trim){
-    const bounds=trim?alphaBounds(source):{x:0,y:0,width:source.width,height:source.height};
-    const pad=Math.max(0,Math.round(padding*scale)),w=Math.max(1,Math.round(bounds.width*scale)+pad*2),h=Math.max(1,Math.round(bounds.height*scale)+pad*2);
-    if(w*h>25000000)throw Error('A layer exceeds the 25-megapixel attachment limit.');
-    const out=document.createElement('canvas');out.width=w;out.height=h;
-    out.getContext('2d').drawImage(source,bounds.x,bounds.y,bounds.width,bounds.height,pad,pad,Math.round(bounds.width*scale),Math.round(bounds.height*scale));
-    return{canvas:out,offset:{x:bounds.x,y:bounds.y},bounds:{width:w,height:h}};
-  }
   function canvasFromDataUrl(url){
     return new Promise((resolve,reject)=>{
       const image=new Image();
