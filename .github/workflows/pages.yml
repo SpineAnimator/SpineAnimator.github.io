@@ -1461,6 +1461,8 @@ jobs:
           page.on('requestfailed',request=>failures.push({
             url:request.url(),method:request.method(),error:request.failure()?.errorText||''
           }));
+          page.on('pageerror',error=>failures.push({type:'pageerror',message:error.message}));
+          page.on('console',message=>{if(message.type()==='error')failures.push({type:'console',message:message.text()});});
           page.on('response',response=>{
             const path=new URL(response.url()).pathname;
             if(path==='/api/plan-async'||path==='/api/plan-status'||path==='/api/build')
@@ -1534,15 +1536,18 @@ jobs:
               status:document.getElementById('status')?.textContent||'',
               layers:Number(document.getElementById('layer-count')?.textContent||0),
               dimensions:document.getElementById('source-size')?.textContent||'',
+              sourceName:document.getElementById('source-name')?.textContent||'',
+              fileBytes:document.getElementById('source-file')?.files?.[0]?.size||0,
+              parserLoaded:!!window.agPsd?.readPsd,
               downloadHidden:!!document.getElementById('download')?.hidden,
               downloadHref:document.getElementById('download')?.getAttribute('href')||''
             }));
-            assert.equal(state.layers,38,'real PSD parser must preserve all 38 source layers');
-            assert.equal(state.dimensions,'918 × 657','real PSD canvas dimensions changed');
             const diagnosticsPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-clgb71-diagnostics.json');
             const diagnostics={state,planRequests:planRequests.length,buildRequests:buildRequests.length,responses,failures};
             writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
             console.log('PRODUCTION_CLGB71_STATUS',JSON.stringify(diagnostics));
+            assert.equal(state.layers,38,'real PSD parser must preserve all 38 source layers');
+            assert.equal(state.dimensions,'918 × 657','real PSD canvas dimensions changed');
 
             if(state.status.startsWith('Generation failed [AI planning]:') &&
                state.status.includes('AI planning failed closed:')){
