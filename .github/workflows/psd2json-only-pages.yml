@@ -9,6 +9,8 @@ on:
       - 'psd2json-import.js'
       - 'tests/psd2json-import.test.cjs'
       - 'tests/psd2json-only-contract.test.cjs'
+      - 'spine-scripts/zip-reader.js'
+      - 'spine-scripts/tests/zip-reader.test.mjs'
       - '.github/workflows/psd2json-only-pages.yml'
   pull_request:
     branches: [main]
@@ -33,4 +35,4 @@ jobs:
         with:
           node-version: 22
       - name: Test PSD2JSON importer and public input contract
-        run: node --test tests/psd2json-import.test.cjs tests/psd2json-only-contract.test.cjs
+        run: node --test tests/psd2json-import.test.cjs tests/psd2json-only-contract.test.cjs spine-scripts/tests/zip-reader.test.mjs
