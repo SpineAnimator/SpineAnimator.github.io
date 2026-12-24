@@ -1402,7 +1402,7 @@ jobs:
       # Follow-up one-shot: verify original-canvas and 20 MiB async response fixes against live clgb71.psd.
       # [source-layer-map-e2e] Verify duplicate original names and unique technical IDs against the live exporter.
       - name: Production clgb71 AI planner and Spine ZIP E2E (single bounded request)
-        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]')) }}
         timeout-minutes: 22
         shell: bash
         run: |
