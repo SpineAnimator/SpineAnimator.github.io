@@ -102,7 +102,13 @@ jobs:
             echo "psd_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git diff --name-only "$base" "$GITHUB_SHA" | grep -Eq '^(spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$)'; then
+          # The real PSD browser E2E covers both the local file picker and Catbox URL path.
+          # Keep it coupled to every public source file or workflow gate that can change that route.
+          path_pattern='^(app\\.js|index\\.html|planner-client\\.js|spine-scripts/|layer-effects\\.js$|source-composition\\.js$|animation-coverage\\.js$|\\.github/workflows/pages\\.yml$)'
+          for candidate in app.js index.html planner-client.js spine-scripts/app.js layer-effects.js source-composition.js animation-coverage.js .github/workflows/pages.yml; do
+            [[ "$candidate" =~ $path_pattern ]] || { echo "::error::PSD E2E path coverage is missing $candidate"; exit 1; }
+          done
+          if git diff --name-only "$base" "$GITHUB_SHA" | grep -Eq "$path_pattern"; then
             echo "psd_changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "psd_changed=false" >> "$GITHUB_OUTPUT"
