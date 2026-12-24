@@ -29,6 +29,23 @@
     }
   }
 
+  function validateZip(bytes, fileName, originalFileName, maxSourceBytes) {
+    if (!Number.isSafeInteger(bytes.byteLength) || bytes.byteLength < 8 || bytes.byteLength > maxSourceBytes) {
+      fail('ZIP archive is empty, truncated or exceeds the configured size limit');
+    }
+    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) {
+      fail('source does not have a valid ZIP signature');
+    }
+    if (typeof fileName !== 'string' || fileName.length > 180 ||
+        /[\\/\\0-\\x1f\\x7f]/.test(fileName) || !/\\.zip$/i.test(fileName)) {
+      fail('PSD2JSON archive filename must be a simple ZIP basename');
+    }
+    if (typeof originalFileName !== 'string' || originalFileName.length > 180 ||
+        /[\\/\\0-\\x1f\\x7f]/.test(originalFileName) || !/\\.(psd|psb)$/i.test(originalFileName)) {
+      fail('original PSD/PSB filename must be a simple basename');
+    }
+  }
+
   function validateBounds(bounds, label, allowEmpty = false) {
     if (!bounds || !['x','y','width','height'].every(key => Number.isFinite(bounds[key])) ||
         (allowEmpty ? (bounds.width < 0 || bounds.height < 0) : (bounds.width <= 0 || bounds.height <= 0)) ||
@@ -55,9 +72,11 @@
 
   async function createSourceEnvelope(input, options = {}) {
     if (!input || typeof input !== 'object') fail('source input is required');
-    const bytes = bytesOf(input.fileBytes);
+    const isPsd2Json = typeof input.originalFileName === 'string';
+    const bytes = bytesOf(isPsd2Json ? (input.archiveBytes || input.fileBytes) : input.fileBytes);
     const maxSourceBytes = options.maxSourceBytes || DEFAULT_MAX_SOURCE_BYTES;
-    validatePsd(bytes, input.fileName, maxSourceBytes);
+    if (isPsd2Json) validateZip(bytes, input.fileName, input.originalFileName, maxSourceBytes);
+    else validatePsd(bytes, input.fileName, maxSourceBytes);
     if (Array.isArray(input.unsupported) && input.unsupported.length) {
       fail('unsupported PSD features must be resolved before SA handoff');
     }
@@ -124,19 +143,28 @@
     const composite = validatePng(input.composite,'composite');
     const audit = input.compositeAudit && typeof input.compositeAudit === 'object'
       ? {...input.compositeAudit} : {status:'not-checked',reason:'No pixel audit supplied'};
+    const archiveSha256 = await sha256(bytes,options.cryptoImpl || globalThis.crypto);
+    const source = isPsd2Json ? {
+      fileName:input.fileName,
+      format:'psd2json-export',
+      sha256:archiveSha256,
+      bytes:bytes.byteLength,
+      canvas:{width:canvas.width,height:canvas.height},
+      provenance:{kind:'psd2json-export',archiveSha256,archiveBytes:bytes.byteLength,originalFileName:input.originalFileName}
+    } : {
+      fileName:input.fileName,
+      format:input.fileName.toLowerCase().endsWith('.psb')?'psb':'psd',
+      sha256:archiveSha256,
+      bytes:bytes.byteLength,
+      canvas:{width:canvas.width,height:canvas.height}
+    };
     return {
-      schema:'symbiotyc.sa.source.v1',
-      source:{
-        fileName:input.fileName,
-        format:input.fileName.toLowerCase().endsWith('.psb')?'psb':'psd',
-        sha256:await sha256(bytes,options.cryptoImpl || globalThis.crypto),
-        bytes:bytes.byteLength,
-        canvas:{width:canvas.width,height:canvas.height}
-      },
+      schema:isPsd2Json?'symbiotyc.sa.source.v2':'symbiotyc.sa.source.v1',
+      source,
       fileName:input.fileName,
       image:composite,
       canvas:{width:canvas.width,height:canvas.height},
-      sourceFileName:input.fileName,
+      sourceFileName:isPsd2Json?input.originalFileName:input.fileName,
       compositeAudit:audit,
       layers,
       sourceLayers,
