@@ -154,6 +154,24 @@
         throw new Error('PSD2JSON layer manifest has an invalid structure: ' + manifestName);
     }
     const parsedDocument = validateDocument(metadata);
+    if (manifest) {
+      const manifestCanvas = manifest.canvas;
+      if (!manifestCanvas || Number(manifestCanvas.width) !== parsedDocument.width ||
+          Number(manifestCanvas.height) !== parsedDocument.height ||
+          manifest.format !== 'PSD2JSON' ||
+          Number(manifest.layerCount) !== parsedDocument.layers.length ||
+          manifest.layers.length !== parsedDocument.layers.length)
+        throw new Error('PSD2JSON layer manifest does not match the imported document canvas or layer count.');
+      for (let i = 0; i < parsedDocument.layers.length; i++) {
+        const source = parsedDocument.layers[i];
+        const sidecar = manifest.layers[i];
+        const bounds = sidecar && sidecar.bounds;
+        if (!sidecar || sidecar.name !== source.name || Number(sidecar.index) !== source.index ||
+            !bounds || Number(bounds.x) !== source.bounds.x || Number(bounds.y) !== source.bounds.y ||
+            Number(bounds.width) !== source.bounds.width || Number(bounds.height) !== source.bounds.height)
+          throw new Error('PSD2JSON layer manifest does not match layer metadata at position ' + i + '.');
+      }
+    }
     const canvas = document.createElement('canvas');
     canvas.width = parsedDocument.width;
     canvas.height = parsedDocument.height;
