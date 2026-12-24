@@ -184,14 +184,13 @@
         status('agentStatus','Blocked before animation. Connect A2 semantic decomposition, A3 rig feasibility and A5 independent mask/art review in the SA operation graph.','error');
       }else{
         const parsed=await parsePsd2JsonArchive(state.file);
-        state.psd=parsed;state.layers=parsed.layers;state.selected=new Set(parsed.layers.filter(x=>x.visible).map(x=>x.id));
+        state.psd=parsed;['ignoreBackground','trimWhitespace','scale','padding'].forEach(id=>$(id).disabled=true);state.layers=parsed.layers;state.selected=new Set(parsed.layers.filter(x=>x.visible).map(x=>x.id));
         drawPreview(parsed.composite);renderLayers(parsed.rows);
         if(parsed.unsupported.length){$('layerWarning').textContent='Unsupported PSD features or source-composite mismatch were detected. They are not silently discarded: '+parsed.unsupported.slice(0,8).join(' · ');$('layerWarning').classList.add('show');}
         state.prepared=parsed.unsupported.length===0;$('animate').disabled=!state.prepared;
         $('previewState').textContent=state.prepared?'BROWSER PARSED':'SOURCE NEEDS REVIEW';
         if(state.prepared){
-          const hidden=parsed.sourceLayers.filter(x=>!x.visible).length;
-          status('leftStatus','Imported '+parsed.layers.length+' raster layers from PSD2JSON. Only layers present in the archive are available; omitted or hidden source layers are not recoverable. Composite audit: '+parsed.compositeAudit.status+'.','success');
+            status('leftStatus','Imported '+parsed.layers.length+' raster layers from PSD2JSON. Only layers present in the archive are available; omitted or hidden source layers are not recoverable. Composite audit: '+parsed.compositeAudit.status+'.','success');
           status('agentStatus','Original PSD filename, exported layer names, hierarchy and bounds are preserved. Photoshop pixel parity is not certified.');
         }else{
           status('leftStatus','Browser parser found unsupported PSD features or a composite mismatch. Export is locked.','error');
