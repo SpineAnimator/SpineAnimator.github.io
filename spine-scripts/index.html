@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Parse layered PSD/PSB artwork in the browser, inspect layers, and prepare a Spine 4.3 animation task. PSB support remains experimental.">
+<meta name="description" content="Parse layered PSD2JSON ZIP artwork in the browser, inspect layers, and prepare a Spine 4.3 animation task.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Spine Animator">
-<meta property="og:title" content="Browser PSD Parser → Spine — Spine Animator">
+<meta property="og:title" content="PSD2JSON ZIP → Spine — Spine Animator">
 <meta property="og:description" content="Parse layered PSD/PSB artwork in the browser, inspect layers, and prepare a Spine 4.3 animation task. PSB support remains experimental.">
 <meta property="og:url" content="https://spineanimator.github.io/spine-scripts/">
 <meta name="twitter:card" content="summary">
@@ -19,14 +19,14 @@
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "Browser PSD Parser to Spine",
+  "name": "PSD2JSON ZIP to Spine",
   "url": "https://spineanimator.github.io/spine-scripts/",
   "description": "Parse layered PSD/PSB artwork in the browser, inspect layers, and prepare a Spine 4.3 animation task. PSB support remains experimental.",
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Web browser",
   "browserRequirements": "Requires JavaScript and a modern browser",
   "featureList": [
-    "Browser-side PSD and experimental PSB parsing with ag-psd 34.2.4",
+    "PSD2JSON JSON + PNG ZIP import with archive validation",
     "Layer tree extraction and artwork preview",
     "Spine 4.3 JSON and template data preparation",
     "AI-assisted animation task submission"
@@ -59,7 +59,8 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
 @media(max-width:1050px){.workspace.has-file{grid-template-columns:minmax(210px,28fr) minmax(220px,32fr) minmax(260px,40fr)}main{padding:14px}.panel-body{padding:11px}}
 @media(max-width:760px){.topbar{padding:0 14px;height:58px}.brand-name{font-size:12px}.top-actions .pill{display:none}main{padding:12px}.intro{align-items:start}.intro h1{font-size:18px}.workspace,.workspace.has-file{display:flex;flex-direction:column;min-height:0;gap:10px}.panel{min-height:420px}.workspace:not(.has-file) .panel{min-height:calc(100vh - 190px)}.workspace.has-file .panel{min-height:360px}.workspace.has-file .panel.hidden-panel{display:flex}.panel:first-child{min-height:520px}.checks{grid-template-columns:1fr 1fr}}
 </style>
-<script defer src="https://cdn.jsdelivr.net/npm/ag-psd@34.2.4/dist/bundle.js"></script>
+<script defer src="../psd2json-import.js?v=20261224a"></script>
+<script defer src="./zip-reader.js?v=20261224a"></script>
 <script defer src="../layer-effects.js?v=20261208a"></script>
 <script defer src="./visibility-policy.js?v=20261222a"></script>
 <script defer src="./sa-handoff.js?v=20261222a"></script>
@@ -72,15 +73,15 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
   <div class="top-actions"><span class="pill"><strong>PSD / PSB</strong> → Spine 4.3+</span><span class="pill">AI ANIMATION PIPELINE</span><a class="pill" href="https://chatgpt.com/plugins/plugins_6aee58be7afc8191ab38906919ca3dad" target="_blank" rel="noopener noreferrer" style="color:var(--orange)">GPT-6 anatomy ↗</a></div>
 </header>
 <main>
-  <div class="intro"><div><div class="eyebrow">Independent web utility</div><h1>Layered PSD/PSB → Spine animation</h1><p>Browser-side layer extraction and AI-assisted scene planning. No external image editor is invoked.</p></div><div class="version">WEB EXPORTER · v1.0</div></div>
-  <div class="parser-note" role="note"><strong>Parser provenance:</strong> PSD/PSB parsing runs in this browser with <code>ag-psd 34.2.4</code>; no external image editor is invoked. Pixel-level equivalence is not certified. Real PSB compatibility remains experimental until real PSB fixtures pass browser parsing and Spine Editor 4.3.26 import/render review.</div>
+  <div class="intro"><div><div class="eyebrow">Independent web utility</div><h1>PSD2JSON ZIP → Spine animation</h1><p>PSD2JSON layer extraction and AI-assisted scene planning. Export the source in Photoshop with JSON + PNGs and Flatten Opacity enabled.</p></div><div class="version">WEB EXPORTER · v1.0</div></div>
+  <div class="parser-note" role="note"><strong>Parser provenance:</strong> PSD2JSON JSON + PNG files are read from the selected ZIP in this browser. The archive SHA-256 identifies the ZIP, while the original PSD/PSB basename is preserved separately. The export has no independent flattened Photoshop composite, so pixel-level equivalence is not certified.</div>
   <section class="workspace" id="workspace">
     <section class="panel" aria-label="Source file and settings">
-      <div class="panel-head">01 / SOURCE FILE <small>PSD · PSB · PNG</small></div>
+      <div class="panel-head">01 / SOURCE FILE <small>PSD2JSON ZIP · PNG</small></div>
       <div class="panel-body">
         <label class="dropzone" id="dropzone">
-          <input id="sourceFile" type="file" accept=".psd,.psb,.png,image/vnd.adobe.photoshop,image/png">
-          <span class="upload-icon">＋</span><strong>Choose PSD / PSB / PNG</strong>
+          <input id="sourceFile" type="file" accept=".zip,.png,application/zip,image/png">
+          <span class="upload-icon">＋</span><strong>Choose PSD2JSON ZIP / PNG</strong>
           <p>Drop your artwork here or click to browse. The source file stays in this browser until you start a server-side AI task.</p>
         </label>
         <div class="file-info" id="fileInfo"><div class="file-row"><span class="filename" id="fileName"></span><span class="filetype" id="fileType"></span></div><div class="file-meta" id="fileMeta"></div></div>
@@ -105,7 +106,7 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
       <div class="panel-head">02 / LAYER TREE <small id="layerCount">0 layers</small></div>
       <div class="panel-body">
         <div class="layer-toolbar"><span>Source raster layers in draw order</span><button id="selectAll" type="button">Select all</button></div>
-        <div class="layer-list" id="layerList"><div class="preview-empty">Your PSD layer structure will appear here.</div></div>
+        <div class="layer-list" id="layerList"><div class="preview-empty">Your PSD2JSON layer structure will appear here.</div></div>
         <div class="layer-warning" id="layerWarning"></div>
         <div class="section-label">AI animation request</div>
         <textarea id="motion" rows="3" placeholder="Describe the motion, timing and acting you want the AI animation agents to create…" style="resize:vertical;width:100%;background:#111113;color:#eee;border:1px solid var(--line);padding:10px;font-size:11px;line-height:1.5"></textarea>
@@ -125,7 +126,7 @@ footer{padding:10px 24px 14px;text-align:center;color:#626268;font-size:9px;lett
     </section>
   </section>
 </main>
-<footer>SPINE ANIMATOR · BROWSER PSD PARSER · INDEPENDENT SPINE PIPELINE</footer>
+<footer>SPINE ANIMATOR · PSD2JSON ZIP IMPORTER · INDEPENDENT SPINE PIPELINE</footer>
 </div>
 </body>
 </html>
