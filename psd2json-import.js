@@ -29,6 +29,7 @@
   function flattenLayers(layers, output, pathNames) {
     if (!Array.isArray(layers)) throw new Error('PSD2JSON layers must be an array.');
     for (const layer of layers) {
+      if (layer && layer.visible === false) continue;
       if (!layer || typeof layer !== 'object' || typeof layer.name !== 'string' ||
           !Number.isInteger(layer.index) || layer.index < 0 || typeof layer.set !== 'boolean')
         throw new Error('PSD2JSON contains invalid layer metadata.');
