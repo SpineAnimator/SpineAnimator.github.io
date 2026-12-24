@@ -29,7 +29,7 @@ test('drop-shadow rasterizer returns an expanded, dimensionally valid RGBA buffe
 test('PSD layer effects construct ImageData with the rasterized output dimensions', () => {
   assert.match(
     source,
-    /new ImageData\(new Uint8ClampedArray\(effectResult\.data\),\s*effectWidth,\s*effectHeight\)/,
+    /new ImageData\(new Uint8ClampedArray\(record\.data\),\s*record\.width,\s*record\.height\)/,
     'expanded drop-shadow pixels must use the dimensions returned by the rasterizer'
   );
 });
