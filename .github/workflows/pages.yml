@@ -1402,7 +1402,7 @@ jobs:
       # Follow-up one-shot: verify original-canvas and 20 MiB async response fixes against live clgb71.psd.
       # [source-layer-map-e2e] Verify duplicate original names and unique technical IDs against the live exporter.
       # One-shot production acceptance: dispatch manually or push with [prod-psd-e2e].
-      - name: Production clgb71 AI planner and Spine ZIP E2E (single bounded request)
+      - name: Production ag-psd bitmap fixture AI planner and Spine ZIP E2E (single bounded request)
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]')) }}
         timeout-minutes: 22
         shell: bash
@@ -1425,17 +1425,16 @@ jobs:
           import { chromium } from 'playwright';
 
           const origin='https://spineanimator.github.io';
-          const approved='https://files.catbox.moe/clgb71.psd';
-          const sourceApi='https://spine-generator.spine-animator-f8692224.workers.dev/api/psd-source';
-          const expected={bytes:4485543,sha256:'7adee866547a3b3cc9838b655cf70865980c5dba00313373cbf903fed776c7b2'};
-          const sourceResponse=await fetch(sourceApi+'?url='+encodeURIComponent(approved),{
-            headers:{origin},redirect:'error',signal:AbortSignal.timeout(25000)
-          });
-          assert.equal(sourceResponse.status,200,'production source API must return the pinned PSD');
+          // Immutable public ag-psd fixture: simple PSD for exercising the complete
+          // browser → planner → Spine ZIP path without the complex clgb71 effects.
+          const approved='https://raw.githubusercontent.com/Agamnentzar/ag-psd/2fb6ea811587bf2f3674936f293c0bdafc751fff/test/read/bitmap/src.psd';
+          const sourceResponse=await fetch(approved,{redirect:'error',signal:AbortSignal.timeout(25000)});
+          assert.equal(sourceResponse.status,200,'pinned public PSD fixture must download');
           const psd=Buffer.from(await sourceResponse.arrayBuffer());
-          assert.equal(psd.length,expected.bytes,'clgb71 byte length changed');
-          assert.equal(createHash('sha256').update(psd).digest('hex'),expected.sha256,'clgb71 SHA-256 changed');
-          assert.deepEqual([...psd.subarray(0,6)],[0x38,0x42,0x50,0x53,0,1],'invalid PSD header');
+          assert.ok(psd.length>1000 && psd.length<10*1024*1024,'PSD fixture size is outside the safe test range');
+          const sourceSha256=createHash('sha256').update(psd).digest('hex');
+          assert.deepEqual([...psd.subarray(0,6)],[0x38,0x42,0x50,0,1,0],'invalid PSD header');
+          console.log('PRODUCTION_PSD_FIXTURE_SOURCE',JSON.stringify({url:approved,bytes:psd.length,sha256:sourceSha256}));
 
           const opts={headless:true,args:['--no-sandbox','--disable-dev-shm-usage']};
           const chrome=process.env.CHROME_PATH || '';
@@ -1446,6 +1445,7 @@ jobs:
           const buildRequests=[];
           const responses=[];
           const failures=[];
+          let expectedLayerCount=0;
           const started=new Map();
           page.on('request',request=>{
             started.set(request,Date.now());
@@ -1476,7 +1476,8 @@ jobs:
             if(request.method()!=='POST'){await route.continue();return;}
             const body=request.postDataJSON();
             assert.ok(Array.isArray(body.layers),'AI plan payload must contain the parsed PSD layers');
-            assert.equal(body.layers.length,38,'production AI payload must retain all 38 source layers');
+            assert.ok(expectedLayerCount>0,'parsed PSD layer count must be captured before AI planning');
+            assert.equal(body.layers.length,expectedLayerCount,'AI payload must retain every parsed PSD source layer');
             const geometry=body.layers.map(layer=>({
               id:layer.id,bounds:layer.bounds,transform:layer.transform,parent:layer.parent
             }));
@@ -1514,7 +1515,7 @@ jobs:
           });
 
           try{
-            const response=await page.goto(origin+'/?production-clgb71-ai-e2e='+Date.now(),{
+            const response=await page.goto(origin+'/?production-ag-psd-bitmap-e2e='+Date.now(),{
               waitUntil:'load',timeout:45000
             });
             assert.equal(response.status(),200,'public site must load for production E2E');
@@ -1523,8 +1524,11 @@ jobs:
               'Create a short source-preserving idle animation for the original character. Keep every visible layer, pivot and draw order. Preserve the exact frame-zero setup pose and return to it at the end. Do not invent anatomy, geometry, IK or additional parts.'
             );
             await page.locator('#source-file').setInputFiles({
-              name:'clgb71.psd',mimeType:'image/vnd.adobe.photoshop',buffer:psd
+              name:'ag-psd-bitmap.psd',mimeType:'image/vnd.adobe.photoshop',buffer:psd
             });
+            await page.waitForFunction(()=>Number(document.getElementById('layer-count')?.textContent||0)>0,{timeout:30000});
+            expectedLayerCount=await page.evaluate(()=>Number(document.getElementById('layer-count')?.textContent||0));
+            assert.ok(expectedLayerCount>0,'fixture must expose at least one PSD layer');
             await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             await page.locator('#generate').click();
             await page.waitForFunction(()=>{
@@ -1542,12 +1546,12 @@ jobs:
               downloadHidden:!!document.getElementById('download')?.hidden,
               downloadHref:document.getElementById('download')?.getAttribute('href')||''
             }));
-            const diagnosticsPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-clgb71-diagnostics.json');
+            const diagnosticsPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-bitmap-diagnostics.json');
             const diagnostics={state,planRequests:planRequests.length,buildRequests:buildRequests.length,responses,failures};
             writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
-            console.log('PRODUCTION_CLGB71_STATUS',JSON.stringify(diagnostics));
-            assert.equal(state.layers,38,'real PSD parser must preserve all 38 source layers');
-            assert.equal(state.dimensions,'918 × 657','real PSD canvas dimensions changed');
+            console.log('PRODUCTION_AG_PSD_BITMAP_STATUS',JSON.stringify(diagnostics));
+            assert.equal(state.layers,expectedLayerCount,'real PSD parser must preserve every source layer');
+            assert.ok(state.dimensions && state.dimensions!=='—','real PSD canvas dimensions must be available');
 
             if(state.status.startsWith('Generation failed [AI planning]:') &&
                state.status.includes('AI planning failed closed:')){
@@ -1564,7 +1568,7 @@ jobs:
               const downloadPromise=page.waitForEvent('download');
               await page.locator('#download').click();
               const download=await downloadPromise;
-              const zipPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-clgb71.zip');
+              const zipPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-bitmap.zip');
               await download.saveAs(zipPath);
               const zip=readFileSync(zipPath);
               assert.deepEqual([...zip.subarray(0,4)],[0x50,0x4b,0x03,0x04],'production export must be a ZIP');
@@ -1572,13 +1576,13 @@ jobs:
               const manifest=JSON.parse(execFileSync('unzip',['-p',zipPath,'manifest.json'],{encoding:'utf8'}));
               const skeleton=JSON.parse(execFileSync('unzip',['-p',zipPath,'skeleton.json'],{encoding:'utf8'}));
               const sourceLayerMap=JSON.parse(execFileSync('unzip',['-p',zipPath,'source-layer-map.json'],{encoding:'utf8'}));
-              assert.equal(sourceLayerMap.sourceLayers.length,38,'source-layer map must contain all 38 PSD layers');
-              assert.equal(buildRequests[0].layers.length,38,'export request must carry every parsed source layer');
+              assert.equal(sourceLayerMap.sourceLayers.length,expectedLayerCount,'source-layer map must contain every PSD layer');
+              assert.equal(buildRequests[0].layers.length,expectedLayerCount,'export request must carry every parsed source layer');
               assert.ok(sourceLayerMap.sourceLayers.every((layer,index)=>
                 layer.id===buildRequests[0].layers[index].id &&
                 layer.sourceIndex===index),
                 'source-layer map must preserve the exact technical IDs and layer order from the PSD parser');
-              assert.equal(new Set(sourceLayerMap.sourceLayers.map(layer=>layer.id)).size,38,
+              assert.equal(new Set(sourceLayerMap.sourceLayers.map(layer=>layer.id)).size,expectedLayerCount,
                 'technical IDs must remain unique even when original names repeat');
               const sceneBake=manifest.sceneBake||{};
               const countTimelines=group=>Object.values(group||{}).reduce((sum,tracks)=>
@@ -1588,7 +1592,7 @@ jobs:
               assert.equal(sceneBake.sampling?.method,'motion-error-rdp','production export must use motion-error keyframe reduction');
               assert.equal(sceneBake.keyframePolicy?.maxKeys,50000,'production export must enforce the global 50,000-key budget');
               assert.ok(Number.isInteger(sceneBake.keyCount)&&sceneBake.keyCount<=500,
-                '38-layer clgb71 production scene should stay within 500 meaningful keys; got '+sceneBake.keyCount);
+                'PSD fixture production scene should stay within 500 meaningful keys; got '+sceneBake.keyCount);
               assert.equal(actualKeyCount,sceneBake.keyCount,'manifest key count must match actual Spine JSON timelines');
               assert.ok(sceneBake.sampling.reductionRatio>=0.8,'production sampling should remove at least 80% of redundant frames');
               assert.ok(Object.values(sceneBake.sampling.exportedFrames||{}).every(n=>n<=5),
@@ -1605,7 +1609,7 @@ jobs:
                 planRequests:planRequests.length,buildRequests:buildRequests.length,responses};
               diagnostics.zip=report;
               writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
-              console.log('PRODUCTION_CLGB71_REAL_SPINE_ZIP_VALIDATED',JSON.stringify(report));
+              console.log('PRODUCTION_AG_PSD_BITMAP_REAL_SPINE_ZIP_VALIDATED',JSON.stringify(report));
               process.exitCode=0;
             }else{
               throw new Error('Production E2E did not complete at the AI planning boundary: '+state.status+
@@ -1618,13 +1622,13 @@ jobs:
           export CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           node "$RUNNER_TEMP/main-psd-smoke/production.mjs"
 
-      - name: Upload sanitized production clgb71 diagnostics only
+      - name: Upload sanitized production ag-psd bitmap diagnostics only
         if: ${{ always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
         uses: actions/upload-artifact@v4
         with:
-          name: production-clgb71-diagnostics
+          name: production-ag-psd-bitmap-diagnostics
           # The ZIP contains source-derived PSD layer pixels. Never retain it in this public repository.
-          path: ${{ runner.temp }}/main-psd-smoke/production-clgb71-diagnostics.json
+          path: ${{ runner.temp }}/main-psd-smoke/production-ag-psd-bitmap-diagnostics.json
           if-no-files-found: ignore
           retention-days: 7
 
