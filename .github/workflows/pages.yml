@@ -1476,7 +1476,9 @@ jobs:
             if(request.method()!=='POST'){await route.continue();return;}
             const body=request.postDataJSON();
             assert.ok(Array.isArray(body.layers),'AI plan payload must contain the parsed PSD layers');
-            assert.ok(expectedLayerCount>0,'parsed PSD layer count must be captured before AI planning');
+            if(expectedLayerCount===0)
+              expectedLayerCount=await page.evaluate(()=>Number(document.getElementById('layer-count')?.textContent||0));
+            assert.ok(expectedLayerCount>0,'PSD parser must expose layers before AI planning');
             assert.equal(body.layers.length,expectedLayerCount,'AI payload must retain every parsed PSD source layer');
             const geometry=body.layers.map(layer=>({
               id:layer.id,bounds:layer.bounds,transform:layer.transform,parent:layer.parent
@@ -1526,27 +1528,6 @@ jobs:
             await page.locator('#source-file').setInputFiles({
               name:'ag-psd-bitmap.psd',mimeType:'image/vnd.adobe.photoshop',buffer:psd
             });
-            try{
-              await page.waitForFunction(()=>{
-                const layers=Number(document.getElementById('layer-count')?.textContent||0);
-                const status=document.getElementById('status')?.textContent||'';
-                return layers>0 || status.startsWith('Generation failed [');
-              },null,{timeout:30000});
-            }catch(waitError){
-              const earlyState=await page.evaluate(()=>({
-                status:document.getElementById('status')?.textContent||'',
-                layerCount:document.getElementById('layer-count')?.textContent||'',
-                dimensions:document.getElementById('source-size')?.textContent||'',
-                sourceName:document.getElementById('source-name')?.textContent||'',
-                parserLoaded:!!window.agPsd?.readPsd,
-                fileBytes:document.getElementById('source-file')?.files?.[0]?.size||0
-              }));
-              const earlyPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-round-diagnostics.json');
-              writeFileSync(earlyPath,JSON.stringify({earlyState,failures,waitError:String(waitError)},null,2));
-              throw new Error('PSD fixture did not produce parsed layers: '+JSON.stringify({earlyState,failures}));
-            }
-            expectedLayerCount=await page.evaluate(()=>Number(document.getElementById('layer-count')?.textContent||0));
-            assert.ok(expectedLayerCount>0,'fixture must expose at least one PSD layer');
             await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             await page.locator('#generate').click();
             await page.waitForFunction(()=>{
