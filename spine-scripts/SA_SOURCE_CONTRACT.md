@@ -81,3 +81,12 @@ The browser route continues to parse PSD/PSB with `ag-psd`; it mirrors v7.87's v
 ## Composite parity acceptance floor — 2026-12-22
 
 The first-party PSD parser accepts a reconstructed composite as visually equivalent when at least 95% of pixels are within two premultiplied channel values of the PSD merged composite and the mean absolute channel delta remains at or below 5.1. Sources below this floor remain fail-closed: the preview may be inspected, but SA animation handoff is disabled. The independent Drop Shadow fixture has a separate 82% minimum acceptance threshold for its isolated effect render comparison only. That exception never changes the overall PSD composite/export gate. Neither threshold waives source-layer visibility, provenance, attachment, animation, ZIP or native Spine Editor validation.
+
+
+## Root Pages PSD/PSB and PSD2JSON import — 2026-12-25
+
+The root site is restored at version **1.4.24**. Its upload UI accepts PSD/PSB files, a direct Catbox URL, or the original PSD2JSON export as one JSON metadata file plus all referenced PNG layers. The JSON+PNG route uses `psd2json-import.js` to reconstruct the source canvas and layer attachments; it does not reparse the PSD with another library. The browser E2E fixture verifies this JSON+PNG handoff using synthetic metadata and PNG bytes.
+
+**Important execution boundary:** a raw PSD/PSB selected in the root browser UI is still parsed by the browser's `ag-psd` runtime. This is not execution of `/Users/imac/Data/psd2json.jsx`. The Ubuntu PSD2JSON workflow validates and packages JSON/PNG output already produced by the Photoshop exporter; it does not run Photoshop or ExtendScript. Do not describe that workflow as running the JSX, and do not replace the original exporter with `psd-tools`, `ag-psd`, or another parser.
+
+The active root browser flow still calls the existing asynchronous Planner and then the Spine ZIP generator. It does **not** invoke the private SA Jobs API or the SA Agent Orchestrator. Those server-side components remain separate and must not be described as live browser integrations until deployed and tested. The default Pages CI now uses synthetic PSD-adapter and PSD2JSON JSON+PNG fixtures only; it does not download or process a different real PSD as a substitute for the user's approved `/Users/imac/Data/Animation/DS/totalwin/total.psd`.
