@@ -123,3 +123,17 @@ test('UXP metadata carries stable source identities for each group hierarchy', (
   assert.ok(script.includes('hierarchyIds: hierarchyIds.slice()'));
   assert.ok(script.includes('hierarchyIds: unit.hierarchyIds'));
 });
+
+
+test('the public website accepts direct PSD and PSB file uploads as Cloud Photoshop sources', () => {
+  const app = read('app.js');
+  const html = read('index.html');
+  assert.match(html, /id="source-file" type="file" accept="[^"]*\.psd/i);
+  assert.match(html, /id="source-file" type="file" accept="[^"]*\.psb/i);
+  assert.match(app, /async function requestCloudPSD2JSONArchive\(sourceFile\)/);
+  assert.match(app, /sourceFile\.arrayBuffer\(\)/);
+  assert.match(app, /sourceFile\.name/);
+  assert.match(app, /sourceBase64/);
+  assert.match(app, /sourceUrl: source\.href/);
+  assert.match(app, /selectedSourceFile.*\.psd|selectedSourceFile.*\.psb/i);
+});
