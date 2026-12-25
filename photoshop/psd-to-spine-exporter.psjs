@@ -143,8 +143,8 @@ async function collectUnitsTopToBottom(container, path, hierarchy, hierarchyIds,
     const sourceLayers = [layer].concat(pendingClips.map((item) => item.layer));
     pendingClips = [];
     const blend = normalizeBlend(layer.blendMode);
-    if (blend !== "normal" && sourceLayers.length === 1)
-      throw new Error("PSD_NON_NORMAL_BLEND_REQUIRES_PHOTOSHOP_GROUP_COMPOSITE: " + name);
+    if (blend !== "normal")
+      throw new Error("PSD_NON_NORMAL_BASE_BLEND_UNSUPPORTED: " + name);
 
     output.push({
       name, path: currentPath, paths,
