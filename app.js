@@ -798,7 +798,7 @@
   }, true);
   if (chatFile) chatFile.addEventListener('change', () => {
     const file = chatFile.files && chatFile.files[0];
-    if (file) { clearChatResult(); chatAppend('Attached PSD2JSON asset: ' + file.name, 'attachment'); }
+    if (file) { clearChatResult(); chatAppend('Attached source file: ' + file.name, 'attachment'); }
   });
   if (chatUrl) chatUrl.addEventListener('change', () => {
     const value = chatUrl.value.trim();
