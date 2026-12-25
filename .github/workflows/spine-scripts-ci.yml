@@ -107,6 +107,7 @@ jobs:
           fi
           node --check "$RUNNER_TEMP/converter-app.js"
           node --check "$RUNNER_TEMP/converter-client.js"
+          node --check "$RUNNER_TEMP/psd2spine-archive.js"
           curl --fail --silent --show-error --location --max-time 15 "https://spine-psd-converter.spine-animator-f8692224.workers.dev/health" -o "$RUNNER_TEMP/psd-converter-health.json"
           node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||typeof h.enabled!=="boolean")process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json"
           echo 'LIVE_CLOUD_UXP_CONVERTER_PASS'
