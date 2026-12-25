@@ -31,7 +31,10 @@ test("rejects insecure, private, credentialed and unsupported source URLs", () =
     "https://cdn.example.test:8443/art.psd",
     "https://127.0.0.1/art.psd",
     "https://192.168.1.10/art.psd",
-    "https://localhost/art.psd",\n    "https://localhost./art.psd",\n    "https://172.16.0.1/art.psd",\n    "https://[fd00::1]/art.psd",
+    "https://localhost/art.psd",
+    "https://localhost./art.psd",
+    "https://172.16.0.1/art.psd",
+    "https://[fd00::1]/art.psd",
     "https://cdn.example.test/art.png",
     "https://cdn.example.test/art.psd#fragment"
   ]) assert.throws(() => client.normalizeSourceUrl(value), error => /^SOURCE_URL_/.test(error.code));
