@@ -15,9 +15,13 @@ const ADJUSTMENT_KINDS = [
 ];
 
 function isGroup(layer) {
-  return layer.isGroupLayer === true ||
-    String(layer.kind || "").toUpperCase().includes("GROUP") ||
-    (layer.layers && layer.layers.length > 0);
+  if (layer.isGroupLayer === true) return true;
+  try {
+    const children = layer.layers;
+    return !!children && Number.isInteger(children.length);
+  } catch {
+    return false;
+  }
 }
 
 function normalizeBlend(value) {
