@@ -137,3 +137,15 @@ test('Ubuntu CI downloads uploaded PSD/PSB bytes with GitHub OIDC and cleans tem
   assert.ok(workflow.includes('UPLOADED_PSD_SOURCE_INVALID'));
   assert.ok(workflow.includes('id-token: write'));
 });
+
+
+test('public shell loads the UXP ZIP importer before the direct-upload application and uses one cache version', () => {
+  const html = read('index.html');
+  const archiveIndex = html.indexOf('psd2spine-archive.js?v=1.0.0');
+  const appIndex = html.indexOf('app.js?v=1.5.1');
+  assert.ok(archiveIndex >= 0, 'ZIP importer script is missing');
+  assert.ok(appIndex > archiveIndex, 'ZIP importer must load before app.js');
+  assert.ok(html.includes('<span class="version">v.1.5.1</span>'));
+  assert.equal(html.includes('app.js?v=1.4.24'), false);
+  assert.equal(html.includes('layer-effects.js'), false);
+});
