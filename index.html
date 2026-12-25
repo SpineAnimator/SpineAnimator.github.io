@@ -783,6 +783,7 @@ body.is-done #player.player-stage {
   font-size: 15px;
 }
 .chat-main #prompt:focus { outline: none; }
+.upload-hint { margin: 5px 4px 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
 .chat-attachment-row {
   border-top: 1px solid var(--line);
   padding-top: 10px;
@@ -938,12 +939,13 @@ body.is-generating .chat-main .card-motion { position: static; }
         <div class="chat-attachment-row">
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             
-            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Catbox PSD or PSB link" placeholder="Catbox PSD/PSB link" style="min-width:0;flex:1 1 220px">
-            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD or PSB artwork">
-              <span>Add PSD / PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png" multiple><span id="file-name" hidden></span>
+            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Optional public PSD or PSB URL" placeholder="Optional public PSD/PSB HTTPS URL" style="min-width:0;flex:1 1 220px">
+            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Upload one PSD or PSB file, or add PSD2JSON JSON and PNG files">
+              <span>Upload PSD/PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png" multiple><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
+          <p class="upload-hint">Choose one PSD/PSB file up to 90 MiB. You can leave the public HTTPS URL empty.</p>
           <div class="chat-actions">
             <a id="download" class="button button-download" hidden>Download project</a>
             <a id="catalog-link" class="catalog-link" hidden></a>
