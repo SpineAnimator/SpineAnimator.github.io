@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', url: 'source-url', preview: 'source-preview' })[id] || id);
   const sourceUrlInput = $('url');
   const CLOUD_PSD_API = 'https://spine-psd-converter.spine-animator-f8692224.workers.dev';
+  const MAX_CLOUD_PSD_BYTES = 90 * 1024 * 1024;
   const EXPORTER = 'https://spine-generator.spine-animator-f8692224.workers.dev';
   let downloadURL = null;
   let sourceDownloadURL = null;
@@ -384,7 +385,7 @@
 
   function sourceURL(text) {
     const value = typeof text === 'string' ? text.trim() : '';
-    if (!value) throw Error('Paste a public HTTPS PSD/PSB URL.');
+    if (!value) throw Error('Upload a PSD/PSB file or paste a public HTTPS PSD/PSB URL.');
     let u;
     try { u = new URL(value); }
     catch (_) { throw Error('The PSD link is not a valid absolute URL. Paste a complete HTTPS link.'); }
@@ -410,17 +411,63 @@
       throw Error('Provide a direct public .psd/.psb URL, Google Drive file link or storage.to link.');
     return u;
   }
-  async function requestCloudPSD2JSONArchive() {
-    const source = sourceURL(sourceUrlInput?.value || '');
-    message('Submitting PSD URL to Cloud Photoshop…');
-    const created = await fetchLimited(CLOUD_PSD_API + '/api/jobs', {
+  async function uploadCloudPSD(file) {
+    if (!file || typeof file.slice !== 'function' || !/\.(?:psd|psb)$/i.test(file.name || ''))
+      throw Error('Select one .psd or .psb file.');
+    if (file.size < 26) throw Error('The selected PSD/PSB file is empty or truncated.');
+    if (file.size > MAX_CLOUD_PSD_BYTES)
+      throw Error('PSD/PSB files must be 90 MiB or smaller.');
+    message('Preparing ' + file.name + ' for Cloud Photoshop…');
+    const created = await fetchLimited(CLOUD_PSD_API + '/api/uploads', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sourceUrl: source.href })
-    }, 1024 * 1024, 'Cloud Photoshop queue', 30000);
+      body: JSON.stringify({ fileName: file.name, size: file.size })
+    }, 1024 * 1024, 'Cloud Photoshop upload session', 30000);
+    let upload;
+    try { upload = JSON.parse(new TextDecoder().decode(created.bytes)); }
+    catch (_) { throw Error('Cloud Photoshop returned an invalid upload session.'); }
+    if (!/^[a-f0-9]{32}$/.test(upload.uploadId || '') ||
+        !Number.isInteger(upload.chunkSize) || upload.chunkSize < 1 ||
+        !Number.isInteger(upload.partCount) || upload.partCount < 1 ||
+        upload.partCount !== Math.ceil(file.size / upload.chunkSize))
+      throw Error(upload.error?.message || 'Cloud Photoshop could not initialize the PSD/PSB upload.');
+    const uploadedParts = [];
+    for (let index = 0; index < upload.partCount; index++) {
+      const start = index * upload.chunkSize;
+      const chunk = file.slice(start, Math.min(file.size, start + upload.chunkSize));
+      await fetchLimited(CLOUD_PSD_API + '/api/uploads/' + encodeURIComponent(upload.uploadId) + '/' + index, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/octet-stream' },
+        body: chunk
+      }, 1024 * 1024, 'Cloud Photoshop file upload', 120000);
+      uploadedParts.push(index);
+      const percent = Math.round(Math.min(file.size, start + chunk.size) / file.size * 100);
+      message('Uploading ' + file.name + ' to Cloud Photoshop (' + percent + '%)…');
+    }
+    const completed = await fetchLimited(CLOUD_PSD_API + '/api/uploads/' + encodeURIComponent(upload.uploadId) + '/complete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedParts })
+    }, 1024 * 1024, 'Cloud Photoshop upload completion', 30000);
+    try { return JSON.parse(new TextDecoder().decode(completed.bytes)); }
+    catch (_) { throw Error('Cloud Photoshop returned an invalid queued-job response.'); }
+  }
+
+  async function requestCloudPSD2JSONArchive(file) {
     let job;
-    try { job = JSON.parse(new TextDecoder().decode(created.bytes)); }
-    catch (_) { throw Error('Cloud Photoshop returned an invalid job response.'); }
+    if (file) {
+      job = await uploadCloudPSD(file);
+    } else {
+      const source = sourceURL(sourceUrlInput?.value || '');
+      message('Submitting PSD URL to Cloud Photoshop…');
+      const created = await fetchLimited(CLOUD_PSD_API + '/api/jobs', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sourceUrl: source.href })
+      }, 1024 * 1024, 'Cloud Photoshop queue', 30000);
+      try { job = JSON.parse(new TextDecoder().decode(created.bytes)); }
+      catch (_) { throw Error('Cloud Photoshop returned an invalid job response.'); }
+    }
     if (!job.jobId || !/^[a-f0-9]{32}$/.test(job.jobId))
       throw Error(job.error?.message || 'Cloud Photoshop did not create a conversion job.');
     const deadline = Date.now() + 45 * 60 * 1000;
@@ -449,7 +496,7 @@
       throw Error('Cloud Photoshop did not return a valid ZIP package.');
     return result.bytes;
   }
-  function loadEmbeddedPNG(dataURL, layerId) {
+    function loadEmbeddedPNG(dataURL, layerId) {
     return new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
@@ -575,12 +622,32 @@
       const selectedFiles = Array.from($('file')?.files || []);
       const metadataFiles = selectedFiles.filter(file => /\.json$/i.test(file.name || ''));
       const pngFiles = selectedFiles.filter(file => /\.png$/i.test(file.name || ''));
-      const selectedSourceFile = metadataFiles[0] || selectedFiles[0] || null;
+      const psdFiles = selectedFiles.filter(file => /\.(?:psd|psb)$/i.test(file.name || ''));
+      const selectedSourceFile = metadataFiles[0] || psdFiles[0] || selectedFiles[0] || null;
       let source;
-      if (metadataFiles.length && pngFiles.length) {
+      if (psdFiles.length) {
+        if (psdFiles.length !== 1 || selectedFiles.length !== 1)
+          throw Error('Select one PSD/PSB file at a time, without additional files.');
+        stage = 'Cloud Photoshop conversion';
+        const archiveBytes = await requestCloudPSD2JSONArchive(psdFiles[0]);
+        stage = 'Photoshop package validation';
+        if (!window.SpinePSD2JSONArchive || typeof window.SpinePSD2JSONArchive.importArchive !== 'function')
+          throw Error('Photoshop UXP ZIP importer failed to load. Refresh the page.');
+        source = await window.SpinePSD2JSONArchive.importArchive(archiveBytes);
+        source.loadedBytes = archiveBytes.byteLength;
+        sourceDownloadURL = URL.createObjectURL(new Blob([archiveBytes], { type: 'application/zip' }));
+        const sourceDownload = $('source-download');
+        if (sourceDownload) {
+          sourceDownload.href = sourceDownloadURL;
+          sourceDownload.download = 'psd2spine-source.zip';
+          sourceDownload.hidden = false;
+        }
+      } else if (metadataFiles.length && pngFiles.length) {
         stage = 'PSD2JSON parsing';
         message('Reading PSD2JSON metadata and exported PNG layers…');
         source = await parsePSD2JSONFiles(selectedFiles);
+      } else if (selectedFiles.length) {
+        throw Error('Select one PSD/PSB file, or a PSD2JSON JSON file together with its PNG layers.');
       } else {
         stage = 'Cloud Photoshop conversion';
         const archiveBytes = await requestCloudPSD2JSONArchive();
@@ -670,7 +737,14 @@
   }
   $('create').addEventListener('click', create);
   $('prompt').addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); create(); } });
-  $('file')?.addEventListener('change', () => { if (sourceUrlInput) sourceUrlInput.value = ''; clearDownload(); });
+  $('file')?.addEventListener('change', () => {
+    if (sourceUrlInput) sourceUrlInput.value = '';
+    clearDownload();
+    const files = Array.from($('file')?.files || []);
+    const label = $('file-drop')?.querySelector('span:first-child');
+    const psd = files.find(file => /\.(?:psd|psb)$/i.test(file.name || ''));
+    if (label) label.textContent = psd ? 'PSD/PSB selected' : 'Upload PSD/PSB';
+  });
   sourceUrlInput?.addEventListener('change', () => { const fileInput = $('file'); if (fileInput) fileInput.value = ''; clearDownload(); });
   $('prompt').addEventListener('input', clearDownload);
 
