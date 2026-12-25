@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0a0a0c">
-  <meta name="description" content="Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine 4.3 project.">
+  <meta name="description" content="Attach a layered PSD or PSB, or paste a public HTTPS PSD/PSB link. Describe the motion and SA will prepare a Spine 4.3 project.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://spineanimator.github.io/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Spine Animator">
   <meta property="og:title" content="Spine Animator — PSD to Spine 4.3 Animation">
-  <meta property="og:description" content="Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine 4.3 project.">
+  <meta property="og:description" content="Attach a layered PSD or PSB, or paste a public HTTPS PSD/PSB link. Describe the motion and SA will prepare a Spine 4.3 project.">
   <meta property="og:url" content="https://spineanimator.github.io/">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Spine Animator — PSD to Spine 4.3 Animation">
-  <meta name="twitter:description" content="Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine 4.3 project.">
+  <meta name="twitter:description" content="Attach a layered PSD or PSB, or paste a public HTTPS PSD/PSB link. Describe the motion and SA will prepare a Spine 4.3 project.">
   <meta name="spine-archive-api" content="https://spine-archive.leopolds2010.workers.dev">
   <script type="application/ld+json">
   {
@@ -22,12 +22,12 @@
     "@type": "WebApplication",
     "name": "Spine Animator",
     "url": "https://spineanimator.github.io/",
-    "description": "Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine 4.3 project.",
+    "description": "Attach a layered PSD or PSB, or paste a public HTTPS PSD/PSB link. Describe the motion and SA will prepare a Spine 4.3 project.",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Web browser",
     "browserRequirements": "Requires JavaScript and a modern browser",
     "featureList": [
-      "Layered PSD and PSB artwork, direct Catbox links, and PSD2JSON source packages",
+      "Layered PSD and PSB artwork, public HTTPS PSD/PSB links, and PSD2JSON source packages",
       "Natural-language animation instructions",
       "Spine 4.3 project ZIP export"
     ]
@@ -898,13 +898,13 @@ body.is-generating .chat-main .card-motion { position: static; }
       <span class="cross" aria-hidden="true">×</span>
       <a href="./" class="brand" aria-label="SPINE ANIMATOR"><span class="wordmark">SP<span class="i-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NE</span><span class="product">ANIMATOR</span></a>
     </div>
-    <span class="version">v.1.4.24</span>
+    <span class="version">v.1.5.0</span>
   </header>
   <main class="chat-main">
     <section class="chat-welcome" id="chat-welcome" aria-label="Welcome">
       <div class="chat-mark">SA</div>
       <h1>Turn layered PSD artwork into Spine 4.3 animations</h1>
-      <p>Attach a layered PSD or PSB, or select one PSD2JSON JSON file with all exported PNG layers. You can also paste a direct Catbox link.</p>
+      <p>Attach a layered PSD or PSB, or select one PSD2JSON JSON file with all exported PNG layers. You can also paste a public HTTPS PSD/PSB link.</p>
       <div class="chat-suggestions" aria-label="Example animation prompts">
         <span>Make the character wave naturally</span>
         <span>Create an idle breathing loop</span>
@@ -936,11 +936,12 @@ body.is-generating .chat-main .card-motion { position: static; }
           <div id="inputs" class="input-row" hidden></div>
         </div>
         <div class="chat-attachment-row">
+          <p id="source-file-help" class="field-note">Select one PSD/PSB file to upload to Cloud Photoshop, or select one PSD2JSON JSON file with all exported PNG layers. The converter securely transfers large files in chunks.</p>
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             
-            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Catbox PSD or PSB link" placeholder="Catbox PSD/PSB link" style="min-width:0;flex:1 1 220px">
-            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD or PSB artwork">
-              <span>Add PSD / PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png" multiple><span id="file-name" hidden></span>
+            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Optional public PSD or PSB URL" placeholder="Optional public PSD/PSB HTTPS URL" style="min-width:0;flex:1 1 220px">
+            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Upload one PSD or PSB file, or add PSD2JSON JSON and PNG files">
+              <span>Upload PSD/PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png" multiple aria-describedby="source-file-help"><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
