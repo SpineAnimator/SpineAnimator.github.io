@@ -135,15 +135,13 @@ jobs:
               -H "Authorization: Bearer $OIDC_TOKEN" \
               "$WORKER_API/internal/source/$JOB_ID" \
               -o "$RUNNER_TEMP/psd-source/source.bin"
-            SOURCE_FILENAME="$SOURCE_FILENAME_INPUT"
-            SOURCE_SIZE="$SOURCE_SIZE_INPUT"
             node --input-type=module <<'NODE'
             import { readFile, writeFile } from 'node:fs/promises';
             import { createHash } from 'node:crypto';
             const root = process.env.RUNNER_TEMP + '/psd-source/';
             const bytes = await readFile(root + 'source.bin');
-            const fileName = process.env.SOURCE_FILENAME;
-            const size = Number(process.env.SOURCE_SIZE);
+            const fileName = process.env.SOURCE_FILENAME_INPUT;
+            const size = Number(process.env.SOURCE_SIZE_INPUT);
             if (!['source.psd', 'source.psb'].includes(fileName) ||
                 !Number.isSafeInteger(size) || bytes.length !== size ||
                 bytes.subarray(0, 4).toString('ascii') !== '8BPS')
@@ -195,7 +193,7 @@ jobs:
           curl --fail --silent --show-error --max-time 30 -X POST \
             -H "Authorization: Bearer $OIDC_TOKEN" \
             -H "Content-Type: application/json" \
-            --data "{\\"jobId\\":\\"$JOB_ID\\"}" \
+            --data "{\"jobId\":\"$JOB_ID\"}" \
             "$WORKER_API/internal/cleanup" || echo "::warning::Temporary PSD upload will expire automatically after 24 hours."
       - name: Publish temporary immutable PSD input for Cloud Photoshop
         if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
