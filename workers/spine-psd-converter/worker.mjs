@@ -196,30 +196,24 @@ function responseEmpty(status, origin) {
 async function readBoundedBody(request, maxBytes) {
   const reader = request.body?.getReader();
   if (!reader) return new Uint8Array(0);
-  const chunks = [];
+  const result = new Uint8Array(maxBytes);
   let total = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
-      total += chunk.byteLength;
-      if (total > maxBytes) {
+      if (total + chunk.byteLength > maxBytes) {
         try { await reader.cancel(); } catch {}
         throw new Error("UPLOAD_PART_TOO_LARGE");
       }
-      chunks.push(chunk);
+      result.set(chunk, total);
+      total += chunk.byteLength;
     }
   } finally {
     try { reader.releaseLock(); } catch {}
   }
-  const result = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return result;
+  return result.subarray(0, total);
 }
 
 async function createUpload(request, env, origin) {
