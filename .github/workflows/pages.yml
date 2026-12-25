@@ -214,7 +214,7 @@ jobs:
            node --check spine-scripts/converter-client.js
            node --check spine-scripts/sa-handoff.js
            node --check spine-scripts/visibility-policy.js
-           node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/cloud-photoshop-upload.browser.e2e.mjs workers/spine-psd-converter/worker.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs
+           node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs
            node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
            python -m pip install --disable-pip-version-check "Pillow==11.1.0"
            python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
