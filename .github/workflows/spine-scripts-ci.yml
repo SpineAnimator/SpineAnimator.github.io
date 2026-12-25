@@ -4,6 +4,9 @@ on:
     branches: ['**']
     paths:
       - 'spine-scripts/**'
+      - 'app.js'
+      - 'workers/spine-psd-converter/**'
+      - 'tests/cloud-photoshop-*.mjs'
       - 'robots.txt'
       - 'sitemap.xml'
       - 'index.html'
@@ -25,13 +28,42 @@ concurrency:
   cancel-in-progress: true
 jobs:
   static-contract:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check PSD upload Worker and root application syntax
+        run: |
+          node --check app.js
+          node --check workers/spine-psd-converter/worker.mjs
+          node --check tests/cloud-photoshop-upload.browser.e2e.mjs
+      - name: Test direct PSD/PSB upload and Cloud Photoshop route
+        run: node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs
+      - name: Install Playwright Chromium for direct PSD upload E2E
+        run: |
+          npm install --prefix "$RUNNER_TEMP/psd-upload-e2e" --no-audit --no-fund --silent playwright@1.56.1
+          "$RUNNER_TEMP/psd-upload-e2e/node_modules/.bin/playwright" install chromium
+      - name: Serve website for PSD upload E2E
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory . > "$RUNNER_TEMP/psd-upload-e2e-http.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/psd-upload-e2e-http.pid"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8765/ -o /dev/null; then
+              echo "Website test server ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/psd-upload-e2e-http.log"
+          exit 1
+      - name: Verify local PSD upload flow in Chromium
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/psd-upload-e2e/node_modules/playwright/index.mjs
+          SPINE_SITE_TEST_URL: http://127.0.0.1:8765/
+        run: node tests/cloud-photoshop-upload.browser.e2e.mjs
       - name: Check JavaScript syntax
         run: |
           node --check spine-scripts/app.js
