@@ -410,14 +410,38 @@
       throw Error('Provide a direct public .psd/.psb URL, Google Drive file link or storage.to link.');
     return u;
   }
-  async function requestCloudPSD2JSONArchive() {
-    const source = sourceURL(sourceUrlInput?.value || '');
-    message('Submitting PSD URL to Cloud Photoshop…');
+  async function requestCloudPSD2JSONArchive(sourceFile) {
+    let source = null;
+    let sourceBase64 = '';
+    let sourceName = '';
+    if (sourceFile) {
+      const name = String(sourceFile.name || '');
+      if (!/\\.(?:psd|psb)$/i.test(name)) throw Error('Choose a .psd or .psb file.');
+      if (!Number.isSafeInteger(sourceFile.size) || sourceFile.size < 26 || sourceFile.size > 180 * 1024 * 1024)
+        throw Error('PSD/PSB file must be between 26 bytes and 180 MiB.');
+      const bytes = new Uint8Array(await sourceFile.arrayBuffer());
+      const isPsd = bytes[0] === 0x38 && bytes[1] === 0x42 && bytes[2] === 0x50 && bytes[3] === 0x53;
+      const version = (bytes[4] << 8) | bytes[5];
+      if (!isPsd || (name.toLowerCase().endsWith('.psd') && version !== 1) ||
+          (name.toLowerCase().endsWith('.psb') && version !== 2))
+        throw Error('File extension and Photoshop PSD/PSB signature do not match.');
+      let binary = '';
+      const chunk = 0x8000;
+      for (let offset = 0; offset < bytes.length; offset += chunk)
+        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + chunk)));
+      sourceBase64 = btoa(binary);
+      sourceName = name;
+    } else {
+      source = sourceURL(sourceUrlInput?.value || '');
+    }
+    message(sourceFile ? 'Uploading PSD/PSB to Cloud Photoshop…' : 'Submitting PSD URL to Cloud Photoshop…');
     const created = await fetchLimited(CLOUD_PSD_API + '/api/jobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sourceUrl: source.href })
-    }, 1024 * 1024, 'Cloud Photoshop queue', 30000);
+      body: JSON.stringify(sourceFile
+        ? { sourceBase64, sourceName }
+        : { sourceUrl: source.href })
+    }, 190 * 1024 * 1024, 'Cloud Photoshop queue', 120000);
     let job;
     try { job = JSON.parse(new TextDecoder().decode(created.bytes)); }
     catch (_) { throw Error('Cloud Photoshop returned an invalid job response.'); }
