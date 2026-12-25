@@ -146,7 +146,7 @@
         !Array.isArray(metadata.layers) || metadata.layers.length < 1 || metadata.layers.length > 250) {
       throw new Error('Photoshop package schema, canvas or visible layer count is invalid.');
     }
-    if (manifest.validation?.compositionParity < 0.95 || manifest.validation?.passed !== true)
+    if (manifest.validation?.passed !== true || !Number.isFinite(manifest.validation?.compositionParity) || manifest.validation.compositionParity < 0.95)
       throw new Error('Photoshop package did not pass the 95% composition parity gate.');
     const compositeUrl = URL.createObjectURL(new Blob([compositeBytes], { type: 'image/png' }));
     let composite;
@@ -204,6 +204,8 @@
       width, height, composite, layers,
       sourceName: String(metadata.sourceName || 'Photoshop PSD'),
       sourceFormat: 'Adobe Photoshop API v2 / UXP',
+      mode: 'RGB',
+      layerCount: layers.length,
       sourceOrigin: 'Adobe Photoshop API v2',
       compositionVerified: true,
       loadedBytes: buffer.byteLength,
