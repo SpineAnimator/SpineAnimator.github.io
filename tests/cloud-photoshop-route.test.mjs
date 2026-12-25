@@ -131,9 +131,9 @@ test('UXP metadata carries stable source identities for each group hierarchy', (
 
 test('Ubuntu CI downloads uploaded PSD/PSB bytes with GitHub OIDC and cleans temporary chunks', () => {
   const workflow = read('.github/workflows/psd-to-spine.yml');
-  assert.match(workflow, /source_upload_id/);
-  assert.match(workflow, /internal\\/source\\/\$JOB_ID/);
-  assert.match(workflow, /internal\\/cleanup/);
-  assert.match(workflow, /UPLOAD_SOURCE_INVALID|UPLOADED_PSD_SOURCE_INVALID/);
-  assert.match(workflow, /id-token:\\s*write/);
+  assert.ok(workflow.includes('source_upload_id'));
+  assert.ok(workflow.includes('/internal/source/$JOB_ID'));
+  assert.ok(workflow.includes('/internal/cleanup'));
+  assert.ok(workflow.includes('UPLOADED_PSD_SOURCE_INVALID'));
+  assert.ok(workflow.includes('id-token: write'));
 });
