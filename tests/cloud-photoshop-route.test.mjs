@@ -19,8 +19,8 @@ test('the public UI sends PSD URLs to the cloud converter, not local PSD bytes',
   const html = read('index.html');
   assert.match(app, /POST.*\/api\/jobs|\/api\/jobs/);
   assert.match(app, /sourceUrl/);
-  assert.match(app, /async function parsePSD2JSONFiles\\(files\\)/);
-  assert.match(app, /source = await parsePSD2JSONFiles\\(selectedFiles\\)/);
+  assert.match(app, /async function parsePSD2JSONFiles\(files\)/);
+  assert.match(app, /source = await parsePSD2JSONFiles\(selectedFiles\)/);
   assert.doesNotMatch(app, /file\.arrayBuffer\(\)/);
   assert.match(html, /accept="[^"]*\.json[^"]*\.png/i);
   assert.doesNotMatch(html, /accept="[^"]*\.psd|accept="[^"]*\.psb/i);
