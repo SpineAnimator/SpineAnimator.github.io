@@ -103,7 +103,7 @@ async function collectUnitsTopToBottom(container, path, hierarchy, hidden, outpu
       if (compositeGroup) {
         output.push({
           name, path: currentPath, paths: [currentPath],
-          hierarchy: hierarchy.slice(), sourceLayerIds: collectDescendantIds(layer),
+          hierarchy: hierarchy.concat(name), sourceLayerIds: collectDescendantIds(layer),
           sourceBlendMode: String(layer.blendMode || "normal"),
           sourceOpacity: opacity, groupComposite: true, bounds: boundsOf(layer)
         });
