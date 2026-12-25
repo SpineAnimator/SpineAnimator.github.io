@@ -607,7 +607,7 @@
         source = await parsePSD2JSONFiles(selectedFiles);
       } else {
         stage = 'Cloud Photoshop conversion';
-        const archiveBytes = await requestCloudPSD2JSONArchive();
+        const archiveBytes = await requestCloudPSD2JSONArchive(selectedSourceFile && /\.(?:psd|psb)$/i.test(selectedSourceFile.name) ? selectedSourceFile : null);
         stage = 'Photoshop package validation';
         if (!window.SpinePSD2JSONArchive || typeof window.SpinePSD2JSONArchive.importArchive !== 'function')
           throw Error('Photoshop UXP ZIP importer failed to load. Refresh the page.');
