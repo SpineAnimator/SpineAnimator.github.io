@@ -15,6 +15,11 @@ test('accepts only public HTTPS PSD source URLs', () => {
   assert.equal(validateSourceUrl('https://files.catbox.moe/example.psd'), 'https://files.catbox.moe/example.psd');
   assert.throws(() => validateSourceUrl('http://files.catbox.moe/example.psd'), /public HTTPS/i);
   assert.throws(() => validateSourceUrl('https://127.0.0.1/private.psd'), /private network/i);
+  assert.throws(() => validateSourceUrl('https://172.16.0.1/private.psd'), /private network/i);
+  assert.throws(() => validateSourceUrl('https://169.254.169.254/latest/meta-data.psd'), /private network/i);
+  assert.throws(() => validateSourceUrl('https://100.64.0.1/private.psd'), /private network/i);
+  assert.throws(() => validateSourceUrl('https://[fd00::1]/private.psd'), /private network/i);
+  assert.throws(() => validateSourceUrl('https://localhost./private.psd'), /private network/i);
   assert.throws(() => validateSourceUrl('https://example.com/not-a-psd.png'), /unsupported/i);
 });
 
