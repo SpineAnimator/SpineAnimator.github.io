@@ -12,10 +12,21 @@ export function validateSourceUrl(value) {
   catch { throw new Error('SOURCE_URL_INVALID: enter a public HTTPS PSD/PSB URL.'); }
   if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash)
     throw new Error('SOURCE_URL_INVALID: only public HTTPS PSD/PSB URLs are accepted.');
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+  const octets = host.split('.');
+  const ipv4 = octets.length === 4 && octets.every(part => /^\d{1,3}$/.test(part))
+    ? octets.map(Number) : null;
+  const invalidIpv4 = ipv4 && ipv4.some(part => part > 255);
+  const privateIpv4 = ipv4 && !invalidIpv4 && (
+    ipv4[0] === 0 || ipv4[0] === 10 || ipv4[0] === 127 || ipv4[0] >= 224 ||
+    (ipv4[0] === 169 && ipv4[1] === 254) ||
+    (ipv4[0] === 172 && ipv4[1] >= 16 && ipv4[1] <= 31) ||
+    (ipv4[0] === 192 && ipv4[1] === 168) ||
+    (ipv4[0] === 100 && ipv4[1] >= 64 && ipv4[1] <= 127) ||
+    (ipv4[0] === 198 && (ipv4[1] === 18 || ipv4[1] === 19))
+  );
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-      /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) ||
-      /^169\.254\./.test(host) || host === '::1' || host.startsWith('fc') || host.startsWith('fd'))
+      host.includes(':') || invalidIpv4 || privateIpv4)
     throw new Error('SOURCE_URL_PRIVATE_HOST: private network addresses are not allowed.');
   const directPsd = /\.(?:psd|psb)$/i.test(url.pathname);
   const googleDrive = host === 'drive.google.com' &&
