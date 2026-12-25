@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+test('production page never loads or invokes a browser PSD parser', () => {
+  const app = read('app.js');
+  const html = read('index.html');
+  assert.doesNotMatch(app, /ag-psd|agPsd|readPsd|parsePSD\s*\(/i);
+  assert.doesNotMatch(app, /PSD_RENDERING_PENDING/);
+  assert.doesNotMatch(html, /ag-psd/i);
+  assert.match(app, /spine-psd-converter\.spine-animator-f8692224\.workers\.dev/);
+  assert.match(app, /SpinePSD2JSONArchive\.importArchive/);
+});
+
+test('the public UI sends PSD URLs to the cloud converter, not local PSD bytes', () => {
+  const app = read('app.js');
+  const html = read('index.html');
+  assert.match(app, /POST.*\/api\/jobs|\/api\/jobs/);
+  assert.match(app, /sourceUrl/);
+  assert.doesNotMatch(app, /file\.arrayBuffer\(\)/);
+  assert.match(html, /accept="[^"]*\.json[^"]*\.png/i);
+  assert.doesNotMatch(html, /accept="[^"]*\.psd|accept="[^"]*\.psb/i);
+});
+
+test('UXP exporter uses Photoshop DOM and writes named plugin-temp outputs', () => {
+  const script = read('photoshop/psd-to-spine-exporter.psjs');
+  assert.match(script, /require\(['"]photoshop['"]\)/);
+  assert.match(script, /getTemporaryFolder/);
+  assert.match(script, /saveAs\.png/);
+  assert.match(script, /plugin-temp:\/metadata\.json/);
+  assert.doesNotMatch(script, /#target\s+photoshop|$.evalFile|new\s+ActiveXObject/);
+});
+
+test('Ubuntu CI calls Photoshop API v2 and produces a validated Spine source ZIP', () => {
+  const workflow = read('.github/workflows/psd-to-spine.yml');
+  const runner = read('scripts/run-adobe-photoshop.mjs');
+  assert.match(workflow, /runs-on:\s*ubuntu-24\.04/);
+  assert.match(workflow, /ADOBE_CLIENT_ID/);
+  assert.match(workflow, /ADOBE_CLIENT_SECRET/);
+  assert.match(workflow, /photoshop-api\.adobe\.io\/v2\/execute-actions/);
+  assert.match(workflow, /package_psd2spine\.py/);
+  assert.match(workflow, /psd2spine-source\.zip/);
+  assert.match(workflow, /id-token:\s*write/);
+});
+
+test('the package contract preserves source bounds, alpha statistics and composition proof', () => {
+  const packager = read('tools/package_psd2spine.py');
+  assert.match(packager, /alphaStats/);
+  assert.match(packager, /layers_manifest\.json/);
+  assert.match(packager, /meanAbsoluteError/);
+  assert.match(packager, /0\.95/);
+});

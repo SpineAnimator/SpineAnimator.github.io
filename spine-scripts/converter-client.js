@@ -1,0 +1,185 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.SpinePSDConverterClient = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const DEFAULT_API = 'https://spine-psd-converter.spine-animator-f8692224.workers.dev';
+  const JOB_ID = /^[a-f0-9]{32}$/;
+  const DEFAULT_TIMEOUT_MS = 45 * 60 * 1000;
+
+  function failure(code, message) {
+    const error = new Error(message || code);
+    error.code = code;
+    return error;
+  }
+
+  function isPrivateHost(hostname) {
+    const host = String(hostname || '').toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+    if (!host || host === 'localhost' || host.endsWith('.localhost') ||
+        host.endsWith('.local') || host === '::1' || host === '0.0.0.0' ||
+        host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:') ||
+        host.includes(':')) return true;
+    const octets = host.split('.');
+    if (octets.length !== 4 || !octets.every(part => /^\d{1,3}$/.test(part))) return false;
+    const [a, b, c, d] = octets.map(Number);
+    if ([a, b, c, d].some(value => value > 255)) return true;
+    return a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+
+  function normalizeSourceUrl(value) {
+    let url;
+    try { url = new URL(String(value || '').trim()); }
+    catch (_) { throw failure('SOURCE_URL_INVALID', 'Enter a public HTTPS PSD/PSB URL.'); }
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash ||
+        isPrivateHost(url.hostname)) {
+      throw failure('SOURCE_URL_INVALID', 'Only public HTTPS file URLs are accepted.');
+    }
+    const host = url.hostname.toLowerCase();
+    if (host === 'drive.google.com') {
+      const pathMatch = url.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]{10,128})(?:\/(?:view|preview|edit))?\/?$/);
+      const id = pathMatch?.[1] || url.searchParams.get('id');
+      if (!id || !/^[A-Za-z0-9_-]{10,128}$/.test(id))
+        throw failure('SOURCE_URL_UNSUPPORTED', 'Provide a public Google Drive file link.');
+      return 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(id);
+    }
+    if (host === 'storage.to') {
+      if (!/^\/[A-Za-z0-9]{4,64}$/.test(url.pathname) || url.search)
+        throw failure('SOURCE_URL_UNSUPPORTED', 'Provide a public storage.to file-share link.');
+      return url.href;
+    }
+    if (!/\.(?:psd|psb)$/i.test(url.pathname))
+      throw failure('SOURCE_URL_UNSUPPORTED', 'Use a direct .psd/.psb URL, Google Drive file link or storage.to link.');
+    return url.href;
+  }
+
+  function apiBase(value) {
+    const base = String(value || DEFAULT_API).replace(/\/+$/, '');
+    let url;
+    try { url = new URL(base); }
+    catch (_) { throw failure('API_BASE_INVALID', 'Cloud converter API URL is invalid.'); }
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
+      throw failure('API_BASE_INVALID', 'Cloud converter API must use a clean HTTPS origin.');
+    return url.href.replace(/\/$/, '');
+  }
+
+  async function responseJson(response, stage) {
+    let data = {};
+    try { data = await response.json(); }
+    catch (_) {
+      if (response.ok) throw failure(stage + '_INVALID_JSON', 'Cloud Photoshop returned invalid JSON.');
+    }
+    if (!response.ok) {
+      const detail = data.error?.message || data.error?.code || data.message || '';
+      throw failure(data.error?.code || stage + '_HTTP_' + response.status,
+        stage + ' failed (HTTP ' + response.status + ')' + (detail ? ': ' + String(detail).slice(0, 300) : ''));
+    }
+    return data;
+  }
+
+  async function checkHealth(options) {
+    const opts = options || {};
+    const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
+    if (!fetchImpl) throw failure('FETCH_UNAVAILABLE', 'Browser fetch is unavailable.');
+    const base = apiBase(opts.apiBase);
+    const response = await fetchImpl(base + '/health', { method: 'GET', cache: 'no-store' });
+    const health = await responseJson(response, 'SERVICE_HEALTH');
+    if (health.service !== 'spine-psd-converter' || typeof health.enabled !== 'boolean')
+      throw failure('SERVICE_HEALTH_INVALID', 'Cloud Photoshop health response is incomplete.');
+    return { service: health.service, enabled: health.enabled };
+  }
+
+  async function createJob(sourceUrl, options) {
+    const opts = options || {};
+    const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
+    if (!fetchImpl) throw failure('FETCH_UNAVAILABLE', 'Browser fetch is unavailable.');
+    const base = apiBase(opts.apiBase);
+    const normalizedUrl = normalizeSourceUrl(sourceUrl);
+    const response = await fetchImpl(base + '/api/jobs', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sourceUrl: normalizedUrl }),
+      cache: 'no-store'
+    });
+    const job = await responseJson(response, 'JOB_CREATE');
+    if (!JOB_ID.test(String(job.jobId || '')) || job.status !== 'queued')
+      throw failure('JOB_CREATE_INVALID', 'Cloud Photoshop did not create a valid queued job.');
+    return job;
+  }
+
+  async function pollJob(jobId, options) {
+    const opts = options || {};
+    if (!JOB_ID.test(String(jobId || ''))) throw failure('JOB_ID_INVALID', 'Cloud Photoshop job ID is invalid.');
+    const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
+    if (!fetchImpl) throw failure('FETCH_UNAVAILABLE', 'Browser fetch is unavailable.');
+    const base = apiBase(opts.apiBase);
+    const now = opts.now || Date.now;
+    const sleep = opts.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+    const timeoutMs = Number.isFinite(opts.timeoutMs) ? Math.max(1000, opts.timeoutMs) : DEFAULT_TIMEOUT_MS;
+    const deadline = now() + timeoutMs;
+    while (now() < deadline) {
+      const response = await fetchImpl(base + '/api/jobs/' + encodeURIComponent(jobId), {
+        method: 'GET', cache: 'no-store'
+      });
+      const job = await responseJson(response, 'JOB_STATUS');
+      if (job.jobId !== jobId) throw failure('JOB_STATUS_MISMATCH', 'Cloud Photoshop returned a different job ID.');
+      if (job.status === 'succeeded') return job;
+      if (job.status === 'failed') {
+        const code = job.error?.code || 'CONVERSION_FAILED';
+        throw failure(code, job.error?.message || 'Cloud Photoshop conversion failed.');
+      }
+      if (!['queued', 'processing'].includes(job.status))
+        throw failure('JOB_STATE_INVALID', 'Cloud Photoshop returned an unexpected job state.');
+      if (typeof opts.onProgress === 'function') opts.onProgress(job);
+      const delay = Math.max(3000, Math.min(15000, Number(job.pollAfterMs) || 5000));
+      await sleep(delay);
+    }
+    throw failure('JOB_TIMEOUT', 'Cloud Photoshop conversion exceeded the 45-minute wait limit.');
+  }
+
+  async function downloadJob(jobId, options) {
+    const opts = options || {};
+    if (!JOB_ID.test(String(jobId || ''))) throw failure('JOB_ID_INVALID', 'Cloud Photoshop job ID is invalid.');
+    const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
+    if (!fetchImpl) throw failure('FETCH_UNAVAILABLE', 'Browser fetch is unavailable.');
+    const base = apiBase(opts.apiBase);
+    const response = await fetchImpl(base + '/api/jobs/' + encodeURIComponent(jobId) + '/download', {
+      method: 'GET', cache: 'no-store'
+    });
+    if (!response.ok) throw failure('PACKAGE_DOWNLOAD_HTTP_' + response.status,
+      'Could not download the PSD-to-Spine package (HTTP ' + response.status + ').');
+    const bytes = await response.arrayBuffer();
+    const signature = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
+    if (signature.length !== 4 || signature[0] !== 0x50 || signature[1] !== 0x4b ||
+        signature[2] !== 0x03 || signature[3] !== 0x04)
+      throw failure('PACKAGE_NOT_ZIP', 'Cloud Photoshop returned an invalid ZIP package.');
+    return bytes;
+  }
+
+  async function convertSource(sourceUrl, options) {
+    const opts = options || {};
+    const health = await checkHealth(opts);
+    if (!health.enabled)
+      throw failure('ADOBE_API_NOT_CONFIGURED',
+        'The Cloud Photoshop queue is installed, but Adobe Photoshop API is disabled. Ask an administrator to configure Adobe API credentials and enable the service.');
+    const created = await createJob(sourceUrl, opts);
+    const completed = await pollJob(created.jobId, opts);
+    const bytes = await downloadJob(created.jobId, opts);
+    return { health, job: completed, bytes };
+  }
+
+  return {
+    DEFAULT_API,
+    isPrivateHost,
+    normalizeSourceUrl,
+    checkHealth,
+    createJob,
+    pollJob,
+    downloadJob,
+    convertSource
+  };
+});

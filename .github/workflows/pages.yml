@@ -9,6 +9,12 @@ on:
       - app.js
       - planner-client.js
       - psd2json-import.js
+      - psd2spine-archive.js
+      - photoshop/**
+      - scripts/run-adobe-photoshop.mjs
+      - tools/package_psd2spine.py
+      - tests/**
+      - .github/workflows/psd-to-spine.yml
       - layer-effects.js
       - source-composition.js
       - animation-coverage.js
@@ -28,6 +34,12 @@ on:
       - 'index.html'
       - 'app.js'
       - 'psd2json-import.js'
+      - 'psd2spine-archive.js'
+      - 'photoshop/**'
+      - 'scripts/run-adobe-photoshop.mjs'
+      - 'tools/package_psd2spine.py'
+      - 'tests/**'
+      - '.github/workflows/psd-to-spine.yml'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
@@ -57,14 +69,24 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test Cloud Photoshop converter client and public route
+        run: |
+          node --check spine-scripts/converter-client.js
+          node --check spine-scripts/app.js
+          node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
+      - name: Test PSD-to-Spine Python package and parity gate
+        run: |
+          python -m pip install --disable-pip-version-check "Pillow==11.1.0"
+          python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
       - name: Check mask engine syntax
         run: node --input-type=module --check < Spine-Mask-Tool/core.js
       - name: Run mask geometry, Mesh selection and Spine export tests
         run: node --test Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       - name: Run single-region and hierarchy contract tests
         run: node --test Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs
-      - name: Run root PSD drop-shadow regression tests
-        run: node --test spine-scripts/tests/root-psd-drop-shadow.test.mjs
       # UI E2E clicks quick-from-spine; an unavailable native bridge opens project-files directly.
       - name: Install isolated Playwright runner
         run: npm install --prefix "$RUNNER_TEMP/mask-tool-e2e" --no-audit --no-fund playwright
@@ -109,12 +131,10 @@ jobs:
             echo "psd_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The real PSD browser E2E covers both the local file picker and Catbox URL path.
-          # Smart-object transform/effect audit diagnostics are validated by the PSD parser gate.
-          # Keep diagnostic-only app.js changes in the PR validation path as well.
-          # Keep it coupled to every public source file or workflow gate that can change that route.
-          path_pattern='^(app\.js|index\.html|planner-client\.js|psd2json-import\.js$|spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/pages\.yml$)'
-          for candidate in app.js index.html planner-client.js psd2json-import.js spine-scripts/app.js layer-effects.js source-composition.js animation-coverage.js .github/workflows/pages.yml; do
+          # PSD bytes are no longer read by the browser. Validate the cloud UXP queue and ZIP importer.
+          # Keep the route gate coupled to every source file and workflow that can change it.
+          path_pattern='^(app\.js|index\.html|planner-client\.js|psd2json-import\.js$|psd2spine-archive\.js$|photoshop/|scripts/run-adobe-photoshop\.mjs$|tools/package_psd2spine\.py$|tests/|spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/(pages|psd-to-spine)\.yml$)'
+          for candidate in app.js index.html planner-client.js psd2json-import.js psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs layer-effects.js source-composition.js animation-coverage.js .github/workflows/pages.yml .github/workflows/psd-to-spine.yml; do
             [[ "$candidate" =~ $path_pattern ]] || { echo "::error::PSD E2E path coverage is missing $candidate"; exit 1; }
           done
           if git diff --name-only "$base" "$GITHUB_SHA" | grep -Eq "$path_pattern"; then
@@ -122,12 +142,6 @@ jobs:
           else
             echo "psd_changed=false" >> "$GITHUB_OUTPUT"
           fi
-      # Synthetic parser-adapter regression; no unrelated real PSD fixture is downloaded.
-      - name: Exercise root PSD Drop Shadow handling with parser adapter fixture in Chromium
-        if: steps.changed-scope.outputs.psd_changed == 'true'
-        env:
-          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
-        run: node spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs
       - name: Exercise PSD2JSON JSX JSON plus PNG import in Chromium
         if: steps.changed-scope.outputs.psd_changed == 'true'
         env:
@@ -146,8 +160,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/spine-mask-hierarchy.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/tests/root-psd-drop-shadow.test.mjs spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs spine-scripts/tests/root-psd2json-import.browser.e2e.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 45
+          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/spine-mask-hierarchy.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/sa-handoff.test.mjs  spine-scripts/tests/visibility-policy.test.mjs   spine-scripts/tests/root-psd2json-import.browser.e2e.mjs psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py .github/workflows/psd-to-spine.yml >/dev/null
+          test "$(git ls-files | wc -l)" -eq 53
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
@@ -170,215 +184,18 @@ jobs:
           set -euo pipefail
           node --check app.js
           node --check planner-client.js
-          node --check psd2json-import.js
-          node --check spine-scripts/app.js
-          node --check spine-scripts/sa-handoff.js
-          node --check spine-scripts/visibility-policy.js
-          node --input-type=module <<'PSDUPLOAD'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          import vm from 'node:vm';
-          function zipStored(entries) {
-            const locals=[],centrals=[];let offset=0;
-            for(const [name,value] of Object.entries(entries)){
-              const filename=Buffer.from(name),data=Buffer.isBuffer(value)?value:Buffer.from(value);
-              let crc=0xffffffff;
-              for(const byte of data){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
-              crc=(crc^0xffffffff)>>>0;
-              const local=Buffer.alloc(30+filename.length);
-              local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);
-              local.writeUInt32LE(crc,14);local.writeUInt32LE(data.length,18);
-              local.writeUInt32LE(data.length,22);local.writeUInt16LE(filename.length,26);
-              filename.copy(local,30);locals.push(local,data);
-              const central=Buffer.alloc(46+filename.length);
-              central.writeUInt32LE(0x02014b50,0);central.writeUInt16LE(20,4);
-              central.writeUInt16LE(20,6);central.writeUInt32LE(crc,16);
-              central.writeUInt32LE(data.length,20);central.writeUInt32LE(data.length,24);
-              central.writeUInt16LE(filename.length,28);central.writeUInt32LE(offset,42);
-              filename.copy(central,46);centrals.push(central);
-              offset+=local.length+data.length;
-            }
-            const directory=Buffer.concat(centrals),end=Buffer.alloc(22),count=centrals.length;
-            end.writeUInt32LE(0x06054b50,0);end.writeUInt16LE(count,8);end.writeUInt16LE(count,10);
-            end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);
-            return Buffer.concat([...locals,directory,end]);
-          }
-          const source=fs.readFileSync('app.js','utf8');
-          const plannerClientSource=fs.readFileSync('planner-client.js','utf8');
-          const layerEffectsSource=fs.readFileSync('layer-effects.js','utf8');
-          const sourceCompositionSource=fs.readFileSync('source-composition.js','utf8');
-          const animationCoverageSource=fs.readFileSync('animation-coverage.js','utf8');
-          const elements=new Map();
-          class FakeCanvas {}
-          function canvas(){
-            return Object.assign(new FakeCanvas(),{width:0,height:0,
-              getContext(){return {putImageData(){},drawImage(){},
-                getImageData(x,y,w,h){return new FakeImageData(new Uint8ClampedArray(w*h*4).fill(255),w,h);}};},
-              toDataURL(){return 'data:image/png;base64,AA==';}});
-          }
-          function element(id){
-            if(elements.has(id))return elements.get(id);
-            const value={id,files:[],value:'',textContent:'',hidden:false,disabled:false,href:'',
-              handlers:{},className:'',style:{},classList:{add(){},remove(){}},
-              addEventListener(type,fn){(this.handlers[type]??=[]).push(fn)},
-              setAttribute(){},getAttribute(){return null},appendChild(){},append(){},remove(){},scrollIntoView(){},
-              getContext(){return {putImageData(){},drawImage(){},
-                getImageData(x,y,w,h){return new FakeImageData(new Uint8ClampedArray(w*h*4).fill(255),w,h);}};}};
-            elements.set(id,value);return value;
-          }
-          const document={body:{classList:{add(){},remove(){}},appendChild(){}},
-            getElementById:id=>element(id),
-            createElement:tag=>tag==='canvas'?canvas():element('created-'+tag)};
-          let urlConstructions=0;
-          const createdBlobs=[];
-          class TrackedURL extends URL {
-            constructor(...args){urlConstructions++;super(...args)}
-            static revokeObjectURL(){}
-            static createObjectURL(blob){createdBlobs.push(blob);return 'blob:psd-upload-smoke';}
-          }
-          class Observer{observe(){}disconnect(){}}
-          class FakeImageData{constructor(data,width,height){this.data=data;this.width=width;this.height=height;}}
-          const requests=[];
-          let staticFixture=false, slotColorFixture=false;
-          let previewRecorderCalls=0, previewConfig=null;
-          class FakeMediaRecorder{
-            constructor(stream,options){this.state='inactive';this.mimeType=options?.mimeType||'video/webm';previewRecorderCalls++;}
-            static isTypeSupported(){return true;}
-            start(){this.state='recording';}
-            stop(){
-              this.state='inactive';
-              setTimeout(()=>{
-                this.ondataavailable?.({data:new Blob([new Uint8Array(2048)],{type:this.mimeType})});
-                this.onstop?.();
-              },0);
-            }
-          }
-          const fakeSpine={SpinePlayer:class{
-            constructor(id,config){
-              previewConfig=config;
-              const gl={drawingBufferWidth:640,drawingBufferHeight:360,RGBA:6408,UNSIGNED_BYTE:5121,
-                readPixels(x,y,w,h,format,type,pixels){pixels.fill(255);}};
-              const canvas={width:640,height:360,getContext(){return gl;},
-                captureStream(){return {getTracks:()=>[{stop(){}}]};}};
-              const runtimeData={animations:[{name:'smoke',duration:1}],findAnimation:()=>({duration:1})};
-              const player={canvas,skeletonData:runtimeData,animationState:{
-                clearTracks(){},setAnimation(){},getCurrent(){return {animation:{duration:1}};}
-              },paused:false,dispose(){}};
-              config.success(player);
-            }
-          }};
-          const rgba=new Uint8ClampedArray(2*2*4).fill(255);
-          const context={document,ArrayBuffer,TextEncoder,TextDecoder,AbortController,setTimeout,clearTimeout,
-            crypto:{randomUUID:(()=>{let id=0;return()=> '00000000-0000-4000-8000-'+String(++id).padStart(12,'0');})()}, 
-            URL:TrackedURL,ImageData:FakeImageData,HTMLCanvasElement:FakeCanvas,Blob,MediaRecorder:FakeMediaRecorder,console,window:{__SA_TEST_MODE__:true,MediaRecorder:FakeMediaRecorder,addEventListener(){},spine:fakeSpine,agPsd:{readPsd:()=>({width:2,height:2,
-              children:[{name:'smoke-layer',left:0,top:0,imageData:{width:2,height:2,data:rgba}}],
-              imageData:{width:2,height:2,data:rgba},fetch:async(url,init)=>{
-              requests.push({url,method:init?.method,body:init?.body,headers:init?.headers});
-              const plan={analysis:{subject:{kind:'abstract',confidence:1},parts:[{id:'smoke-part',kind:'source-layer',confidence:1,motionRole:'primary',layerIds:['smoke-layer'],chains:[]}],warnings:[]},scene:{
-                  nodes:[{id:'smoke-node',asset:'smoke-layer',transform:{x:0,y:0,z:0,rotation:0,scaleX:1,scaleY:1,opacity:1,depth:0}}],
-                  drawOrder:['smoke-node'],
-                  clips:[{id:'smoke',duration:1,tracks:[{target:'smoke-node',property:'y',keys:[{time:0,value:0},{time:1,value:12}]}]}]
-                },validation:{initialPosePreserved:true,drawOrderPreserved:true,sourceLayers:1}};
-              const submitBody=url.endsWith('/api/plan-async')
-                ? JSON.stringify({jobId:'00000000-0000-4000-8000-000000000001',status:'queued'}) : null;
-              const statusBody=url.includes('/api/plan-status?id=')
-                ? JSON.stringify({status:'complete',plan}) : null;
-              const body=submitBody!==null?submitBody:statusBody;
-              const pose=staticFixture?0:12;
-              const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAC0lEQVR4nGNgQAcAABIAAXfx+gAAAAAASUVORK5CYII=','base64');
-              const animation={bones:{root:{translate:[{time:0,x:0,y:0},{time:1,x:0,y:pose}]}}};
-              if(slotColorFixture) animation.slots={'smoke-layer':{rgba:[
-                {time:0,color:'ffffffff'},{time:1,color:'80ffffff'}
-              ]}};
-              const skeleton=JSON.stringify({skeleton:{spine:'4.3.26'},bones:[{name:'root'}],
-                slots:[{name:'smoke-layer',bone:'root',attachment:'smoke-layer'}],skins:[],
-                animations:{smoke:animation}});
-              const atlas='images/smoke-layer.png\nsize: 2, 2\nformat: RGBA8888\nfilter: Linear, Linear\nrepeat: none\npma: false\nsmoke-layer\n  bounds: 0, 0, 2, 2\n  offsets: 0, 0, 2, 2\n  rotate: false\n  index: -1\n';
-              const manifest=JSON.stringify({version:'1.4.8',backend:'2spine-cloud-executor',spine:'4.3.26',
-                layerCount:1,clipCount:1,sourceLayerNamesPreserved:true,validation:{setupPreserved:true,drawOrderPreserved:true,frameZeroPreserved:true},
-                renderEvidence:{status:'not-rendered',frameCount:0},artisticApproval:'pending',releaseReady:false,nativeSpineEditorFile:false});
-              const sourceLayerMap=JSON.stringify({version:1,sourceFileName:'smoke.psd',sourceLayers:[
-                {id:'smoke-layer',sourceName:'smoke-layer',sourceIndex:0}
-              ]});
-              const zip=zipStored({'skeleton.json':skeleton,'skeleton.atlas':atlas,'manifest.json':manifest,
-                'source-layer-map.json':sourceLayerMap,'images/smoke-layer.png':png});
-              const bytes=body!==null?new TextEncoder().encode(body).buffer:
-                zip.buffer.slice(zip.byteOffset,zip.byteOffset+zip.byteLength);
-              return {ok:true,status:submitBody!==null?202:200,headers:{get:()=>null},
-                json:async()=>body===null?null:JSON.parse(body),
-                arrayBuffer:async()=>bytes};
-            }})}}};
-          context.fetch=context.window.agPsd.readPsd().fetch;
-          vm.runInNewContext(plannerClientSource,context,{filename:'planner-client.js'});
-          vm.runInNewContext(layerEffectsSource,context,{filename:'layer-effects.js'});
-          context.window.SpineLayerEffects=context.SpineLayerEffects;
-          vm.runInNewContext(sourceCompositionSource,context,{filename:'source-composition.js'});
-          context.window.SpineSourceComposition=context.SpineSourceComposition;
-          vm.runInNewContext(animationCoverageSource,context,{filename:'animation-coverage.js'});
-          vm.runInNewContext(source,context,{filename:'app.js'});
-          // The previous internal layer-ID test hook was removed from the
-          // production UI. Source-layer naming is covered by the export contract.
-          const create=element('generate').handlers.click[0];
-          element('prompt').value='Create a calm idle animation';
-          await create();
-          assert.match(element('status').textContent,/Generation failed \[PSD input\]: Attach a PSD file or paste a public HTTPS link/);
-          assert.equal(urlConstructions,0,'empty PSD source must not construct a URL');
-          const invalid=new Uint8Array(26);
-          element('source-file').files=[{name:'smoke.psd',size:invalid.byteLength,arrayBuffer:async()=>invalid.buffer}];
-          await create();
-          assert.match(element('status').textContent,/Generation failed \[PSD parsing\]: Invalid PSD header/);
-          assert.equal(urlConstructions,0,'local PSD upload must bypass URL parsing');
-          const valid=new Uint8Array(26);
-          valid.set([0x38,0x42,0x50,0x53,0,1]);
-          element('source-file').files=[{name:'smoke.psd',size:valid.byteLength,arrayBuffer:async()=>valid.buffer}];
-          staticFixture=true;
-          await create();
-          assert.match(element('status').textContent,/Static Spine animation rejected/,
-            'static Spine timelines must be rejected before a download is exposed');
-          assert.equal(element('download').hidden,true,'static animation must not expose a ZIP');
-          staticFixture=false;
-          slotColorFixture=true;
-          await create();
-          assert.match(element('status').textContent,/ZIP ready/,
-            'slot-color-only pulse animation must pass the Spine ZIP visual-motion audit');
-          assert.equal(element('download').hidden,false,'valid slot-color animation must expose the ZIP');
-          slotColorFixture=false;
-          await create();
-          assert.match(element('status').textContent,/ZIP ready/,'genuinely animated local PSD must reach ZIP export');
-          assert.equal(element('download').hidden,false,'successful PSD processing must expose download');
-          assert.equal(element('download').href,'blob:psd-upload-smoke');
-          // The public Pages client currently exports a Spine ZIP only.
-          // Actual WebM rendering belongs to the separately tested Spine-Link exporter.
-          assert.equal(previewRecorderCalls,0,'the PSD-to-ZIP client must not claim an unavailable browser video renderer');
-          assert.equal(previewConfig,null,'the Spine Player preview is owned by the Spine-Link WebM export pipeline');
-          assert.deepEqual(requests.map(x=>x.method),['POST','GET','POST','POST','GET','POST','POST','GET','POST']);
-          assert.ok(requests[0].url.endsWith('/api/plan-async'),'static PSD must submit an async AI planning job');
-          assert.ok(requests[1].url.includes('/api/plan-status?id='),'static PSD must poll its accepted job');
-          assert.ok(requests[2].url.endsWith('/api/build'),'static PSD must reach the ZIP exporter and fail animation audit');
-          assert.ok(requests[3].url.endsWith('/api/plan-async'),'slot-color PSD must submit an async AI planning job');
-          assert.ok(requests[4].url.includes('/api/plan-status?id='),'slot-color PSD must poll its accepted job');
-          assert.ok(requests[5].url.endsWith('/api/build'),'slot-color PSD must reach the ZIP exporter');
-          assert.ok(requests[6].url.endsWith('/api/plan-async'),'animated PSD must submit an async AI planning job');
-          assert.ok(requests[7].url.includes('/api/plan-status?id='),'animated PSD must poll its accepted job');
-          assert.ok(requests[8].url.endsWith('/api/build'),'animated PSD must reach the ZIP exporter');
-          assert.ok(requests[0].headers['X-Request-ID']);
-          assert.notEqual(requests[0].headers['X-Request-ID'],requests[3].headers['X-Request-ID'],
-            'independent PSD planning tasks must receive different idempotency keys');
-          const exportPayload=JSON.parse(requests[5].body);
-          assert.deepEqual(exportPayload.canvas,{width:2,height:2},
-            'Spine exporter must receive the original PSD canvas dimensions');
-          assert.equal(exportPayload.layers.length,1,'Spine exporter must receive the exact raster source-layer inventory');
-          assert.equal(exportPayload.layers[0].id,'smoke-layer');
-          assert.deepEqual(exportPayload.layers[0].bounds,{x:0,y:0,width:2,height:2},
-            'source-layer geometry must remain unchanged');
-          assert.equal(urlConstructions,0,'valid local PSD must never construct a source URL');
-          element('source-file').files=[];
-          element('source-url').value='not a valid absolute URL';
-          await create();
-          assert.match(element('status').textContent,/Generation failed \[PSD input\]: The PSD link is not a valid absolute URL/);
-          assert.equal(urlConstructions,1,'only the explicitly supplied malformed link may be parsed');
-          console.log('PSD_UPLOAD_LOCAL_FILE_TO_ZIP_EMPTY_SOURCE_AND_INVALID_LINK_PASS');
-          PSDUPLOAD
+           node --check psd2json-import.js
+           node --check psd2spine-archive.js
+           node --check scripts/run-adobe-photoshop.mjs
+           node --input-type=module --check < photoshop/psd-to-spine-exporter.psjs
+           node --check spine-scripts/app.js
+           node --check spine-scripts/converter-client.js
+           node --check spine-scripts/sa-handoff.js
+           node --check spine-scripts/visibility-policy.js
+           node --test tests/cloud-photoshop-route.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs
+           node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
+           python -m pip install --disable-pip-version-check "Pillow==11.1.0"
+           python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
           node --input-type=module --check < Spine-Mask-Tool/core.js
           node --input-type=module --check < Spine-Mask-Tool/app.js
           node --input-type=module --check < Spine-Mask-Tool/linux-api.js
@@ -526,29 +343,35 @@ jobs:
           console.log('MASK_TOOL_AUTO_LIGHT_FACE_PASS',faces.stats);
 
           NODE
-          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs .github/workflows/spine-mask-hierarchy.yml animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs Spine-Mask-Tool/tools/test-linux-api.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 45 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
+          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs .github/workflows/spine-mask-hierarchy.yml animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/root-psd2json-import.browser.e2e.mjs spine-scripts/tests/visibility-policy.test.mjs Spine-Mask-Tool/tools/test-linux-api.mjs psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py .github/workflows/psd-to-spine.yml >/dev/null
+          test "$(git ls-files | wc -l)" -eq 53 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
           test -s index.html && test -s app.js
-          grep -Fq '<span class="version">v.1.4.24</span>' index.html || { echo "::error::Expected authoritative public source version v1.4.24"; exit 1; }
+          grep -Fq '<span class="version">v.1.5.0</span>' index.html || { echo "::error::Expected authoritative public source version v1.5.0"; exit 1; }
           grep -Fq 'src="./app.js' index.html || { echo "::error::Missing audited app.js reference"; exit 1; }
           grep -Fq 'async function requestAIPlan(body, source)' app.js || { echo "::error::Missing strict AI planner validation"; exit 1; }
           grep -Fq 'async function parsePSD2JSON(buffer)' app.js || { echo "::error::Missing PSD2JSON source importer"; exit 1; }
           grep -Fq 'return await parsePSD2JSON(buffer)' app.js || { echo "::error::PSD2JSON source dispatch is missing"; exit 1; }
+           grep -Fq 'async function requestCloudPSD2JSONArchive()' app.js || { echo "::error::Missing Cloud Photoshop job client"; exit 1; }
+           grep -Fq 'SpinePSD2JSONArchive.importArchive' app.js || { echo "::error::Missing UXP ZIP importer"; exit 1; }
+           grep -Fq 'spine-psd-converter.spine-animator-f8692224.workers.dev' app.js || { echo "::error::Missing Cloud Photoshop job API"; exit 1; }
+           if grep -nEi 'ag-psd|agPsd|readPsd' app.js index.html; then
+             echo "::error::Browser PSD parser remains in production route"; exit 1
+           fi
           grep -Fq "const PLAN_API = 'https://spine-plan-api.spine-animator-f8692224.workers.dev'" app.js || { echo "::error::Missing async AI planner API"; exit 1; }
           grep -Fq 'client.fetchPlannerWithRetry(body' app.js || { echo "::error::Missing async planner client binding"; exit 1; }
           grep -Fq "baseUrl+'/api/plan-async'" planner-client.js || { echo "::error::Missing async planner submit route"; exit 1; }
           grep -Fq "baseUrl+'/api/plan-status?id='" planner-client.js || { echo "::error::Missing async planner status route"; exit 1; }
           grep -Fq "fetchLimited(EXPORTER + '/api/build'" app.js || { echo "::error::Missing Spine ZIP exporter"; exit 1; }
           grep -Fq 'ZIP ready. Check animations in Spine Editor 4.3 before production.' app.js || { echo "::error::Missing post-export user message"; exit 1; }
-          if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js psd2json-import.js animation-coverage.js layer-effects.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js; then
+          if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js psd2json-import.js animation-coverage.js layer-effects.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js; then
             echo "::error::Potential private credentials in public Pages"; exit 1
           fi
           mkdir -p dist/Spine-Mask-Tool dist/spine-scripts
-          cp index.html app.js planner-client.js psd2json-import.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
+          cp index.html app.js planner-client.js psd2json-import.js psd2spine-archive.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
-          cp spine-scripts/index.html spine-scripts/app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js dist/spine-scripts/
-          test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/source-composition.js && test -s dist/spine-scripts/sa-handoff.js && test -s dist/spine-scripts/visibility-policy.js
-          test "$(find dist -type f | wc -l)" -eq 18
+          cp spine-scripts/index.html spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js dist/spine-scripts/
+          test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/source-composition.js && test -s dist/psd2spine-archive.js && test -s dist/spine-scripts/converter-client.js && test -s dist/spine-scripts/sa-handoff.js && test -s dist/spine-scripts/visibility-policy.js
+          test "$(find dist -type f | wc -l)" -eq 20
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.
@@ -601,14 +424,13 @@ jobs:
               -o "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'SPINE ANIMATOR' "$RUNNER_TEMP/published-index.html" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'Browser Parser' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'Parser provenance:' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'no external image editor is invoked' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'Pixel-level equivalence is not certified' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'Real PSB compatibility remains experimental' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Eq 'src="\./app\.js\?v=[0-9]{8}[a-z]+"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'src="./visibility-policy.js?v=20261222a"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'src="./sa-handoff.js?v=20261222a"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'UXP .psjs' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'The server downloads the source' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            if grep -nEi 'ag-psd|agPsd|readPsd|Browser Parser|Parser provenance' "$RUNNER_TEMP/published-spine-scripts.html"; then return 1; fi
+            grep -Fq 'src="./converter-client.js?v=20261225a"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'src="./app.js?v=20261225a"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'src="../psd2spine-archive.js?v=1.0.0"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta property="og:title"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta name="twitter:card"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
@@ -627,13 +449,22 @@ jobs:
             node --check "$RUNNER_TEMP/published-sa-handoff.js" || return 1
             grep -Eq 'src="\./app\.js\?v=[0-9]+\.[0-9]+\.[0-9]+"' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'src="./planner-client.js?v=1.0.0"' "$RUNNER_TEMP/published-index.html" || return 1
-            grep -Fq '<span class="version">v.1.4.24</span>' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq '<span class="version">v.1.5.0</span>' "$RUNNER_TEMP/published-index.html" || return 1
             curl -fLsS --max-time 15 \
               "https://spineanimator.github.io/app.js?check=$GITHUB_SHA" \
               -o "$RUNNER_TEMP/published-app.js" || return 1
             node --check "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'Cloud animation in progress' "$RUNNER_TEMP/published-app.js" || return 1
-            grep -Fq 'No PSD file selected. Attach a .psd file or paste a public HTTPS link.' "$RUNNER_TEMP/published-app.js" || return 1
+            grep -Fq 'Submitting PSD URL to Cloud Photoshop' "$RUNNER_TEMP/published-app.js" || return 1
+             grep -Fq 'SpinePSD2JSONArchive.importArchive' "$RUNNER_TEMP/published-app.js" || return 1
+             if grep -nEi 'ag-psd|agPsd|readPsd' "$RUNNER_TEMP/published-app.js"; then return 1; fi
+             curl -fLsS --max-time 15 "https://spineanimator.github.io/psd2spine-archive.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-psd2spine-archive.js" || return 1
+             node --check "$RUNNER_TEMP/published-psd2spine-archive.js" || return 1
+             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/converter-client.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-converter-client.js" || return 1
+             node --check "$RUNNER_TEMP/published-converter-client.js" || return 1
+             if grep -nEi 'ag-psd|agPsd|readPsd|parsePsd[[:space:]]*\\(' "$RUNNER_TEMP/published-spine-scripts.js" "$RUNNER_TEMP/published-converter-client.js"; then return 1; fi
+             curl -fLsS --max-time 15 "https://spine-psd-converter.spine-animator-f8692224.workers.dev/health" -o "$RUNNER_TEMP/psd-converter-health.json" || return 1
+             node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||typeof h.enabled!=="boolean")process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json" || return 1
             grep -Fq 'Generation failed [' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'AI planning failed closed:' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'canvas: { width: source.width, height: source.height }' "$RUNNER_TEMP/published-app.js" || return 1
@@ -824,300 +655,6 @@ jobs:
           }));
           NODE
       # One-shot live-chain verification after canary ZIP integrity, official Spine 4.3.26 import/export, and Pages CI.
-      # Re-run the bounded clgb71 real-PSD test against planner-v2 after 38-layer ZIP and official Editor CLI validation.
-      # Retry clgb71 against planner-v2.3 with composite plus top-12 layer images and provider error diagnostics.
-      # Retry real PSD against planner-v2.5 after optional contact-sheet validation was made non-fatal.
-      # Explicitly opt-in via [prod-psd-e2e]: one real 38-layer PSD request, original-canvas fidelity, motion-error key reduction and 50k key-budget ZIP validation.
-      # One-shot run requested 2026-12-07: validate the published async planner end-to-end with pinned clgb71.psd.
-      # Follow-up one-shot: verify original-canvas and 20 MiB async response fixes against live clgb71.psd.
-      # [source-layer-map-e2e] Verify duplicate original names and unique technical IDs against the live exporter.
-      # One-shot production acceptance: dispatch manually or push with [prod-psd-e2e].
-      - name: Production ag-psd background fixture AI planner and Spine ZIP E2E (single bounded request)
-        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]')) }}
-        timeout-minutes: 22
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/main-psd-smoke"
-          test -d "$RUNNER_TEMP/main-psd-smoke"
-          npm install --prefix "$RUNNER_TEMP/main-psd-smoke" --no-audit --no-fund --silent playwright@1.56.1
-          CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
-          if [ -z "$CHROME_PATH" ]; then
-            "$RUNNER_TEMP/main-psd-smoke/node_modules/.bin/playwright" install chromium
-          fi
-          export CHROME_PATH
-          cat > "$RUNNER_TEMP/main-psd-smoke/production.mjs" <<'NODE'
-          import assert from 'node:assert/strict';
-          import { createHash } from 'node:crypto';
-          import { execFileSync } from 'node:child_process';
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import { join } from 'node:path';
-          import { chromium } from 'playwright';
-
-          const origin='https://spineanimator.github.io';
-          // Immutable public ag-psd fixture: simple PSD for exercising the complete
-          // browser → planner → Spine ZIP path without the complex clgb71 effects.
-          const approved='https://raw.githubusercontent.com/Agamnentzar/ag-psd/2fb6ea811587bf2f3674936f293c0bdafc751fff/test/read/background/src.psd';
-          const sourceResponse=await fetch(approved,{redirect:'error',signal:AbortSignal.timeout(25000)});
-          assert.equal(sourceResponse.status,200,'pinned public PSD fixture must download');
-          const psd=Buffer.from(await sourceResponse.arrayBuffer());
-          assert.ok(psd.length>1000 && psd.length<10*1024*1024,'PSD fixture size is outside the safe test range');
-          const sourceSha256=createHash('sha256').update(psd).digest('hex');
-          assert.deepEqual([...psd.subarray(0,6)],[0x38,0x42,0x50,0x53,0,1],'invalid PSD header');
-          console.log('PRODUCTION_PSD_FIXTURE_SOURCE',JSON.stringify({url:approved,bytes:psd.length,sha256:sourceSha256}));
-
-          const opts={headless:true,args:['--no-sandbox','--disable-dev-shm-usage']};
-          const chrome=process.env.CHROME_PATH || '';
-          if(chrome)opts.executablePath=chrome;
-          const browser=await chromium.launch(opts);
-          const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:900}});
-          const planRequests=[];
-          const buildRequests=[];
-          const responses=[];
-          const failures=[];
-          let expectedLayerCount=0;
-          const started=new Map();
-          page.on('request',request=>{
-            started.set(request,Date.now());
-            const path=new URL(request.url()).pathname;
-            if(request.method()==='POST' && path==='/api/plan-async')planRequests.push({url:request.url(),at:Date.now()});
-            if(request.method()==='POST' && path==='/api/build'){
-              const body=request.postDataJSON()||{};
-              buildRequests.push({url:request.url(),at:Date.now(),layers:(body.layers||[]).map(layer=>({
-                id:layer.id,bounds:layer.bounds,transform:layer.transform,parent:layer.parent
-              }))});
-            }
-          });
-          page.on('requestfailed',request=>failures.push({
-            url:request.url(),method:request.method(),error:request.failure()?.errorText||''
-          }));
-          page.on('pageerror',error=>failures.push({type:'pageerror',message:error.message}));
-          page.on('console',message=>{if(message.type()==='error')failures.push({type:'console',message:message.text()});});
-          page.on('response',response=>{
-            const path=new URL(response.url()).pathname;
-            if(path==='/api/plan-async'||path==='/api/plan-status'||path==='/api/build')
-              responses.push({path,status:response.status(),durationMs:Date.now()-(started.get(response.request())||Date.now())});
-          });
-
-          // Compact only raster previews sent to AI. Layer IDs, bounds, transforms,
-          // draw order and original full-resolution images remain untouched for /api/build.
-          await page.route('https://spine-plan-api.spine-animator-f8692224.workers.dev/api/plan-async',async route=>{
-            const request=route.request();
-            if(request.method()!=='POST'){await route.continue();return;}
-            const body=request.postDataJSON();
-            assert.ok(Array.isArray(body.layers),'AI plan payload must contain the parsed PSD layers');
-            if(expectedLayerCount===0)
-              expectedLayerCount=await page.evaluate(()=>Number(document.getElementById('layer-count')?.textContent||0));
-            assert.ok(expectedLayerCount>0,'PSD parser must expose layers before AI planning');
-            assert.equal(body.layers.length,expectedLayerCount,'AI payload must retain every parsed PSD source layer');
-            const geometry=body.layers.map(layer=>({
-              id:layer.id,bounds:layer.bounds,transform:layer.transform,parent:layer.parent
-            }));
-            const beforeBytes=Buffer.byteLength(JSON.stringify(body));
-            const images=[body.image,...body.layers.map(layer=>layer.image)];
-            const compact=await page.evaluate(async images=>{
-              const packed=[];
-              for(let i=0;i<images.length;i++){
-                const source=images[i];
-                if(typeof source!=='string'||!source.startsWith('data:image/')){packed.push(source);continue;}
-                try{
-                  const image=new Image();image.src=source;await image.decode();
-                  const max=i===0?320:160;
-                  const scale=Math.min(1,max/Math.max(image.width,image.height));
-                  if(scale>=1){packed.push(source);continue;}
-                  const canvas=document.createElement('canvas');
-                  canvas.width=Math.max(1,Math.round(image.width*scale));
-                  canvas.height=Math.max(1,Math.round(image.height*scale));
-                  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
-                  packed.push(canvas.toDataURL('image/png'));
-                }catch(_){packed.push(source);}
-              }
-              return packed;
-            },images);
-            body.image=compact[0];
-            body.layers.forEach((layer,index)=>{layer.image=compact[index+1];});
-            assert.deepEqual(body.layers.map(layer=>({
-              id:layer.id,bounds:layer.bounds,transform:layer.transform,parent:layer.parent
-            })),geometry,'AI preview compaction must preserve all source geometry and hierarchy');
-            const afterBytes=Buffer.byteLength(JSON.stringify(body));
-            console.log('PRODUCTION_AI_PREVIEW_COMPACTED',JSON.stringify({
-              beforeBytes,afterBytes,layers:body.layers.length,sourceGeometryPreserved:true
-            }));
-            await route.continue({postData:JSON.stringify(body)});
-          });
-
-          try{
-            const response=await page.goto(origin+'/?production-ag-psd-background-e2e='+Date.now(),{
-              waitUntil:'load',timeout:45000
-            });
-            assert.equal(response.status(),200,'public site must load for production E2E');
-            await page.waitForFunction(()=>!!window.agPsd?.readPsd,{timeout:30000});
-            await page.locator('#prompt').fill(
-              'Create a short source-preserving idle animation for the original character. Keep every visible layer, pivot and draw order. Preserve the exact frame-zero setup pose and return to it at the end. Do not invent anatomy, geometry, IK or additional parts.'
-            );
-            await page.locator('#source-file').setInputFiles({
-              name:'ag-psd-background.psd',mimeType:'image/vnd.adobe.photoshop',buffer:psd
-            });
-            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-            await page.locator('#generate').click();
-            await page.waitForFunction(()=>{
-              const status=document.getElementById('status')?.textContent||'';
-              return status.includes('ZIP ready')||status.startsWith('Generation failed [');
-            },null,{timeout:21*60*1000});
-            // Read DOM state through Playwright's page context; Node has no global document.
-            const state=await page.evaluate(()=>({
-              status:document.getElementById('status')?.textContent||'',
-              layers:Number(document.getElementById('layer-count')?.textContent||0),
-              dimensions:document.getElementById('source-size')?.textContent||'',
-              sourceName:document.getElementById('source-name')?.textContent||'',
-              fileBytes:document.getElementById('source-file')?.files?.[0]?.size||0,
-              parserLoaded:!!window.agPsd?.readPsd,
-              downloadHidden:!!document.getElementById('download')?.hidden,
-              downloadHref:document.getElementById('download')?.getAttribute('href')||''
-            }));
-            const diagnosticsPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-background-diagnostics.json');
-            const diagnostics={state,planRequests:planRequests.length,buildRequests:buildRequests.length,responses,failures};
-            writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
-            console.log('PRODUCTION_AG_PSD_BITMAP_STATUS',JSON.stringify(diagnostics));
-            if(state.layers===0) throw new Error('PSD parsing did not produce raster layers: '+state.status);
-            assert.equal(state.layers,expectedLayerCount,'real PSD parser must preserve every source layer');
-            assert.ok(state.dimensions && state.dimensions!=='—','real PSD canvas dimensions must be available');
-
-            if(state.status.startsWith('Generation failed [AI planning]:') &&
-               state.status.includes('AI planning failed closed:')){
-              assert.equal(buildRequests.length,0,'failed live AI planning must never reach /api/build');
-              assert.equal(state.downloadHidden,true,'failed live AI planning must not expose a ZIP');
-              assert.equal(state.downloadHref,'','failed live AI planning must not create an object URL');
-              console.log('PRODUCTION_LIVE_AI_FAILED_CLOSED_NO_ZIP_PASS',JSON.stringify({
-                status:state.status,planRequests:planRequests.length,buildRequests:buildRequests.length,responses
-              }));
-              process.exitCode=1;
-            }else if(state.status.startsWith('ZIP ready')){
-              assert.ok(planRequests.length>=1 && planRequests.length<=2,'one original AI planning request and at most one schema-repair request are expected');
-              assert.equal(buildRequests.length,1,'one real /api/build request must follow a valid AI plan');
-              const downloadPromise=page.waitForEvent('download');
-              await page.locator('#download').click();
-              const download=await downloadPromise;
-              const zipPath=join(process.env.RUNNER_TEMP,'main-psd-smoke','production-ag-psd-background.zip');
-              await download.saveAs(zipPath);
-              const zip=readFileSync(zipPath);
-              assert.deepEqual([...zip.subarray(0,4)],[0x50,0x4b,0x03,0x04],'production export must be a ZIP');
-              execFileSync('unzip',['-t',zipPath],{stdio:'pipe'});
-              const manifest=JSON.parse(execFileSync('unzip',['-p',zipPath,'manifest.json'],{encoding:'utf8'}));
-              const skeleton=JSON.parse(execFileSync('unzip',['-p',zipPath,'skeleton.json'],{encoding:'utf8'}));
-              const sourceLayerMap=JSON.parse(execFileSync('unzip',['-p',zipPath,'source-layer-map.json'],{encoding:'utf8'}));
-              assert.equal(sourceLayerMap.sourceLayers.length,expectedLayerCount,'source-layer map must contain every PSD layer');
-              assert.equal(buildRequests[0].layers.length,expectedLayerCount,'export request must carry every parsed source layer');
-              assert.ok(sourceLayerMap.sourceLayers.every((layer,index)=>
-                layer.id===buildRequests[0].layers[index].id &&
-                layer.sourceIndex===index),
-                'source-layer map must preserve the exact technical IDs and layer order from the PSD parser');
-              assert.equal(new Set(sourceLayerMap.sourceLayers.map(layer=>layer.id)).size,expectedLayerCount,
-                'technical IDs must remain unique even when original names repeat');
-              const sceneBake=manifest.sceneBake||{};
-              const countTimelines=group=>Object.values(group||{}).reduce((sum,tracks)=>
-                sum+Object.values(tracks||{}).reduce((n,keys)=>n+(Array.isArray(keys)?keys.length:0),0),0);
-              const actualKeyCount=Object.values(skeleton.animations||{}).reduce((sum,animation)=>
-                sum+countTimelines(animation.bones)+countTimelines(animation.slots)+(animation.drawOrder?.length||0),0);
-              assert.equal(sceneBake.sampling?.method,'motion-error-rdp','production export must use motion-error keyframe reduction');
-              assert.equal(sceneBake.keyframePolicy?.maxKeys,50000,'production export must enforce the global 50,000-key budget');
-              assert.ok(Number.isInteger(sceneBake.keyCount)&&sceneBake.keyCount<=500,
-                'PSD fixture production scene should stay within 500 meaningful keys; got '+sceneBake.keyCount);
-              assert.equal(actualKeyCount,sceneBake.keyCount,'manifest key count must match actual Spine JSON timelines');
-              assert.ok(sceneBake.sampling.reductionRatio>=0.8,'production sampling should remove at least 80% of redundant frames');
-              assert.ok(Object.values(sceneBake.sampling.exportedFrames||{}).every(n=>n<=5),
-                'authored three-beat clips should not expand into dozens of exported keys');
-              const entries=execFileSync('unzip',['-Z1',zipPath],{encoding:'utf8'})
-                .split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-              assert.ok(entries.some(x=>/\.json$/i.test(x)),'ZIP must contain a Spine JSON project');
-              assert.ok(entries.some(x=>/\.atlas$/i.test(x)),'ZIP must contain an atlas');
-              assert.ok(entries.some(x=>/\.png$/i.test(x)),'ZIP must contain raster attachments');
-              const digest=createHash('sha256').update(zip).digest('hex');
-              // Keep the browser alive until the private Chromium/FFmpeg render finishes.
-              await page.waitForFunction(()=>{
-                const status=document.getElementById('status')?.textContent||'';
-                return status.includes('MP4/WebM previews are ready.') || status.includes('Video preview unavailable:');
-              },null,{timeout:18*60*1000});
-              const videoStatus=await page.evaluate(()=>document.getElementById('status')?.textContent||'');
-              diagnostics.videoStatus=videoStatus;
-              writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
-              assert.ok(videoStatus.includes('MP4/WebM previews are ready.'),
-                'private video render must complete successfully: '+videoStatus);
-              await page.waitForFunction(()=>{
-                const videos=[...document.querySelectorAll('.chat-video-player')];
-                return videos.length>0 && videos.every(video=>video.readyState>=1 && Number.isFinite(video.duration) && video.duration>0);
-              },null,{timeout:90000});
-              const videoPreview=await page.evaluate(async()=>{
-                const clips=[...document.querySelectorAll('.chat-video-player')];
-                const files=[];
-                for(let index=0;index<clips.length;index++){
-                  const video=clips[index];
-                  const label=video.parentElement?.querySelector('.chat-video-label')?.textContent||('clip-'+(index+1));
-                  for(const source of [...video.querySelectorAll('source')]){
-                    const response=await fetch(source.src);
-                    if(!response.ok)throw new Error('Could not read rendered video blob: HTTP '+response.status);
-                    const bytes=new Uint8Array(await response.arrayBuffer());
-                    let binary='';
-                    for(let offset=0;offset<bytes.length;offset+=0x8000)
-                      binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
-                    files.push({name:label.replace(/[^a-z0-9_-]+/gi,'-')+(source.type.includes('mp4')?'.mp4':'.webm'),
-                      type:source.type,base64:btoa(binary),bytes:bytes.length});
-                  }
-                }
-                return {count:clips.length,sources:files.map(file=>file.type),
-                  durations:clips.map(video=>video.duration),files};
-              });
-              assert.ok(videoPreview.sources.some(type=>type.startsWith('video/mp4')),'MP4 preview source is missing');
-              assert.ok(videoPreview.sources.some(type=>type.startsWith('video/webm')),'WebM preview source is missing');
-              const videoDir=join(process.env.RUNNER_TEMP,'main-psd-smoke','videos');
-              mkdirSync(videoDir,{recursive:true});
-              for(const file of videoPreview.files){
-                const output=join(videoDir,file.name);
-                writeFileSync(output,Buffer.from(file.base64,'base64'));
-                assert.equal(readFileSync(output).length,file.bytes,'saved video size must match browser blob');
-              }
-              const report={bytes:zip.length,sha256:digest,entries:entries.length,
-                pngs:entries.filter(x=>/\.png$/i.test(x)).length,keyCount:sceneBake.keyCount,
-                keyframePolicy:sceneBake.keyframePolicy,sampling:sceneBake.sampling,
-                videoPreview:{count:videoPreview.count,sources:videoPreview.sources,durations:videoPreview.durations,
-                  files:videoPreview.files.map(file=>({name:file.name,bytes:file.bytes}))},
-                planRequests:planRequests.length,buildRequests:buildRequests.length,responses};
-              diagnostics.zip=report;
-              writeFileSync(diagnosticsPath,JSON.stringify(diagnostics,null,2));
-              console.log('PRODUCTION_AG_PSD_BITMAP_REAL_SPINE_ZIP_AND_VIDEO_VALIDATED',JSON.stringify(report));
-              process.exitCode=0;
-            }else{
-              throw new Error('Production E2E did not complete at the AI planning boundary: '+state.status+
-                '; plan='+JSON.stringify(planRequests)+'; build='+JSON.stringify(buildRequests)+
-                '; responses='+JSON.stringify(responses)+'; failed='+JSON.stringify(failures));
-            }
-          }finally{await browser.close();}
-          NODE
-          node --check "$RUNNER_TEMP/main-psd-smoke/production.mjs"
-          export CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
-          node "$RUNNER_TEMP/main-psd-smoke/production.mjs"
-
-      - name: Publish public fixture Spine ZIP and rendered MP4/WebM artifacts
-        if: ${{ success() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: production-ag-psd-background-spine-and-video
-          path: |
-            ${{ runner.temp }}/main-psd-smoke/production-ag-psd-background.zip
-            ${{ runner.temp }}/main-psd-smoke/videos/*
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload sanitized production ag-psd background diagnostics only
-        if: ${{ always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[prod-psd-e2e]') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: production-ag-psd-background-diagnostics
-          # The ZIP contains source-derived PSD layer pixels. Never retain it in this public repository.
-          path: ${{ runner.temp }}/main-psd-smoke/production-ag-psd-background-diagnostics.json
-          if-no-files-found: ignore
-          retention-days: 7
-
       - name: One-shot synthetic two-layer production planner diagnostic
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[studio-probe-2layer]') }}
         timeout-minutes: 2

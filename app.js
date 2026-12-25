@@ -4,15 +4,20 @@
   'use strict';
   const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', url: 'source-url', preview: 'source-preview' })[id] || id);
   const sourceUrlInput = $('url');
-  const STUDIO = 'https://spine-studio.spine-animator-f8692224.workers.dev';
+  const CLOUD_PSD_API = 'https://spine-psd-converter.spine-animator-f8692224.workers.dev';
   const EXPORTER = 'https://spine-generator.spine-animator-f8692224.workers.dev';
   let downloadURL = null;
+  let sourceDownloadURL = null;
   const LIMIT = 180 * 1024 * 1024;
   function message(text) { $('status').textContent = text; }
   function clearDownload() {
     if (downloadURL) URL.revokeObjectURL(downloadURL);
+    if (sourceDownloadURL) URL.revokeObjectURL(sourceDownloadURL);
     downloadURL = null;
+    sourceDownloadURL = null;
     $('download').hidden = true;
+    const sourceDownload = $('source-download');
+    if (sourceDownload) sourceDownload.hidden = true;
   }
   async function fetchLimited(url, init, limit = LIMIT, stage = 'Remote request', timeoutMs = 15000) {
     const controller = new AbortController();
@@ -379,110 +384,70 @@
 
   function sourceURL(text) {
     const value = typeof text === 'string' ? text.trim() : '';
-    if (!value) throw Error('No PSD file selected. Attach a .psd file or paste a public HTTPS link.');
+    if (!value) throw Error('Paste a public HTTPS PSD/PSB URL.');
     let u;
     try { u = new URL(value); }
-    catch (_) { throw Error('The PSD link is not a valid absolute URL. Paste a complete HTTPS link or attach the PSD file.'); }
-    if (u.protocol !== 'https:' || u.username || u.password || u.port || u.hash)
-      throw Error('Provide a public HTTPS PSD or supported file-share link');
-    if (['localhost', '127.0.0.1', '[::1]'].includes(u.hostname))
-      throw Error('Private network URLs are not supported');
-    if (['drive.google.com', 'drive.usercontent.google.com'].includes(u.hostname)) {
-      const fileLink = u.hostname === 'drive.google.com' &&
-        /^\/file\/d\/[A-Za-z0-9_-]{10,128}(?:\/(?:view|preview|edit))?\/?$/.test(u.pathname);
-      const directLink = ['/uc', '/open', '/download'].includes(u.pathname) &&
-        /^[A-Za-z0-9_-]{10,128}$/.test(u.searchParams.get('id') || '');
-      if (!fileLink && !directLink) throw Error('Provide a Google Drive file link, not a folder');
-      return u;
+    catch (_) { throw Error('The PSD link is not a valid absolute URL. Paste a complete HTTPS link.'); }
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || u.username || u.password || u.port || u.hash ||
+        host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+        host === '::1' || /^127\./.test(host) || /^10\./.test(host) ||
+        /^192\.168\./.test(host) || /^169\.254\./.test(host))
+      throw Error('Provide a public HTTPS PSD/PSB URL; private network addresses are not allowed.');
+    if (host === 'drive.google.com') {
+      const fileLink = u.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]{10,128})(?:\/(?:view|preview|edit))?\/?$/);
+      const id = fileLink?.[1] || u.searchParams.get('id');
+      if (!id || !/^[A-Za-z0-9_-]{10,128}$/.test(id))
+        throw Error('Provide a public Google Drive file link, not a folder.');
+      return new URL('https://drive.google.com/uc?export=download&id=' + encodeURIComponent(id));
     }
-    if (u.hostname === 'storage.to') {
+    if (host === 'storage.to') {
       if (!/^\/[A-Za-z0-9]{4,64}$/.test(u.pathname) || u.search)
-        throw Error('Provide a public storage.to file-share link');
+        throw Error('Provide a public storage.to file-share link.');
       return u;
     }
-    if (!/\.(psd|psb)$/i.test(u.pathname)) throw Error('Provide a direct PSD/PSB, Google Drive or storage.to link');
+    if (!/\.(?:psd|psb)$/i.test(u.pathname))
+      throw Error('Provide a direct public .psd/.psb URL, Google Drive file link or storage.to link.');
     return u;
   }
-  const PUBLIC_MIRROR_SHA256 = 'b5f50a5dc500ee2c45d1c817213995ab092a33b754febc903aa5e861b20757d4';
-  async function checkMirror(bytes) {
-    if (bytes.byteLength !== 40062699) throw Error('Mirror size does not match archived original');
-    if (!crypto.subtle?.digest) throw Error('Browser cannot verify mirror SHA-256');
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-      b => b.toString(16).padStart(2, '0')).join('');
-    if (hash !== PUBLIC_MIRROR_SHA256) throw Error('Mirror content is not the verified original');
-    return bytes;
-  }
-  async function getBytes() {
-    const selectedFiles = Array.from($('file')?.files || []);
-    const file = selectedFiles.find(item => /\.(?:psd|psb|json)$/i.test(item.name || '')) || selectedFiles[0] || null;
-    if (file) {
-      if (typeof file.arrayBuffer !== 'function') throw Error('The selected PSD file cannot be read by this browser');
-      if (!Number.isFinite(file.size) || file.size > LIMIT) throw Error('PSD is larger than 180 MB or has an invalid size');
-      if (file.size < (/\.json$/i.test(file.name || '') ? 2 : 26)) throw Error('Selected source file is empty or truncated');
-      const bytes = await file.arrayBuffer();
-      if (!(bytes instanceof ArrayBuffer) || bytes.byteLength !== file.size)
-        throw Error('The selected PSD could not be read completely');
-      return bytes;
+  async function requestCloudPSD2JSONArchive() {
+    const source = sourceURL(sourceUrlInput?.value || '');
+    message('Submitting PSD URL to Cloud Photoshop…');
+    const created = await fetchLimited(CLOUD_PSD_API + '/api/jobs', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sourceUrl: source.href })
+    }, 1024 * 1024, 'Cloud Photoshop queue', 30000);
+    let job;
+    try { job = JSON.parse(new TextDecoder().decode(created.bytes)); }
+    catch (_) { throw Error('Cloud Photoshop returned an invalid job response.'); }
+    if (!job.jobId || !/^[a-f0-9]{32}$/.test(job.jobId))
+      throw Error(job.error?.message || 'Cloud Photoshop did not create a conversion job.');
+    const deadline = Date.now() + 45 * 60 * 1000;
+    while (Date.now() < deadline) {
+      const polled = await fetchLimited(CLOUD_PSD_API + '/api/jobs/' + encodeURIComponent(job.jobId), {
+        method: 'GET', cache: 'no-store'
+      }, 1024 * 1024, 'Cloud Photoshop status', 30000);
+      try { job = JSON.parse(new TextDecoder().decode(polled.bytes)); }
+      catch (_) { throw Error('Cloud Photoshop returned an invalid job status.'); }
+      if (job.status === 'failed')
+        throw Error('Cloud Photoshop conversion failed: ' + (job.error?.message || job.error?.code || 'unknown error'));
+      if (job.status === 'succeeded') break;
+      if (!['queued', 'processing'].includes(job.status))
+        throw Error('Cloud Photoshop returned an unexpected job state: ' + String(job.status));
+      message('Cloud Photoshop is rendering PSD layers (' + job.status + ')…');
+      await new Promise(resolve => setTimeout(resolve, Math.max(3000, Math.min(15000, Number(job.pollAfterMs) || 5000))));
     }
-    const link = sourceUrlInput?.value?.trim() || '';
-    if (!link) throw Error('Attach a PSD file or paste a public HTTPS link before creating animation.');
-    const u = sourceURL(link);
-    const suffix = '/api/psd-source?url=' + encodeURIComponent(u.href);
-    const routes = [];
-    if (['files.catbox.moe', 'litter.catbox.moe'].includes(u.hostname)) {
-      routes.push(['PSD cache', 'https://spine-psd-cache.spine-animator-f8692224.workers.dev' + suffix]);
-      routes.push(['PSD generator', EXPORTER + suffix]);
-      // A local browser may reach Catbox even when Cloudflare cannot.
-      routes.push(['Direct Catbox', u.href]);
-      if (u.hostname === 'files.catbox.moe')
-        routes.push(['Alternate Catbox', 'https://litter.catbox.moe' + u.pathname]);
-    } else if (['drive.google.com', 'drive.usercontent.google.com'].includes(u.hostname)) {
-      routes.push(['Google Drive', 'https://spine-drive-source.spine-animator-f8692224.workers.dev' + suffix]);
-    } else if (u.hostname === 'storage.to') {
-      routes.push(['Public storage.to', STUDIO + '/api/source?url=' + encodeURIComponent(u.href)]);
-    } else {
-      routes.push(['PSD download', u.href]);
-    }
-    const failures = [];
-    for (const [name, endpoint] of routes) {
-      message('Loading PSD via ' + name + '…');
-      try {
-        const bytes = (await fetchLimited(endpoint, { method: 'GET' }, LIMIT, name, 45000)).bytes;
-        const head = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 6));
-        const version = head.length === 6 ? (head[4] << 8) | head[5] : 0;
-        if (head.length !== 6 || String.fromCharCode(...head.slice(0, 4)) !== '8BPS' ||
-            ![1, 2].includes(version))
-          throw Error(name + ': server returned an empty or invalid PSD/PSB');
-        return bytes;
-      } catch (error) { failures.push(error.message); }
-    }
-    // These mirrors were previously recorded for Cherry. Never substitute them
-    // for nf4g80 unless the ENTIRE 40 MB file matches the archived digest.
-    if (u.hostname === 'files.catbox.moe' && u.pathname === '/nf4g80.psd') {
-      for (const mirror of ['https://storage.to/CVheHAUuY', 'https://storage.to/GzLxDhgMT']) {
-        try {
-          message('Checking original Cherry backup…');
-          const endpoint = STUDIO + '/api/source?url=' + encodeURIComponent(mirror);
-          const bytes = (await fetchLimited(endpoint, { method: 'GET' }, LIMIT, 'Cherry backup', 45000)).bytes;
-          return await checkMirror(bytes);
-        } catch (error) { failures.push(error.message); }
-      }
-    }
-    throw Error('Source unavailable or empty. Choose the original PSD using File, or paste a working public Drive/storage.to link. Routes: ' +
-      failures.slice(0, 5).join(' | ').slice(0, 600));
-  }
-  function canvasOf(img) {
-    if (!img) return null;
-    if (img instanceof HTMLCanvasElement) return img;
-    const width = Number(img.width), height = Number(img.height);
-    if (!(width > 0 && height > 0)) return null;
-    const c = document.createElement('canvas');
-    c.width = width; c.height = height;
-    if (img.data && img.data.length === width * height * 4)
-      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data), width, height), 0, 0);
-    else if (img.canvas instanceof HTMLCanvasElement) c.getContext('2d').drawImage(img.canvas, 0, 0);
-    else return null;
-    return c;
+    if (job.status !== 'succeeded') throw Error('Cloud Photoshop conversion exceeded the 45-minute wait limit.');
+    message('Downloading validated Spine JSON + images…');
+    const result = await fetchLimited(CLOUD_PSD_API + '/api/jobs/' + encodeURIComponent(job.jobId) + '/download', {
+      method: 'GET', cache: 'no-store'
+    }, 220 * 1024 * 1024, 'Cloud Photoshop package download', 120000);
+    const signature = new Uint8Array(result.bytes, 0, 4);
+    if (signature.length !== 4 || signature[0] !== 0x50 || signature[1] !== 0x4b ||
+        signature[2] !== 0x03 || signature[3] !== 0x04)
+      throw Error('Cloud Photoshop did not return a valid ZIP package.');
+    return result.bytes;
   }
   function loadEmbeddedPNG(dataURL, layerId) {
     return new Promise((resolve, reject) => {
@@ -554,247 +519,6 @@
     return { width, height, composite, layers, sourceFormat: 'PSD2JSON',
       sourceOrigin: documentData.sourceOrigin || documentData.PhotoshopToSpine?.sourceOrigin || null };
   }
-  async function parseSource(buffer, filename = '') {
-    if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 2)
-      throw Error('Source file is empty or unreadable');
-    const signature = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4));
-    if (signature.length === 4 && String.fromCharCode(...signature) === '8BPS')
-      return parsePSD(buffer);
-    if (/\.json$/i.test(filename) || [0x7b, 0x5b, 0xef].includes(signature[0]))
-      return await parsePSD2JSON(buffer);
-    if (/\.(?:psd|psb)$/i.test(filename)) return parsePSD(buffer);
-    throw Error('Unsupported source format. Attach a layered .psd or PSD2JSON .json package.');
-  }
-  function parsePSD(buffer) {
-    const signature = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4));
-    if (signature.length !== 4 || String.fromCharCode(...signature) !== '8BPS')
-      throw Error('Invalid PSD header');
-    const parser = window.agPsd || window['ag-psd'];
-    if (!parser?.readPsd) throw Error('PSD parser failed to load');
-    const psd = parser.readPsd(buffer, { useImageData: true, skipThumbnail: true });
-    if (!(psd.width > 0 && psd.height > 0) || psd.width * psd.height > 25000000)
-      throw Error('Unsupported PSD dimensions');
-    const composite = canvasOf(psd.imageData || psd.canvas || psd);
-    if (!composite) throw Error('PSD composite is unavailable');
-    const layers = [], renderLayers = [], names = new Set();
-    const sourceFeatureAudit = [];
-    const effectRasterizer = window.SpineLayerEffects;
-    if (!effectRasterizer?.rasterizeLayerEffects || !effectRasterizer?.rasterizeLayerMask ||
-        !effectRasterizer?.mergeClippingStack)
-      throw Error('PSD layer mask/effect/clipping rasterizer failed to load');
-    function uniqueLayerId(name) {
-      let id = String(name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
-      const base = id; let suffix = 1;
-      while (names.has(id)) id = base + '_' + suffix++;
-      names.add(id);
-      return id;
-    }
-    function applyEffects(record) {
-      const effectResult = effectRasterizer.rasterizeLayerEffects({
-        width: record.width, height: record.height, data: record.data,
-        effects: record.layerEffects, resolutionScale: record.resolutionScale,
-        globalAngle: record.globalAngle
-      });
-      const effectWidth = Number(effectResult.width) || record.width;
-      const effectHeight = Number(effectResult.height) || record.height;
-      const effectOffset = effectResult.offset || { x: 0, y: 0 };
-      record.diagnostic.effectRaster = { inputWidth: record.width, inputHeight: record.height, outputWidth: effectWidth, outputHeight: effectHeight, offset: effectOffset, applied: effectResult.applied || [], unsupported: effectResult.unsupported || [] };
-      record.data = new Uint8ClampedArray(effectResult.data);
-      record.width = effectWidth;
-      record.height = effectHeight;
-      record.bounds = {
-        x: record.bounds.x + Number(effectOffset.x || 0),
-        y: record.bounds.y + Number(effectOffset.y || 0),
-        width: effectWidth, height: effectHeight
-      };
-      record.diagnostic.effects = effectResult.unsupported || [];
-      record.diagnostic.appliedEffects = effectResult.applied || [];
-      return record;
-    }
-    function summarizeEffect(effect) {
-      if (!effect || typeof effect !== 'object') return effect;
-      const summary = {};
-      for (const key of ['enabled','size','distance','angle','opacity','useGlobalLight','spread','choke','noise','blendMode','color','antiAlias','contour']) {
-        if (effect[key] !== undefined) summary[key] = effect[key];
-      }
-      return summary;
-    }
-    function auditLayerFeatures(layer, group = false) {
-      const effects = [];
-      if (layer.effects && typeof layer.effects === 'object') {
-        for (const [key, raw] of Object.entries(layer.effects)) {
-          if (key === 'disabled' || key === 'scale') continue;
-          const items = Array.isArray(raw) ? raw : [raw];
-          if (items.some(effect => effect?.enabled === true)) effects.push(key);
-        }
-      }
-      const masks = ['mask','realMask','vectorMask','userMask','filterMask','filterEffectsMasks']
-        .filter(key => !!layer[key]);
-      const raster = layer.imageData || layer.canvas || layer;
-      const effectDetails = {};
-      if (layer.effects && typeof layer.effects === 'object') {
-        for (const [key, raw] of Object.entries(layer.effects)) {
-          if (key === 'disabled' || key === 'scale') continue;
-          effectDetails[key] = Array.isArray(raw) ? raw.map(summarizeEffect) : summarizeEffect(raw);
-        }
-      }
-      sourceFeatureAudit.push({
-        name: String(layer.name || 'Layer'), group,
-        clipping: layer.clipping === true,
-        blendMode: String(layer.blendMode || 'normal'),
-        opacity: Number(layer.opacity ?? 1),
-        adjustment: !!layer.adjustment,
-        text: !!layer.text,
-        smartObject: !!(layer.smartObject || layer.placedLayer || layer.linkedLayer),
-        imageData: { width: Number(raster.width || 0), height: Number(raster.height || 0) },
-        placedLayer: layer.placedLayer ? {
-          type: layer.placedLayer.type || null,
-          width: Number(layer.placedLayer.width || 0),
-          height: Number(layer.placedLayer.height || 0),
-          transform: Array.isArray(layer.placedLayer.transform) ? layer.placedLayer.transform.slice(0,8) : null,
-          nonAffineTransform: !!layer.placedLayer.nonAffineTransform,
-          warp: !!layer.placedLayer.warp
-        } : null,
-        masks, effects, effectDetails,
-        bounds: {
-          left: Number(layer.left || 0), top: Number(layer.top || 0),
-          right: Number(layer.right || 0), bottom: Number(layer.bottom || 0)
-        },
-        children: Array.isArray(layer.children) ? layer.children.length : 0
-      });
-    }
-    function prepareLayer(layer, alpha) {
-      auditLayerFeatures(layer, false);
-      const original = canvasOf(layer.imageData || layer.canvas || layer);
-      if (!original) return null;
-      const canvas = document.createElement('canvas');
-      canvas.width = original.width; canvas.height = original.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw Error('PSD layer raster canvas is unavailable');
-      context.globalAlpha = alpha;
-      context.drawImage(original, 0, 0);
-      let sourceData = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      const maskResult = { applied: [], unsupported: [] };
-      for (const key of ['mask', 'realMask']) {
-        if (!layer[key]) continue;
-        const result = effectRasterizer.rasterizeLayerMask({
-          data: sourceData, width: canvas.width, height: canvas.height,
-          mask: layer[key], layerLeft: Number(layer.left || 0), layerTop: Number(layer.top || 0)
-        });
-        sourceData = result.data;
-        if (result.applied) maskResult.applied.push(key);
-        for (const reason of result.unsupported) maskResult.unsupported.push(key + ': ' + reason);
-      }
-      for (const key of ['vectorMask', 'userMask', 'filterMask', 'filterEffectsMasks']) {
-        if (layer[key]) maskResult.unsupported.push(key + ': mask type is not rasterized by the bitmap-mask renderer');
-      }
-      const name = String(layer.name || 'Layer');
-      const id = uniqueLayerId(name);
-      return {
-        id, name, clipping: layer.clipping === true,
-        width: canvas.width, height: canvas.height,
-        data: new Uint8ClampedArray(sourceData),
-        bounds: { x: Number(layer.left || 0), y: Number(layer.top || 0), width: canvas.width, height: canvas.height },
-        layerEffects: layer.effects,
-        resolutionScale: (Number(psd.imageResources?.resolutionInfo?.horizontalResolution) || 72) / 72,
-        globalAngle: psd.imageResources?.globalAngle,
-        diagnostic: {
-          id, name, effects: [], appliedEffects: [],
-          masks: maskResult.unsupported, appliedMasks: maskResult.applied,
-          renderingBaked: false
-        }
-      };
-    }
-    function finalizeSegment(records) {
-      if (!records.length) return;
-      // PhotoshopToSpine v7.54 merges clipped layers into their base first.
-      // Clip-layer effects are baked before the merge; base effects are baked after it.
-      const prepared = records.map(record => record.clipping ? applyEffects(record) : record);
-      const merged = effectRasterizer.mergeClippingStack(prepared);
-      for (let record of merged) {
-        record = applyEffects(record);
-        const clippedDiagnostics = record.mergedClippingLayers || [];
-        record.diagnostic.mergedClippingLayers = clippedDiagnostics;
-        for (const clipped of clippedDiagnostics) {
-          record.diagnostic.effects.push(...(clipped.effects || []));
-          record.diagnostic.masks.push(...(clipped.masks || []));
-          record.diagnostic.appliedEffects.push(...(clipped.appliedEffects || []));
-          record.diagnostic.appliedMasks.push(...(clipped.appliedMasks || []));
-        }
-        record.diagnostic.renderingBaked =
-          record.diagnostic.effects.length === 0 && record.diagnostic.masks.length === 0;
-        const canvas = document.createElement('canvas');
-        canvas.width = record.width; canvas.height = record.height;
-        const context = canvas.getContext('2d');
-        if (!context) throw Error('PSD merged layer canvas is unavailable');
-        context.putImageData(new ImageData(new Uint8ClampedArray(record.data), record.width, record.height), 0, 0);
-        layers.push({ id: record.id, image: canvas.toDataURL('image/png'), bounds: { ...record.bounds } });
-        renderLayers.push({ canvas, bounds: { ...record.bounds }, diagnostic: record.diagnostic });
-      }
-    }
-    function walk(container, visible = true, opacity = 1) {
-      const segment = [];
-      const flush = () => { finalizeSegment(segment); segment.length = 0; };
-      for (const layer of (container.children || []).slice().reverse()) {
-        const enabled = visible && layer.hidden !== true;
-        if (!enabled) { flush(); continue; }
-        if (layer.blendMode && !['normal', 'pass through'].includes(layer.blendMode))
-          throw Error('Rasterize unsupported blend mode: ' + layer.blendMode);
-        let alpha = layer.opacity === undefined ? 1 : Number(layer.opacity);
-        if (alpha > 1) alpha /= 255;
-        alpha = Math.max(0, Math.min(1, alpha * opacity));
-        if (layer.children && layer.children.length) {
-          auditLayerFeatures(layer, true);
-          flush();
-          if (layer.clipping) throw Error('PSD clipping groups require Photoshop-compatible group rasterization');
-          if (layer.effects && Object.values(layer.effects).some(value =>
-            Array.isArray(value) ? value.some(effect => effect?.enabled === true) : value?.enabled === true))
-            throw Error('PSD group layer effects require Photoshop-compatible group rasterization');
-          walk(layer, enabled, alpha);
-          continue;
-        }
-        if (layer.adjustment) {
-          flush();
-          throw Error('PSD adjustment layers require Photoshop-compatible rasterization before animation');
-        }
-        const record = prepareLayer(layer, alpha);
-        if (!record) {
-          if (layer.clipping) throw Error('PSD clipping layer has no rasterized pixel content: ' + String(layer.name || 'unnamed'));
-          flush();
-          continue;
-        }
-        segment.push(record);
-      }
-      flush();
-    }
-    walk(psd);
-    if (!layers.length || layers.length > 250) throw Error('PSD needs 1..250 visible raster layers');
-    const sourcePixels = composite.getContext('2d').getImageData(0, 0, psd.width, psd.height).data;
-    function renderLayerOrder(items) {
-      const canvas = document.createElement('canvas');
-      canvas.width = psd.width; canvas.height = psd.height;
-      const context = canvas.getContext('2d');
-      for (const item of items) context.drawImage(item.canvas, item.bounds.x, item.bounds.y);
-      return context.getImageData(0, 0, psd.width, psd.height).data;
-    }
-    const composition = window.SpineSourceComposition;
-    if (!composition?.compareRGBA) throw Error('PSD composition validator failed to load');
-    const renderingReadiness = composition.inspectLayerRendering?.(renderLayers.map(item => item.diagnostic));
-    if (!renderingReadiness) throw Error('PSD rendering-readiness validator failed to load');
-    if (!renderingReadiness.ready)
-      throw Error('PSD_RENDERING_PENDING: Photoshop effects and masks are not rasterized into source-layer PNGs: ' + renderingReadiness.blockedLayers.join('; ') + '. Export is blocked until the layer renderer bakes these features and composition parity passes.');
-    const forward = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers));
-    const reverse = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers.slice().reverse()));
-    const best = forward.meanAbsoluteError <= reverse.meanAbsoluteError ? forward : reverse;
-    if (!best.equivalent) {
-      console.info('PSD_SOURCE_FEATURE_AUDIT', JSON.stringify(sourceFeatureAudit));
-      const styledLayers = composition.describeLayerEffects(renderLayers.map(item => item.diagnostic));
-      const detail = styledLayers.length ? ' Styled source layers: ' + styledLayers.join('; ') + '.' : ' Check adjustment layers, blend modes and masks.';
-      const clippingLayers = renderLayers.flatMap(item => item.diagnostic.mergedClippingLayers || []);
-      throw Error('PSD_LAYER_COMPOSITION_MISMATCH: extracted layer pixels do not reproduce the merged PSD (mean error ' + (best.meanAbsoluteError * 100).toFixed(2) + '%, changed pixels ' + (best.changedPixelRatio * 100).toFixed(2) + '%).' + detail + (clippingLayers.length ? ' Merged clipping layers: ' + clippingLayers.map(layer => layer.name || layer.id).join(', ') + '.' : '') + ' Photoshop layer styles/effects must be rasterized before animation; no visually degraded ZIP was created.');
-    }
-    return { width: psd.width, height: psd.height, composite, layers };
-  }
   // Submit the exported Spine ZIP to the private renderer. Credentials remain
   // short-lived session tokens; the browser never receives a GitHub credential.
   async function requestPrivateVideoRender(zipBytes, animationNames) {
@@ -851,22 +575,33 @@
       const selectedFiles = Array.from($('file')?.files || []);
       const metadataFiles = selectedFiles.filter(file => /\.json$/i.test(file.name || ''));
       const pngFiles = selectedFiles.filter(file => /\.png$/i.test(file.name || ''));
-      const selectedSourceFile = metadataFiles[0] || selectedFiles.find(file => /\.(?:psd|psb)$/i.test(file.name || '')) || selectedFiles[0] || null;
+      const selectedSourceFile = metadataFiles[0] || selectedFiles[0] || null;
       let source;
       if (metadataFiles.length && pngFiles.length) {
         stage = 'PSD2JSON parsing';
         message('Reading PSD2JSON metadata and exported PNG layers…');
         source = await parsePSD2JSONFiles(selectedFiles);
       } else {
-        stage = 'PSD input';
-        message('Loading source artwork…');
-        const rawPSD = await getBytes();
-        stage = /\.json$/i.test(selectedSourceFile?.name || '') ? 'PSD2JSON parsing' : 'PSD parsing';
-        source = await parseSource(rawPSD, selectedSourceFile?.name || '');
-        source.loadedBytes = rawPSD.byteLength;
+        stage = 'Cloud Photoshop conversion';
+        const archiveBytes = await requestCloudPSD2JSONArchive();
+        stage = 'Photoshop package validation';
+        if (!window.SpinePSD2JSONArchive || typeof window.SpinePSD2JSONArchive.importArchive !== 'function')
+          throw Error('Photoshop UXP ZIP importer failed to load. Refresh the page.');
+        source = await window.SpinePSD2JSONArchive.importArchive(archiveBytes);
+        source.loadedBytes = archiveBytes.byteLength;
+        sourceDownloadURL = URL.createObjectURL(new Blob([archiveBytes], { type: 'application/zip' }));
+        const sourceDownload = $('source-download');
+        if (sourceDownload) {
+          sourceDownload.href = sourceDownloadURL;
+          sourceDownload.download = 'psd2spine-source.zip';
+          sourceDownload.hidden = false;
+        }
       }
-      if (source.sourceFormat === 'PSD2JSON') {
-        $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. The export does not contain an independent merged Photoshop composite, so pixel-for-pixel composite parity is not verified.';
+      if (source.compositionVerified === true) {
+        $('source-notes').textContent = 'Rendered by Adobe Photoshop API v2 / UXP. Layer styles, bitmap/vector masks and Smart Objects are baked into separate PNGs. Photoshop composite parity passed at ' + (Number(source.manifest?.validation?.compositionParity || 0) * 100).toFixed(2) + '%.';
+        $('source-notes').hidden = false;
+      } else if (source.sourceFormat === 'PSD2JSON') {
+        $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. The source package does not include an independent Photoshop composite, so pixel-for-pixel parity is not verified.';
         $('source-notes').hidden = false;
       } else {
         $('source-notes').hidden = true;
@@ -1051,7 +786,7 @@
   }, true);
   if (chatFile) chatFile.addEventListener('change', () => {
     const file = chatFile.files && chatFile.files[0];
-    if (file) { clearChatResult(); chatAppend((/\.json$/i.test(file.name || '') ? 'Attached PSD2JSON package: ' : 'Attached PSD: ') + file.name, 'attachment'); }
+    if (file) { clearChatResult(); chatAppend('Attached PSD2JSON asset: ' + file.name, 'attachment'); }
   });
   if (chatUrl) chatUrl.addEventListener('change', () => {
     const value = chatUrl.value.trim();

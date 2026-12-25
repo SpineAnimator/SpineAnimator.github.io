@@ -16,6 +16,21 @@ test("Spine Scripts page has canonical, social and WebApplication metadata", asy
   assert.equal(JSON.parse(schema[1])["@type"], "WebApplication");
 });
 
+test("Spine Scripts page is Cloud Photoshop UXP-only, not a browser PSD parser", async () => {
+  const html = await read("spine-scripts/index.html");
+  const app = await read("spine-scripts/app.js");
+  const client = await read("spine-scripts/converter-client.js");
+  assert.match(html, /Cloud Photoshop/);
+  assert.match(html, /UXP \.psjs/);
+  assert.match(html, /id="source-url"/);
+  assert.match(html, /src="\.\/converter-client\.js/);
+  assert.match(html, /src="\.\.\/psd2spine-archive\.js/);
+  assert.doesNotMatch(html, /ag-psd|agPsd|readPsd|Browser Parser|Parser provenance/i);
+  assert.doesNotMatch(app, /ag-psd|agPsd|readPsd|parsePsd\s*\(/i);
+  assert.match(app, /client\.convertSource/);
+  assert.match(client, /checkHealth/);
+});
+
 test("robots and sitemap publish exactly the three canonical public routes", async () => {
   const robots = await read("robots.txt");
   const sitemap = await read("sitemap.xml");
