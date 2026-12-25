@@ -72,6 +72,7 @@ test('converter discloses temporary public source staging and deletion', () => {
   assert.match(html, /deleted after Photoshop finishes/i);
   assert.match(html, /only files you are authorized to publish/i);
   assert.match(html, /final ZIP remains public/i);
+  assert.match(html, /interrupted jobs are cleaned up after the 60-minute retention window/i);
 });
 
 
