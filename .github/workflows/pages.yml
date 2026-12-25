@@ -82,6 +82,7 @@ jobs:
           node --check spine-scripts/app.js
           node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
           node --check scripts/run-adobe-photoshop.mjs
+          node --check psd2json-import.js
           node --check scripts/download-psd-source.mjs
           node --test tests/run-adobe-photoshop.test.mjs
           node --test tests/cloud-photoshop-route.test.mjs
@@ -139,7 +140,7 @@ jobs:
             echo "psd_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # PSD bytes are no longer read by the browser. Validate the cloud UXP queue and ZIP importer.
+          # Validate the local ag-psd browser parser, PSD2JSON import and cloud URL fallback.
           # Keep the route gate coupled to every source file and workflow that can change it.
           path_pattern='^(app\.js|index\.html|planner-client\.js|psd2json-import\.js$|psd2spine-archive\.js$|photoshop/|scripts/run-adobe-photoshop\.mjs$|scripts/download-psd-source\.mjs$|tools/package_psd2spine\.py$|tests/|spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/(pages|psd-to-spine|cleanup-psd-source-assets)\.yml$)'
           for candidate in app.js index.html planner-client.js psd2json-import.js psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs layer-effects.js source-composition.js animation-coverage.js .github/workflows/pages.yml .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml; do
