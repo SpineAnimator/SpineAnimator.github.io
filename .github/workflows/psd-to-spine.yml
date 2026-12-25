@@ -104,33 +104,52 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/psd-source"
-          curl --fail --location --retry 3 --retry-all-errors \
-            --connect-timeout 20 --max-time 300 --max-filesize 536870912 \
-            --output "$RUNNER_TEMP/psd-source/source.psd" \
-            --write-out '%{url_effective}' "$SOURCE_URL" > "$RUNNER_TEMP/psd-source/effective-url.txt"
+          node scripts/download-psd-source.mjs \
+            --source-url "$SOURCE_URL" \
+            --output "$RUNNER_TEMP/psd-source/source.bin" \
+            > "$RUNNER_TEMP/psd-source/download.json"
           node --input-type=module <<'NODE'
-          import { readFile, writeFile } from 'node:fs/promises';
+          import { appendFile, copyFile, readFile } from 'node:fs/promises';
           import { createHash } from 'node:crypto';
-          const file = await readFile(process.env.RUNNER_TEMP + '/psd-source/source.psd');
-          if (file.length < 26 || file.length > 536870912 || file.toString('ascii', 0, 4) !== '8BPS')
-            throw new Error('PSD_SOURCE_INVALID: the downloaded file is not a valid PSD/PSB.');
-          const version = file.readUInt16BE(4);
-          if (![1, 2].includes(version)) throw new Error('PSD_VERSION_UNSUPPORTED');
-          const sha = createHash('sha256').update(file).digest('hex');
-          const effectiveUrl = (await readFile(process.env.RUNNER_TEMP + '/psd-source/effective-url.txt', 'utf8')).trim();
-          const { validateSourceUrl } = await import('./scripts/run-adobe-photoshop.mjs');
-          validateSourceUrl(effectiveUrl);
-          await writeFile(process.env.RUNNER_TEMP + '/psd-source/source.sha256', sha);
-          await writeFile(process.env.RUNNER_TEMP + '/psd-source/effective-url.txt', effectiveUrl);
-          console.log('Verified PSD bytes:', file.length, 'SHA-256:', sha);
+          const root = process.env.RUNNER_TEMP + '/psd-source/';
+          const metadata = JSON.parse(await readFile(root + 'download.json', 'utf8'));
+          if (!Number.isSafeInteger(metadata.size) || metadata.size < 26 ||
+              !/^[a-f0-9]{64}$/.test(metadata.sha256) ||
+              !['source.psd', 'source.psb'].includes(metadata.fileName))
+            throw new Error('PSD_DOWNLOAD_METADATA_INVALID');
+          const bytes = await readFile(root + 'source.bin');
+          const digest = createHash('sha256').update(bytes).digest('hex');
+          if (bytes.length !== metadata.size || digest !== metadata.sha256)
+            throw new Error('PSD_SOURCE_HASH_MISMATCH');
+          await copyFile(root + 'source.bin', root + metadata.fileName);
+          await appendFile(process.env.GITHUB_OUTPUT,
+            'source_sha256=' + digest + '\\nsource_filename=' + metadata.fileName + '\\n');
+          console.log('Verified PSD bytes:', metadata.size, 'SHA-256:', digest);
           NODE
-          echo "source_sha256=$(cat "$RUNNER_TEMP/psd-source/source.sha256")" >> "$GITHUB_OUTPUT"
-          echo "effective_url=$(cat "$RUNNER_TEMP/psd-source/effective-url.txt")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish temporary immutable PSD input for Cloud Photoshop
+        if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
+        id: source-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          JOB_ID: ${{ steps.source.outputs.job_id }}
+          SOURCE_PATH: ${{ runner.temp }}/psd-source/${{ steps.input.outputs.source_filename }}
+        run: |
+          set -euo pipefail
+          TAG="psd2spine-$JOB_ID"
+          gh release create "$TAG" "$SOURCE_PATH" \
+            --repo "$GH_REPO" \
+            --title "Temporary PSD source $JOB_ID" \
+            --notes "Temporary public source asset for Adobe Photoshop API v2. This PSD/PSB asset is deleted immediately after Photoshop rendering."
+          echo "created=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "source_url=https://github.com/$GH_REPO/releases/download/$TAG/$(basename "$SOURCE_PATH")" >> "$GITHUB_OUTPUT"
 
       - name: Execute UXP exporter in Adobe Photoshop API v2
         if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
         env:
-          PSD_SOURCE_URL: ${{ steps.input.outputs.effective_url }}
+          PSD_SOURCE_URL: ${{ steps.source-release.outputs.source_url }}
           PSD_OUTPUT_DIR: ${{ runner.temp }}/photoshop-output
         run: |
           set -euo pipefail
@@ -138,6 +157,17 @@ jobs:
             --source-url "$PSD_SOURCE_URL" \
             --output-dir "$PSD_OUTPUT_DIR" \
             --uxp-script photoshop/psd-to-spine-exporter.psjs
+
+      - name: Delete temporary public PSD source asset after Photoshop rendering
+        if: always() && steps.source-release.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.source-release.outputs.tag }}
+          SOURCE_FILENAME: ${{ steps.input.outputs.source_filename }}
+        run: |
+          set -euo pipefail
+          gh release delete-asset "$TAG" "$SOURCE_FILENAME" --yes --repo "$GH_REPO"
 
       - name: Build Spine 4.3 JSON and images package with parity gate
         if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
@@ -158,14 +188,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.source-release.outputs.tag }}
           JOB_ID: ${{ steps.source.outputs.job_id }}
         run: |
           set -euo pipefail
-          TAG="psd2spine-$JOB_ID"
-          gh release create "$TAG" "$RUNNER_TEMP/psd2spine-source.zip" \
-            --repo "$GH_REPO" \
+          gh release upload "$TAG" "$RUNNER_TEMP/psd2spine-source.zip" --repo "$GH_REPO"
+          gh release edit "$TAG" --repo "$GH_REPO" \
             --title "PSD to Spine package $JOB_ID" \
-            --notes "Validated Adobe Photoshop API v2 / UXP export. Source PSD is not included."
+            --notes "Validated Adobe Photoshop API v2 / UXP export. Temporary public PSD source asset was deleted after Photoshop rendering."
           RESULT_URL="https://github.com/$GH_REPO/releases/download/$TAG/psd2spine-source.zip"
           echo "result_url=$RESULT_URL" >> "$GITHUB_OUTPUT"
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -217,6 +247,15 @@ jobs:
             -H "Authorization: Bearer $OIDC_TOKEN" \
             -H "Content-Type: application/json" \
             --data "$BODY" "$WORKER_API/internal/fail" || true
+
+      - name: Delete incomplete PSD source release after failed conversion
+        if: failure() && steps.source-release.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.source-release.outputs.tag }}
+        run: |
+          gh release delete "$TAG" --yes --cleanup-tag --repo "$GH_REPO"
 
       - name: Retain the package as a CI artifact
         if: success() && steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
