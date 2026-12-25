@@ -14,16 +14,20 @@ test('production page never loads or invokes a browser PSD parser', () => {
   assert.match(app, /SpinePSD2JSONArchive\.importArchive/);
 });
 
-test('the public UI sends PSD URLs to the cloud converter, not local PSD bytes', () => {
+test('the public UI uploads selected PSD/PSB files to Cloud Photoshop and retains PSD2JSON import', () => {
   const app = read('app.js');
   const html = read('index.html');
   assert.match(app, /POST.*\/api\/jobs|\/api\/jobs/);
-  assert.match(app, /sourceUrl/);
+  assert.match(app, /async function requestCloudPSD2JSONArchive\(file\)/);
+  assert.match(app, /async function uploadCloudPSD\(file\)/);
+  assert.match(app, /\/api\/uploads/);
+  assert.match(app, /file\.slice\(/);
+  assert.match(app, /method:\s*'PUT'/);
+  assert.match(app, /requestCloudPSD2JSONArchive\(psdFiles\[0\]\)/);
   assert.match(app, /async function parsePSD2JSONFiles\(files\)/);
   assert.match(app, /source = await parsePSD2JSONFiles\(selectedFiles\)/);
-  assert.doesNotMatch(app, /file\.arrayBuffer\(\)/);
-  assert.match(html, /accept="[^"]*\.json[^"]*\.png/i);
-  assert.doesNotMatch(html, /accept="[^"]*\.psd|accept="[^"]*\.psb/i);
+  assert.match(html, /accept="[^"]*\.psd[^"]*\.psb[^"]*\.json[^"]*\.png/i);
+  assert.match(html, /Upload PSD\/PSB/i);
 });
 
 test('UXP exporter uses Photoshop DOM and writes named plugin-temp outputs', () => {
@@ -130,4 +134,14 @@ test('UXP exporter rejects non-normal base blend modes even when clipping layers
   assert.ok(script.includes('if (blend !== "normal")'));
   assert.ok(script.includes('PSD_NON_NORMAL_BASE_BLEND_UNSUPPORTED'));
   assert.equal(script.includes('sourceLayers.length === 1'), false);
+});
+
+
+test('Ubuntu CI downloads uploaded PSD/PSB bytes with GitHub OIDC and cleans temporary chunks', () => {
+  const workflow = read('.github/workflows/psd-to-spine.yml');
+  assert.ok(workflow.includes('source_upload_id'));
+  assert.ok(workflow.includes('/internal/source/$JOB_ID'));
+  assert.ok(workflow.includes('/internal/cleanup'));
+  assert.ok(workflow.includes('UPLOADED_PSD_SOURCE_INVALID'));
+  assert.ok(workflow.includes('id-token: write'));
 });
