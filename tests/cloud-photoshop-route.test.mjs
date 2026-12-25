@@ -38,6 +38,7 @@ test('UXP exporter uses Photoshop DOM and writes named plugin-temp outputs', () 
 test('Ubuntu CI calls Photoshop API v2 and produces a validated Spine source ZIP', () => {
   const workflow = read('.github/workflows/psd-to-spine.yml');
   const runner = read('scripts/run-adobe-photoshop.mjs');
+  const downloader = read('scripts/download-psd-source.mjs');
   assert.match(workflow, /runs-on:\s*ubuntu-24\.04/);
   assert.match(workflow, /ADOBE_CLIENT_ID/);
   assert.match(workflow, /ADOBE_CLIENT_SECRET/);
@@ -46,6 +47,14 @@ test('Ubuntu CI calls Photoshop API v2 and produces a validated Spine source ZIP
   assert.match(workflow, /package_psd2spine\.py/);
   assert.match(workflow, /psd2spine-source\.zip/);
   assert.match(workflow, /id-token:\s*write/);
+  assert.match(workflow, /node scripts\/download-psd-source\.mjs/);
+  assert.match(workflow, /gh release create "\$TAG" "\$SOURCE_PATH"/);
+  assert.match(workflow, /PSD_SOURCE_URL: \$\{\{ steps\.source-release\.outputs\.source_url \}\}/);
+  assert.match(workflow, /gh release delete-asset "\$TAG" "\$SOURCE_FILENAME"/);
+  assert.match(workflow, /gh release upload "\$TAG" "\$RUNNER_TEMP\/psd2spine-source\.zip"/);
+  assert.doesNotMatch(workflow, /curl --fail --location/);
+  assert.match(downloader, /validateRedirectUrl/);
+  assert.match(downloader, /pinned\.address/);
 });
 
 test('the package contract preserves source bounds, alpha statistics and composition proof', () => {
