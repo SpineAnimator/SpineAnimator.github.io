@@ -72,6 +72,19 @@ jobs:
           # and intentionally excluded from this upstream static-shell sync.
           node --check planner-client.js
           node --check psd2json-import.js
+          if grep -nEi 'ag-psd|agPsd|readPsd' index.html psd2json-import.js; then
+            echo "::error::Browser-side PSD parsing is not an approved source route"
+            exit 1
+          fi
+          grep -Fq '<span class="version">v.1.5.0</span>' index.html || { echo "::error::Stale public shell version"; exit 1; }
+          grep -Fq 'src="./app.js?v=1.5.0"' index.html || { echo "::error::Public shell must target the audited runtime"; exit 1; }
+          grep -Fq 'src="./psd2spine-archive.js?v=1.0.0"' index.html || { echo "::error::Missing Cloud Photoshop ZIP importer"; exit 1; }
+          grep -Fq 'source-composition.js?v=1.0.0' index.html || { echo "::error::Missing source composition contract"; exit 1; }
+          grep -Fq 'Cloud Photoshop' index.html || { echo "::error::Missing Cloud Photoshop route disclosure"; exit 1; }
+          if grep -E 'accept="[^"]*\.(psd|psb)' index.html; then
+            echo "::error::Local PSD/PSB parser selection is not approved"
+            exit 1
+          fi
           echo "PUBLIC_FRONTEND_SOURCE_VALIDATED"
 
       - name: Copy only the approved browser frontend allowlist
