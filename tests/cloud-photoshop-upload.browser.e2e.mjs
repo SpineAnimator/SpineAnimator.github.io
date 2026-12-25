@@ -74,7 +74,7 @@ try {
     { timeout: 5000 }
   );
   await page.locator('#generate').waitFor({ state: 'visible' });
-  const file = Buffer.concat([Buffer.from('8BPS'), Buffer.alloc(22)]);
+  const file = Buffer.concat([Buffer.from([0x38, 0x42, 0x50, 0x53, 0, 1]), Buffer.alloc(20)]);
   await page.locator('#source-file').setInputFiles({
     name: 'fixture.psd', mimeType: 'application/octet-stream', buffer: file
   });
