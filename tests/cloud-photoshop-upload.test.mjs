@@ -51,7 +51,7 @@ function request(path, { method = 'GET', body, origin = ORIGIN, ip = '203.0.113.
 test('chunked PSD upload creates a queued Cloud Photoshop job without requiring a public URL', async () => {
   const env = makeEnv();
   const bytes = new Uint8Array(64);
-  bytes.set([0x38, 0x42, 0x50, 0x53]); // Photoshop PSD/PSB signature: 8BPS
+  bytes.set([0x38, 0x42, 0x50, 0x53, 0, 1]); // PSD signature and version 1
 
   const created = await worker.fetch(request('/api/uploads', {
     method: 'POST',
