@@ -142,9 +142,13 @@ jobs:
             const bytes = await readFile(root + 'source.bin');
             const fileName = process.env.SOURCE_FILENAME_INPUT;
             const size = Number(process.env.SOURCE_SIZE_INPUT);
+            const version = bytes.length >= 6 ? bytes.readUInt16BE(4) : 0;
+            const expectedVersion = fileName === 'source.psb' ? 2 : 1;
+            const reservedInvalid = bytes.length < 12 || bytes.subarray(6, 12).some(value => value !== 0);
             if (!['source.psd', 'source.psb'].includes(fileName) ||
                 !Number.isSafeInteger(size) || bytes.length !== size ||
-                bytes.subarray(0, 4).toString('ascii') !== '8BPS')
+                bytes.length < 26 || bytes.subarray(0, 4).toString('ascii') !== '8BPS' ||
+                version !== expectedVersion || reservedInvalid)
               throw new Error('UPLOADED_PSD_SOURCE_INVALID');
             const metadata = {
               size: bytes.length,
@@ -170,8 +174,12 @@ jobs:
             throw new Error('PSD_DOWNLOAD_METADATA_INVALID');
           const bytes = await readFile(root + 'source.bin');
           const digest = createHash('sha256').update(bytes).digest('hex');
+          const version = bytes.length >= 6 ? bytes.readUInt16BE(4) : 0;
+          const expectedVersion = metadata.fileName === 'source.psb' ? 2 : 1;
+          const reservedInvalid = bytes.length < 12 || bytes.subarray(6, 12).some(value => value !== 0);
           if (bytes.length !== metadata.size || digest !== metadata.sha256 ||
-              bytes.subarray(0, 4).toString('ascii') !== '8BPS')
+              bytes.length < 26 || bytes.subarray(0, 4).toString('ascii') !== '8BPS' ||
+              version !== expectedVersion || reservedInvalid)
             throw new Error('PSD_SOURCE_HASH_OR_SIGNATURE_MISMATCH');
           await copyFile(root + 'source.bin', root + metadata.fileName);
           await appendFile(process.env.GITHUB_OUTPUT,
