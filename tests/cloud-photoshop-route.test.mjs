@@ -141,12 +141,17 @@ test('the public website accepts direct PSD and PSB file uploads as Cloud Photos
 test('direct PSD/PSB uploads are sent as bytes to the existing Cloud Photoshop job queue', () => {
   const app = read('app.js');
   const html = read('index.html');
-  assert.match(html, /id="source-file"[^>]*accept="[^"]*\\.psd/i);
-  assert.match(html, /id="source-file"[^>]*accept="[^"]*\\.psb/i);
-  assert.match(app, /async function requestCloudPSD2JSONArchive\\(sourceFile\\)/);
-  assert.match(app, /sourceFile\\.arrayBuffer\\(\\)/);
+  assert.match(html, /id="source-file"[^>]*accept="[^"]*\.psd/i);
+  assert.match(html, /id="source-file"[^>]*accept="[^"]*\.psb/i);
+  assert.match(app, /async function requestCloudPSD2JSONArchive\(sourceFile\)/);
+  assert.match(app, /sourceFile\.arrayBuffer\(\)/);
   assert.match(app, /sourceBase64/);
-  assert.match(app, /sourceFile\\.name/);
-  assert.match(app, /body: JSON\\.stringify\\(\\{ sourceBase64,/);
-  assert.match(app, /sourceUrl: source\\.href/);
+  assert.match(app, /sourceFile\.name/);
+  assert.match(app, /body: JSON\.stringify\(\\{ sourceBase64,/);
+  assert.match(app, /sourceUrl: source\.href/);
+});
+
+test('create() forwards a selected PSD/PSB file to the Cloud Photoshop uploader', () => {
+  const app = read('app.js');
+  assert.match(app, /requestCloudPSD2JSONArchive\(selectedSourceFile && \/\\.\(\?:psd\|psb\)\$\/i\.test\(selectedSourceFile\.name\) \? selectedSourceFile : null\)/);
 });
