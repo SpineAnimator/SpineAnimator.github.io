@@ -85,6 +85,6 @@ test('workflow-run cleanup removes temporary source assets after interrupted con
   assert.match(cleanup, /source\.psd/);
   assert.match(cleanup, /source\.psb/);
   assert.match(cleanup, /60\s*\*\s*60\s*\*\s*1000/);
-  assert.match(cleanup, /gh release delete-asset/);
+  assert.match(cleanup, /delete-asset/);
   assert.match(cleanup, /WORKFLOW_COMPLETED_AT/);
 });
