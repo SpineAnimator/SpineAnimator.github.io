@@ -25,7 +25,17 @@ try{
  await page.route('https://**/*',route=>route.abort());
  const response=await page.goto('http://127.0.0.1:4175/',{waitUntil:'domcontentloaded',timeout:30000});
  assert.equal(response.status(),200);
- await page.waitForFunction(()=>typeof window.SpinePSD2JSON?.importFiles==='function'&&typeof window.SpinePSD2JSON?.importPsdFile==='function'&&typeof window.agPsd?.readPsd==='function',null,{timeout:20000});
+ try {
+  await page.waitForFunction(()=>typeof window.SpinePSD2JSON?.importFiles==='function'&&typeof window.SpinePSD2JSON?.importPsdFile==='function'&&typeof window.agPsd?.readPsd==='function',null,{timeout:20000});
+ } catch(error) {
+  console.error('PSD_PARSER_BOOT_DIAGNOSTIC '+JSON.stringify(await page.evaluate(()=>({
+   scripts:Array.from(document.scripts).map(script=>({src:script.src,loaded:!!script.sheet||!!script.dataset.loaded})),
+   agPsd:typeof window.agPsd,
+   importer:typeof window.SpinePSD2JSON,
+   importPsdFile:typeof window.SpinePSD2JSON?.importPsdFile
+  })))+' '+JSON.stringify({parserResponses,failedRequests,errors}));
+  throw error;
+ }
  const metadata={
   name:'total.psd',size:[100,80],resolution:72,
   options:{flattenOpacity:true,outsideBounds:false},
