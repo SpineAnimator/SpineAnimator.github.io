@@ -88,3 +88,10 @@ test('workflow-run cleanup removes temporary source assets after interrupted con
   assert.match(cleanup, /delete-asset/);
   assert.match(cleanup, /WORKFLOW_COMPLETED_AT/);
 });
+
+
+test('UXP exporter preserves transparent pixels while merging isolated layers', () => {
+  const script = read('photoshop/psd-to-spine-exporter.psjs');
+  assert.equal((script.match(/await (?:copy|composite)\.mergeVisibleLayers\(\)/g) || []).length, 2);
+  assert.doesNotMatch(script, /\.flatten\s*\(/);
+});
