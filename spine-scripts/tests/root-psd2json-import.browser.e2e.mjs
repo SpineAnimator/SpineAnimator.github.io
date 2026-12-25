@@ -25,7 +25,7 @@ try{
  await page.route('https://**/*',route=>route.abort());
  const response=await page.goto('http://127.0.0.1:4175/',{waitUntil:'domcontentloaded',timeout:30000});
  assert.equal(response.status(),200);
- await page.waitForFunction(()=>typeof window.SpinePSD2JSON?.importFiles==='function',null,{timeout:10000});
+ await page.waitForFunction(()=>typeof window.SpinePSD2JSON?.importFiles==='function'&&typeof window.SpinePSD2JSON?.importPsdFile==='function'&&typeof window.agPsd?.readPsd==='function',null,{timeout:20000});
  const metadata={
   name:'total.psd',size:[100,80],resolution:72,
   options:{flattenOpacity:true,outsideBounds:false},
@@ -48,6 +48,27 @@ try{
  assert.ok(Number((await page.locator('#source-bytes').textContent()).replace(/[^0-9]/g,''))>0);
  assert.deepEqual(errors,[],'PSD2JSON JSON+PNG import must not throw browser exceptions');
  console.log('ROOT_PSD2JSON_JSON_PNG_IMPORT_PASS '+JSON.stringify({source:'total.psd',layers:1,canvas:'100x80',format:'PSD2JSON'}));
+
+ const psdFixture=await page.evaluate(()=>{
+  const layer=document.createElement('canvas');layer.width=4;layer.height=3;
+  const lctx=layer.getContext('2d');lctx.fillStyle='#ff6600';lctx.fillRect(0,0,4,3);
+  const composite=document.createElement('canvas');composite.width=20;composite.height=16;
+  composite.getContext('2d').drawImage(layer,5,6);
+  const bytes=window.agPsd.writePsd({width:20,height:16,bitsPerChannel:8,colorMode:3,canvas:composite,children:[
+   {name:'body',left:5,top:6,right:9,bottom:9,opacity:1,blendMode:'normal',canvas:layer}
+  ]});
+  return Array.from(new Uint8Array(bytes));
+ });
+ await page.locator('#source-file').setInputFiles({name:'local-fixture.psd',mimeType:'application/octet-stream',buffer:Buffer.from(psdFixture)});
+ await page.locator('#generate').click();
+ await page.waitForFunction(()=>{
+  const text=id=>document.querySelector(id)?.textContent?.trim();
+  return text('#layer-count')==='1'&&text('#source-size')==='20 × 16'&&
+   text('#source-mode')==='PSD'&&text('#source-name')==='local-fixture.psd';
+ },null,{timeout:20000});
+ assert.equal(await page.locator('#source-preview').evaluate(el=>el.hidden),false);
+ console.log('ROOT_LOCAL_PSD_UPLOAD_PARSE_PASS '+JSON.stringify({source:'local-fixture.psd',layers:1,canvas:'20x16',format:'PSD'}));
+
 }finally{
  await browser.close();
  await new Promise(resolveClose=>server.close(resolveClose));
