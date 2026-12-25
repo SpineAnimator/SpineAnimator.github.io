@@ -205,14 +205,18 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
         duplicate_of = duplicate_hashes.get(digest)
         duplicate_hashes.setdefault(digest, layer_id)
 
-        alpha = image.getchannel("A")
         overlaps = []
-        for other_id, other_alpha in alpha_masks:
-            overlap = ImageChops.multiply(alpha, other_alpha)
-            overlap_pixels = sum(1 for value in overlap.getdata() if value > 0)
-            if overlap_pixels:
-                overlaps.append({"layerId": other_id, "pixels": overlap_pixels})
-        alpha_masks.append((layer_id, alpha))
+        for other_id, other_bounds in bounds_by_id:
+            overlap_left = max(bounds["x"], other_bounds["x"])
+            overlap_top = max(bounds["y"], other_bounds["y"])
+            overlap_right = min(bounds["x"] + bounds["width"], other_bounds["x"] + other_bounds["width"])
+            overlap_bottom = min(bounds["y"] + bounds["height"], other_bounds["y"] + other_bounds["height"])
+            if overlap_right > overlap_left and overlap_bottom > overlap_top:
+                overlaps.append({
+                    "layerId": other_id,
+                    "boundingBoxOverlapPixels": (overlap_right - overlap_left) * (overlap_bottom - overlap_top),
+                })
+        bounds_by_id.append((layer_id, bounds))
 
         item = {
             "index": len(prepared),
