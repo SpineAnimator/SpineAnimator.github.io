@@ -4,6 +4,9 @@ on:
     branches: ['**']
     paths:
       - 'spine-scripts/**'
+      - 'app.js'
+      - 'workers/spine-psd-converter/**'
+      - 'tests/cloud-photoshop-*.mjs'
       - 'robots.txt'
       - 'sitemap.xml'
       - 'index.html'
@@ -12,6 +15,9 @@ on:
   pull_request:
     paths:
       - 'spine-scripts/**'
+      - 'app.js'
+      - 'workers/spine-psd-converter/**'
+      - 'tests/cloud-photoshop-*.mjs'
       - 'robots.txt'
       - 'sitemap.xml'
       - 'index.html'
@@ -32,6 +38,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check PSD upload Worker and root application syntax
+        run: |
+          node --check app.js
+          node --check workers/spine-psd-converter/worker.mjs
+          node --check tests/cloud-photoshop-upload.browser.e2e.mjs
+      - name: Test direct PSD/PSB upload and Cloud Photoshop route
+        run: node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs
       - name: Check JavaScript syntax
         run: |
           node --check spine-scripts/app.js
