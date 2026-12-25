@@ -1,6 +1,10 @@
 name: Cloud Photoshop PSD to Spine package
 
 on:
+  push:
+    branches: ['**']
+    paths:
+      - '.github/workflows/psd-to-spine.yml'
   workflow_dispatch:
     inputs:
       source_url:
@@ -20,7 +24,7 @@ concurrency:
 
 jobs:
   convert:
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.ADOBE_API_READY == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.ADOBE_API_READY == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
