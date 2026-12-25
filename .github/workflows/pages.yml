@@ -189,7 +189,7 @@ jobs:
            node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
            python -m pip install --disable-pip-version-check "Pillow==11.1.0"
            python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
-          python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v          node --input-type=module --check < Spine-Mask-Tool/core.js
+          node --input-type=module --check < Spine-Mask-Tool/core.js
           node --input-type=module --check < Spine-Mask-Tool/app.js
           node --input-type=module --check < Spine-Mask-Tool/linux-api.js
           node --input-type=module <<'AGENTAPI'
