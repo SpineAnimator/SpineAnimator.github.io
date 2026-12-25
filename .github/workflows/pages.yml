@@ -567,7 +567,7 @@ jobs:
             await page.waitForFunction(()=>{
               const label=document.querySelector('#service-label')?.textContent||'';
               return label && !/Checking/i.test(label);
-            },{timeout:30000});
+            },undefined,{timeout:30000});
             const result=await page.evaluate(()=>({
               sourceType:document.querySelector('#source-url')?.type,
               convertDisabled:document.querySelector('#convert')?.disabled,
