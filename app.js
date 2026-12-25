@@ -413,7 +413,8 @@
     return bytes;
   }
   async function getBytes() {
-    const file = $('file')?.files?.[0] || null;
+    const selectedFiles = Array.from($('file')?.files || []);
+    const file = selectedFiles.find(item => /\.(?:psd|psb|json)$/i.test(item.name || '')) || selectedFiles[0] || null;
     if (file) {
       if (typeof file.arrayBuffer !== 'function') throw Error('The selected PSD file cannot be read by this browser');
       if (!Number.isFinite(file.size) || file.size > LIMIT) throw Error('PSD is larger than 180 MB or has an invalid size');
@@ -448,9 +449,10 @@
       try {
         const bytes = (await fetchLimited(endpoint, { method: 'GET' }, LIMIT, name, 45000)).bytes;
         const head = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 6));
+        const version = head.length === 6 ? (head[4] << 8) | head[5] : 0;
         if (head.length !== 6 || String.fromCharCode(...head.slice(0, 4)) !== '8BPS' ||
-            head[4] !== 0 || head[5] !== 1)
-          throw Error(name + ': server returned an empty or invalid PSD');
+            ![1, 2].includes(version))
+          throw Error(name + ': server returned an empty or invalid PSD/PSB');
         return bytes;
       } catch (error) { failures.push(error.message); }
     }
@@ -489,6 +491,12 @@
       image.onerror = () => reject(Error('PSD2JSON layer PNG could not be decoded: ' + layerId));
       image.src = dataURL;
     });
+  }
+  async function parsePSD2JSONFiles(files) {
+    const importer = window.SpinePSD2JSON;
+    if (!importer || typeof importer.importFiles !== 'function')
+      throw Error('PSD2JSON importer failed to load. Refresh the page and select the JSON metadata plus all exported PNG layers.');
+    return importer.importFiles(files);
   }
   async function parsePSD2JSON(buffer) {
     let documentData;
@@ -554,7 +562,7 @@
       return parsePSD(buffer);
     if (/\.json$/i.test(filename) || [0x7b, 0x5b, 0xef].includes(signature[0]))
       return await parsePSD2JSON(buffer);
-    if (/\.psd$/i.test(filename)) return parsePSD(buffer);
+    if (/\.(?:psd|psb)$/i.test(filename)) return parsePSD(buffer);
     throw Error('Unsupported source format. Attach a layered .psd or PSD2JSON .json package.');
   }
   function parsePSD(buffer) {
@@ -840,17 +848,33 @@
     try {
       const motion = $('prompt').value.trim();
       if (!motion || motion.length > 20000) throw Error('Enter a motion description (up to 20,000 characters)');
-      stage = 'PSD input';
-      message('Loading source artwork…');
-      const rawPSD = await getBytes();
-      const selectedSourceFile = $('file').files[0] || null;
-      stage = /\.json$/i.test(selectedSourceFile?.name || '') ? 'PSD2JSON parsing' : 'PSD parsing';
-      const source = await parseSource(rawPSD, selectedSourceFile?.name || '');
-      source.loadedBytes = rawPSD.byteLength;
+      const selectedFiles = Array.from($('file')?.files || []);
+      const metadataFiles = selectedFiles.filter(file => /\.json$/i.test(file.name || ''));
+      const pngFiles = selectedFiles.filter(file => /\.png$/i.test(file.name || ''));
+      const selectedSourceFile = metadataFiles[0] || selectedFiles.find(file => /\.(?:psd|psb)$/i.test(file.name || '')) || selectedFiles[0] || null;
+      let source;
+      if (metadataFiles.length && pngFiles.length) {
+        stage = 'PSD2JSON parsing';
+        message('Reading PSD2JSON metadata and exported PNG layers…');
+        source = await parsePSD2JSONFiles(selectedFiles);
+      } else {
+        stage = 'PSD input';
+        message('Loading source artwork…');
+        const rawPSD = await getBytes();
+        stage = /\.json$/i.test(selectedSourceFile?.name || '') ? 'PSD2JSON parsing' : 'PSD parsing';
+        source = await parseSource(rawPSD, selectedSourceFile?.name || '');
+        source.loadedBytes = rawPSD.byteLength;
+      }
+      if (source.sourceFormat === 'PSD2JSON') {
+        $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. The export does not contain an independent merged Photoshop composite, so pixel-for-pixel composite parity is not verified.';
+        $('source-notes').hidden = false;
+      } else {
+        $('source-notes').hidden = true;
+      }
       $('layer-count').textContent = String(source.layers.length);
       $('source-size').textContent = source.width + ' × ' + source.height;
       $('source-mode').textContent = source.sourceFormat || 'PSD';
-      $('source-name').textContent = selectedSourceFile?.name || sourceUrlInput?.value?.trim().split('/').pop().split('?')[0] || 'PSD';
+      $('source-name').textContent = source.sourceName || selectedSourceFile?.name || sourceUrlInput?.value?.trim().split('/').pop().split('?')[0] || 'PSD';
       $('source-bytes').textContent = (source.loadedBytes || 0).toLocaleString('en-US');
       const preview = $('preview');
       preview.width = source.width; preview.height = source.height;
