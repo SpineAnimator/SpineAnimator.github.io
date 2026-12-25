@@ -585,10 +585,9 @@
         stage = 'Cloud Photoshop conversion';
         const archiveBytes = await requestCloudPSD2JSONArchive();
         stage = 'Photoshop package validation';
-        const archiveImporter = window.SpinePSD2JSONArchive;
-        if (!archiveImporter || typeof archiveImporter.importArchive !== 'function')
+        if (!window.SpinePSD2JSONArchive || typeof window.SpinePSD2JSONArchive.importArchive !== 'function')
           throw Error('Photoshop UXP ZIP importer failed to load. Refresh the page.');
-        source = await archiveImporter.importArchive(archiveBytes);
+        source = await window.SpinePSD2JSONArchive.importArchive(archiveBytes);
         source.loadedBytes = archiveBytes.byteLength;
         sourceDownloadURL = URL.createObjectURL(new Blob([archiveBytes], { type: 'application/zip' }));
         const sourceDownload = $('source-download');
@@ -787,7 +786,7 @@
   }, true);
   if (chatFile) chatFile.addEventListener('change', () => {
     const file = chatFile.files && chatFile.files[0];
-    if (file) { clearChatResult(); chatAppend((/\.json$/i.test(file.name || '') ? 'Attached PSD2JSON package: ' : 'Attached PSD: ') + file.name, 'attachment'); }
+    if (file) { clearChatResult(); chatAppend('Attached PSD2JSON asset: ' + file.name, 'attachment'); }
   });
   if (chatUrl) chatUrl.addEventListener('change', () => {
     const value = chatUrl.value.trim();
