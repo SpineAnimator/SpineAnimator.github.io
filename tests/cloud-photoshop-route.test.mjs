@@ -8,10 +8,12 @@ test('production page loads a pinned browser PSD parser and exposes PSD/PSB sele
   const app = read('app.js');
   const html = read('index.html');
   const importer = read('psd2json-import.js');
-  assert.match(html, /ag-psd@14\.5\.2\/dist\/bundle\.js/);
+  assert.match(importer, /ag-psd@34\.2\.8\/\+esm/);
   assert.match(html, /accept="[^"]*\.psd[^"]*\.psb/i);
   assert.match(app, /SpinePSD2JSON\.importPsdFile/);
   assert.match(importer, /parser\.readPsd\(bytes/);
+  assert.match(importer, /useRawData:\s*true/);
+  assert.match(importer, /totalMemoryLimit:\s*512/);
   assert.match(importer, /throwForMissingFeatures:\s*true/);
 });
 
