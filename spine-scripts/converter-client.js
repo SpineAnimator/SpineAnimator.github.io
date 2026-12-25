@@ -17,7 +17,7 @@
   }
 
   function isPrivateHost(hostname) {
-    const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    const host = String(hostname || '').toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
     if (!host || host === 'localhost' || host.endsWith('.localhost') ||
         host.endsWith('.local') || host === '::1' || host === '0.0.0.0' ||
         host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:') ||
