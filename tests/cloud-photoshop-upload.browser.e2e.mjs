@@ -84,7 +84,8 @@ try {
   assert.equal(seen.chunks, 1, 'browser did not PUT the PSD bytes');
   assert.equal(seen.complete, true, 'browser did not complete the chunked upload');
   assert.equal(seen.bytes, 26, 'browser uploaded an incorrect PSD payload length');
-  assert.ok(!document.querySelector('#status').textContent.includes('Paste a public HTTPS PSD/PSB URL'));
+  const statusText = await page.locator('#status').textContent();
+  assert.ok(!statusText.includes('Paste a public HTTPS PSD/PSB URL'));
   console.log('CLOUD_PHOTOSHOP_DIRECT_PSD_UPLOAD_UI_PASS', seen);
 } finally {
   await browser.close();
