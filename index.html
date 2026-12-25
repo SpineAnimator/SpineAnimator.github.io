@@ -10,11 +10,11 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Spine Animator">
   <meta property="og:title" content="Spine Animator — PSD to Spine 4.3 Animation">
-  <meta property="og:description" content="Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine 4.3 project.">
+  <meta property="og:description" content="Paste a public PSD/PSB URL. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.">
   <meta property="og:url" content="https://spineanimator.github.io/">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Spine Animator — PSD to Spine 4.3 Animation">
-  <meta name="twitter:description" content="Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine 4.3 project.">
+  <meta name="twitter:description" content="Paste a public PSD/PSB URL. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.">
   <meta name="spine-archive-api" content="https://spine-archive.leopolds2010.workers.dev">
   <script type="application/ld+json">
   {
@@ -22,7 +22,7 @@
     "@type": "WebApplication",
     "name": "Spine Animator",
     "url": "https://spineanimator.github.io/",
-    "description": "Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine 4.3 project.",
+    "description": "Paste a public PSD/PSB URL. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Web browser",
     "browserRequirements": "Requires JavaScript and a modern browser",
@@ -33,7 +33,7 @@
     ]
   }
   </script>
-  <title>Spine Animator — PSD to Spine 4.3 Animation</title>
+  <title>Spine Animator — Cloud PSD to Spine 4.3</title>
 
   
   <style>
@@ -886,7 +886,7 @@ body.is-generating .chat-main .card-motion { position: static; }
   <script defer src="./psd2spine-archive.js?v=1.0.0"></script>
   <script defer src="./planner-client.js?v=1.0.0"></script>
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
-  <script defer src="./app.js?v=1.4.24"></script>
+  <script defer src="./app.js?v=1.5.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -938,7 +938,7 @@ body.is-generating .chat-main .card-motion { position: static; }
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             
             <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Public PSD or PSB URL" placeholder="Public PSD/PSB URL (Cloud Photoshop)" style="min-width:0;flex:1 1 220px">
-            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD or PSB artwork">
+            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD2JSON JSON and PNG files">
               <span>Add PSD2JSON</span><input id="source-file" type="file" accept=".json,.png,application/json,image/png" multiple><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
