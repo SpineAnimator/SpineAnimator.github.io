@@ -76,13 +76,14 @@ test('converter discloses temporary public source staging and deletion', () => {
 });
 
 
-test('scheduled cleanup removes orphaned temporary public PSD assets after the render window', () => {
-  const workflow = read('.github/workflows/psd-to-spine.yml');
-  assert.match(workflow, /cleanup-source-assets:/);
-  assert.match(workflow, /source\.psd/);
-  assert.match(workflow, /source\.psb/);
-  assert.match(workflow, /60\s*\*\s*60\s*\*\s*1000/);
-  assert.match(workflow, /gh release delete-asset/);
-  assert.match(workflow, /gh api --paginate --slurp/);
-  assert.match(workflow, /github\.event_name == 'schedule'/);
+test('workflow-run cleanup removes temporary source assets after interrupted conversions', () => {
+  const cleanup = read('.github/workflows/cleanup-psd-source-assets.yml');
+  assert.match(cleanup, /workflow_run:/);
+  assert.match(cleanup, /Cloud Photoshop PSD to Spine package/);
+  assert.match(cleanup, /types:\s*\[completed\]/);
+  assert.match(cleanup, /source\.psd/);
+  assert.match(cleanup, /source\.psb/);
+  assert.match(cleanup, /60\s*\*\s*60\s*\*\s*1000/);
+  assert.match(cleanup, /gh release delete-asset/);
+  assert.match(cleanup, /WORKFLOW_COMPLETED_AT/);
 });
