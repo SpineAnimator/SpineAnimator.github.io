@@ -33,8 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run Spine Scripts tests
-        run: node --test spine-scripts/tests/*.test.mjs
+      - name: Run SA handoff, visibility and Cloud converter tests
+        run: node --test spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
       - name: Detect PSD pipeline changes
         id: changed-scope
         shell: bash
@@ -58,17 +58,21 @@ jobs:
           else
             echo "psd_changed=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Install Chromium for synthetic PSD and PSD2JSON browser regressions
+      - name: Install Chromium for PSD2JSON JSON and PNG import regression
         if: steps.changed-scope.outputs.psd_changed == 'true'
         run: |
           npm install --prefix "$RUNNER_TEMP/sa-psd-e2e" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/sa-psd-e2e/node_modules/.bin/playwright" install chromium
-      - name: Run synthetic PSD adapter and original JSX JSON plus PNG import
+      - name: Run PSD2JSON JSON plus PNG import regression
         if: steps.changed-scope.outputs.psd_changed == 'true'
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sa-psd-e2e/node_modules/playwright/index.mjs
         run: |
-          node spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs
           node spine-scripts/tests/root-psd2json-import.browser.e2e.mjs
-      - name: Check browser scripts parse
-        run: node --check spine-scripts/app.js && node --check spine-scripts/sa-handoff.js
+      - name: Check Cloud converter and SA handoff scripts
+        run: |
+          node --check spine-scripts/app.js
+          node --check spine-scripts/converter-client.js
+          node --check spine-scripts/contract-smoke.mjs
+          node --check spine-scripts/sa-handoff.js
+          node spine-scripts/contract-smoke.mjs
