@@ -74,6 +74,10 @@ jobs:
           node --check spine-scripts/converter-client.js
           node --check spine-scripts/app.js
           node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
+      - name: Test PSD-to-Spine Python package and parity gate
+        run: |
+          python -m pip install --disable-pip-version-check "Pillow==11.1.0"
+          python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
       - name: Check mask engine syntax
         run: node --input-type=module --check < Spine-Mask-Tool/core.js
       - name: Run mask geometry, Mesh selection and Spine export tests
