@@ -87,9 +87,12 @@ def build_spine_files(width: int, height: int, layers: list[dict[str, Any]]) -> 
 
     for item in layers:
         path = tuple(item.get("hierarchy") or [])
+        identity_path = tuple(item.get("hierarchyIds") or path)
+        if len(identity_path) != len(path):
+            fail(f"Layer {item.get('name', item['id'])!r} has mismatched group identity metadata.")
         parent = "root"
         for depth in range(1, len(path) + 1):
-            prefix = path[:depth]
+            prefix = identity_path[:depth]
             if prefix not in bone_by_path:
                 bone_name = unique_bone_name(prefix[-1], used_bones)
                 bones.append({"name": bone_name, "parent": parent})
@@ -192,7 +195,9 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
                 "index": index, "id": layer_id, "name": name, "empty": True,
                 "bounds": None, "alphaStats": alpha_stats(image), "role": "empty",
                 "links": list(raw.get("sourceLayerIds") or [layer_id]),
-                "hierarchy": list(raw.get("hierarchy") or []), "overlaps": [],
+                "hierarchy": list(raw.get("hierarchy") or []),
+                "hierarchyIds": list(raw.get("hierarchyIds") or raw.get("hierarchy") or []),
+                "overlaps": [],
             })
             continue
 
@@ -225,6 +230,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
             "path": f"images/{layer_id}.png",
             "bounds": bounds,
             "hierarchy": list(raw.get("hierarchy") or []),
+            "hierarchyIds": list(raw.get("hierarchyIds") or raw.get("hierarchy") or []),
             "sourceLayerIds": list(raw.get("sourceLayerIds") or [layer_id]),
             "role": str(raw.get("role") or "unclassified"),
             "links": list(raw.get("links") or raw.get("sourceLayerIds") or [layer_id]),
@@ -258,6 +264,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
             {
                 "id": item["id"], "name": item["name"], "path": item["path"],
                 "bounds": item["bounds"], "hierarchy": item["hierarchy"],
+                "hierarchyIds": item["hierarchyIds"],
                 "sourceLayerIds": item["sourceLayerIds"],
             } for item in prepared
         ],
