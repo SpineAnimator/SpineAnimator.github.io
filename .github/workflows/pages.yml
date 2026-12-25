@@ -82,6 +82,7 @@ jobs:
           node --check scripts/run-adobe-photoshop.mjs
           node --check scripts/download-psd-source.mjs
           node --test tests/run-adobe-photoshop.test.mjs
+          node --test tests/cloud-photoshop-route.test.mjs
       - name: Test PSD-to-Spine Python package and parity gate
         run: |
           python -m pip install --disable-pip-version-check "Pillow==11.1.0"
