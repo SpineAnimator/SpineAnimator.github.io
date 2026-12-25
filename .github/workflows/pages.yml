@@ -353,7 +353,8 @@ jobs:
           grep -Fq 'src="./app.js' index.html || { echo "::error::Missing audited app.js reference"; exit 1; }
           grep -Fq 'async function requestAIPlan(body, source)' app.js || { echo "::error::Missing strict AI planner validation"; exit 1; }
           grep -Fq 'async function parsePSD2JSON(buffer)' app.js || { echo "::error::Missing PSD2JSON source importer"; exit 1; }
-          grep -Fq 'return await parsePSD2JSON(buffer)' app.js || { echo "::error::PSD2JSON source dispatch is missing"; exit 1; }
+          grep -Fq 'async function parsePSD2JSONFiles(files)' app.js || { echo "::error::PSD2JSON JSON+PNG importer is missing"; exit 1; }
+           grep -Fq 'source = await parsePSD2JSONFiles(selectedFiles)' app.js || { echo "::error::PSD2JSON JSON+PNG dispatch is missing"; exit 1; }
            grep -Fq 'async function requestCloudPSD2JSONArchive()' app.js || { echo "::error::Missing Cloud Photoshop job client"; exit 1; }
            grep -Fq 'SpinePSD2JSONArchive.importArchive' app.js || { echo "::error::Missing UXP ZIP importer"; exit 1; }
            grep -Fq 'spine-psd-converter.spine-animator-f8692224.workers.dev' app.js || { echo "::error::Missing Cloud Photoshop job API"; exit 1; }
