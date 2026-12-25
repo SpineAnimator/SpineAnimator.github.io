@@ -112,5 +112,5 @@ test('UXP exporter fails closed for unreadable and newer adjustment layer kinds'
 test('UXP group detection does not read layer.kind before the adjustment guard', () => {
   const script = read('photoshop/psd-to-spine-exporter.psjs');
   const groupDetector = script.slice(script.indexOf('function isGroup'), script.indexOf('function normalizeBlend'));
-  assert.doesNotMatch(groupDetector, /layer\\.kind/);
+  assert.equal(groupDetector.includes('layer.kind'), false);
 });
