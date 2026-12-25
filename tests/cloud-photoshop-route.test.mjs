@@ -83,5 +83,6 @@ test('scheduled cleanup removes orphaned temporary public PSD assets after the r
   assert.match(workflow, /source\.psb/);
   assert.match(workflow, /60\s*\*\s*60\s*\*\s*1000/);
   assert.match(workflow, /gh release delete-asset/);
+  assert.match(workflow, /gh api --paginate --slurp/);
   assert.match(workflow, /github\.event_name == 'schedule'/);
 });
