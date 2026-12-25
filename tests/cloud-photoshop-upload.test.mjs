@@ -153,3 +153,84 @@ test('upload CORS preflight allows binary PUT requests', async () => {
   assert.equal(response.status, 204);
   assert.match(response.headers.get('access-control-allow-methods'), /PUT/);
 });
+
+
+test('PSD and PSB upload headers must match the declared file extension', async () => {
+  for (const item of [
+    { fileName: 'mismatch.psd', version: 2, code: 'PSD_VERSION_MISMATCH' },
+    { fileName: 'mismatch.psb', version: 1, code: 'PSB_VERSION_MISMATCH' }
+  ]) {
+    const env = makeEnv();
+    const created = await worker.fetch(request('/api/uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fileName: item.fileName, size: 32 })
+    }), env);
+    const upload = await created.json();
+    const bytes = new Uint8Array(32);
+    bytes.set([0x38, 0x42, 0x50, 0x53]);
+    bytes[5] = item.version;
+    const response = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/0', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: bytes
+    }), env);
+    assert.equal(response.status, 415);
+    assert.equal((await response.json()).error.code, item.code);
+  }
+});
+
+test('upload part reader rejects oversized streamed bodies without content-length', async () => {
+  const env = makeEnv();
+  const created = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'small.psd', size: 32 })
+  }), env);
+  const upload = await created.json();
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(33));
+      controller.close();
+    }
+  });
+  const part = await worker.fetch(new Request(
+    'https://converter.test/api/uploads/' + upload.uploadId + '/0',
+    {
+      method: 'PUT',
+      headers: { origin: ORIGIN, 'cf-connecting-ip': '203.0.113.10', 'content-type': 'application/octet-stream' },
+      body: stream,
+      duplex: 'half'
+    }
+  ), env);
+  assert.equal(part.status, 413);
+  assert.equal((await part.json()).error.code, 'UPLOAD_PART_TOO_LARGE');
+});
+
+test('upload sessions cannot continue or queue after Adobe API is disabled', async () => {
+  const env = makeEnv();
+  const created = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'disabled.psd', size: 32 })
+  }), env);
+  const upload = await created.json();
+  env.ADOBE_API_ENABLED = 'false';
+  const bytes = new Uint8Array(32);
+  bytes.set([0x38, 0x42, 0x50, 0x53]);
+  bytes[5] = 1;
+  const part = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/0', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: bytes
+  }), env);
+  assert.equal(part.status, 503);
+  assert.equal((await part.json()).error.code, 'ADOBE_API_NOT_CONFIGURED');
+  const complete = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/complete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ uploadedParts: [0] })
+  }), env);
+  assert.equal(complete.status, 503);
+  assert.equal((await complete.json()).error.code, 'ADOBE_API_NOT_CONFIGURED');
+});
