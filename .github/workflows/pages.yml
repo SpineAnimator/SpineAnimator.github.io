@@ -481,6 +481,8 @@ jobs:
             node --check "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'Cloud animation in progress' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'Submitting PSD URL to Cloud Photoshop' "$RUNNER_TEMP/published-app.js" || return 1
+             grep -Fq 'async function uploadCloudPSD(file)' "$RUNNER_TEMP/published-app.js" || return 1
+             grep -Fq 'accept=".psd,.psb,.json,.png' "$RUNNER_TEMP/published-index.html" || return 1
              grep -Fq 'SpinePSD2JSONArchive.importArchive' "$RUNNER_TEMP/published-app.js" || return 1
              if grep -nEi 'ag-psd|agPsd|readPsd' "$RUNNER_TEMP/published-app.js"; then return 1; fi
              curl -fLsS --max-time 15 "https://spineanimator.github.io/psd2spine-archive.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-psd2spine-archive.js" || return 1
@@ -489,7 +491,7 @@ jobs:
              node --check "$RUNNER_TEMP/published-converter-client.js" || return 1
              if grep -nEi 'ag-psd|agPsd|readPsd|parsePsd[[:space:]]*\\(' "$RUNNER_TEMP/published-spine-scripts.js" "$RUNNER_TEMP/published-converter-client.js"; then return 1; fi
              curl -fLsS --max-time 15 "https://spine-psd-converter.spine-animator-f8692224.workers.dev/health" -o "$RUNNER_TEMP/psd-converter-health.json" || return 1
-             node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||typeof h.enabled!=="boolean")process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json" || return 1
+             node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||typeof h.enabled!=="boolean"||h.uploadMode!=="chunked-kv"||h.maxUploadBytes!==90*1024*1024)process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json" || return 1
             grep -Fq 'Generation failed [' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'AI planning failed closed:' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'canvas: { width: source.width, height: source.height }' "$RUNNER_TEMP/published-app.js" || return 1
