@@ -11,6 +11,7 @@ on:
       - psd2json-import.js
       - psd2spine-archive.js
       - photoshop/**
+      - workers/spine-psd-converter/**
       - scripts/run-adobe-photoshop.mjs
       - scripts/download-psd-source.mjs
       - tools/package_psd2spine.py
@@ -38,6 +39,7 @@ on:
       - 'psd2json-import.js'
       - 'psd2spine-archive.js'
       - 'photoshop/**'
+      - 'workers/spine-psd-converter/**'
       - 'scripts/run-adobe-photoshop.mjs'
       - 'scripts/download-psd-source.mjs'
       - 'tools/package_psd2spine.py'
