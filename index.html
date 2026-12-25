@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0a0a0c">
-  <meta name="description" content="Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine 4.3 project.">
+  <meta name="description" content="Paste a public PSD/PSB URL. Cloud Photoshop renders every visible layer and exports a Spine 4.3 JSON + images package. Describe motion to animate it.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://spineanimator.github.io/">
   <meta property="og:type" content="website">
@@ -27,7 +27,7 @@
     "operatingSystem": "Web browser",
     "browserRequirements": "Requires JavaScript and a modern browser",
     "featureList": [
-      "Layered PSD and PSB artwork, direct Catbox links, and PSD2JSON source packages",
+      "Cloud Photoshop PSD/PSB conversion, UXP layer rendering, and Spine 4.3 JSON + PNG export",
       "Natural-language animation instructions",
       "Spine 4.3 project ZIP export"
     ]
@@ -881,12 +881,11 @@ body.is-generating .chat-main .card-motion { position: static; }
 </style>
   
 
-  <script defer src="https://cdn.jsdelivr.net/npm/ag-psd@14.5.2/dist/bundle.js" crossorigin="anonymous"></script>
-  <script defer src="./layer-effects.js?v=1.0.0"></script>
+  
   <script defer src="./psd2json-import.js?v=1.0.0"></script>
+  <script defer src="./psd2spine-archive.js?v=1.0.0"></script>
   <script defer src="./planner-client.js?v=1.0.0"></script>
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
-  <script defer src="./source-composition.js?v=1.0.0"></script>
   <script defer src="./app.js?v=1.4.24"></script>
 </head>
 <body>
@@ -904,7 +903,7 @@ body.is-generating .chat-main .card-motion { position: static; }
     <section class="chat-welcome" id="chat-welcome" aria-label="Welcome">
       <div class="chat-mark">SA</div>
       <h1>Turn layered PSD artwork into Spine 4.3 animations</h1>
-      <p>Attach a layered PSD or PSB, or select one PSD2JSON JSON file with all exported PNG layers. You can also paste a direct Catbox link.</p>
+      <p>Paste a public PSD/PSB URL for cloud conversion with Adobe Photoshop API, or import an existing PSD2JSON JSON + PNG set.</p>
       <div class="chat-suggestions" aria-label="Example animation prompts">
         <span>Make the character wave naturally</span>
         <span>Create an idle breathing loop</span>
@@ -938,14 +937,14 @@ body.is-generating .chat-main .card-motion { position: static; }
         <div class="chat-attachment-row">
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             
-            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Catbox PSD or PSB link" placeholder="Catbox PSD/PSB link" style="min-width:0;flex:1 1 220px">
+            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Public PSD or PSB URL" placeholder="Public PSD/PSB URL (Cloud Photoshop)" style="min-width:0;flex:1 1 220px">
             <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD or PSB artwork">
-              <span>Add PSD / PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png" multiple><span id="file-name" hidden></span>
+              <span>Add PSD2JSON</span><input id="source-file" type="file" accept=".json,.png,application/json,image/png" multiple><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
           <div class="chat-actions">
-            <a id="download" class="button button-download" hidden>Download project</a>
+            <a id="source-download" class="button button-download" hidden>Download Spine JSON + images</a><a id="download" class="button button-download" hidden>Download animation project</a>
             <a id="catalog-link" class="catalog-link" hidden></a>
           </div>
         </div>
