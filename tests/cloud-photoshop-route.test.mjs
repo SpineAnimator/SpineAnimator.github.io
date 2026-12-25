@@ -129,5 +129,5 @@ test('UXP exporter rejects non-normal base blend modes even when clipping layers
   const script = read('photoshop/psd-to-spine-exporter.psjs');
   assert.ok(script.includes('if (blend !== "normal")'));
   assert.ok(script.includes('PSD_NON_NORMAL_BASE_BLEND_UNSUPPORTED'));
-  assert.doesNotMatch(script, /sourceLayers\\.length\\s*===\\s*1/);
+  assert.equal(script.includes('sourceLayers.length === 1'), false);
 });
