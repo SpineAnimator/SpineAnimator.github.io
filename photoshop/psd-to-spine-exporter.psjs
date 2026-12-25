@@ -87,7 +87,7 @@ function collectDescendantIds(group) {
   return ids;
 }
 
-async function collectUnitsTopToBottom(container, path, hierarchy, hidden, output) {
+async function collectUnitsTopToBottom(container, path, hierarchy, hierarchyIds, hidden, output) {
   const items = Array.from(container.layers || container);
   let pendingClips = [];
 
@@ -107,6 +107,9 @@ async function collectUnitsTopToBottom(container, path, hierarchy, hidden, outpu
       if (pendingClips.length)
         throw new Error("PSD_CLIPPING_STACK_INVALID: clipping layers cannot cross a group boundary.");
 
+      const groupIdentity = layer.id !== undefined && layer.id !== null
+        ? "layer:" + String(layer.id)
+        : "path:" + currentPath.join(".");
       const blend = normalizeBlend(layer.blendMode);
       const opacity = Number(layer.opacity === undefined ? 100 : layer.opacity);
       const descriptor = await descriptorOf(layer);
@@ -116,12 +119,14 @@ async function collectUnitsTopToBottom(container, path, hierarchy, hidden, outpu
       if (compositeGroup) {
         output.push({
           name, path: currentPath, paths: [currentPath],
-          hierarchy: hierarchy.concat(name), sourceLayerIds: collectDescendantIds(layer),
+          hierarchy: hierarchy.concat(name),
+          hierarchyIds: hierarchyIds.concat(groupIdentity),
+          sourceLayerIds: collectDescendantIds(layer),
           sourceBlendMode: String(layer.blendMode || "normal"),
           sourceOpacity: opacity, groupComposite: true, bounds: boundsOf(layer)
         });
       } else {
-        await collectUnitsTopToBottom(layer, currentPath, hierarchy.concat(name), hidden, output);
+        await collectUnitsTopToBottom(layer, currentPath, hierarchy.concat(name), hierarchyIds.concat(groupIdentity), hidden, output);
       }
       continue;
     }
@@ -144,6 +149,7 @@ async function collectUnitsTopToBottom(container, path, hierarchy, hidden, outpu
     output.push({
       name, path: currentPath, paths,
       hierarchy: hierarchy.slice(),
+      hierarchyIds: hierarchyIds.slice(),
       sourceLayerIds: sourceLayers.map((item) => String(item.id)),
       sourceBlendMode: String(layer.blendMode || "normal"),
       sourceOpacity: Number(layer.opacity === undefined ? 100 : layer.opacity),
@@ -200,7 +206,7 @@ async function main() {
   const folder = await uxp.storage.localFileSystem.getTemporaryFolder();
   const hidden = [];
   const unitsTopToBottom = [];
-  await collectUnitsTopToBottom(source, [], [], hidden, unitsTopToBottom);
+  await collectUnitsTopToBottom(source, [], [], [], hidden, unitsTopToBottom);
   const units = unitsTopToBottom.reverse();
   if (!units.length || units.length > MAX_LAYER_UNITS)
     throw new Error("PSD_VISIBLE_LAYER_UNITS_OUT_OF_RANGE: " + units.length);
@@ -224,6 +230,7 @@ async function main() {
       file: filename,
       index,
       hierarchy: unit.hierarchy,
+      hierarchyIds: unit.hierarchyIds,
       sourceLayerIds: unit.sourceLayerIds,
       sourceBlendMode: unit.sourceBlendMode,
       sourceOpacity: unit.sourceOpacity,

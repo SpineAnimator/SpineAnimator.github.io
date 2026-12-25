@@ -74,5 +74,50 @@ class PackagePhotoshopToSpineTests(unittest.TestCase):
             self.assertFalse((root / "rejected.zip").exists())
 
 
+    def test_duplicate_group_names_get_distinct_bones_by_source_group_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            width, height = 8, 8
+            first = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+            second = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+            for y in range(1, 3):
+                for x in range(1, 3):
+                    first.putpixel((x, y), (255, 0, 0, 255))
+            for y in range(4, 6):
+                for x in range(4, 6):
+                    second.putpixel((x, y), (0, 0, 255, 255))
+            first.save(root / "layer-0001.png")
+            second.save(root / "layer-0002.png")
+            Image.alpha_composite(first, second).save(root / "composite.png")
+            metadata = {
+                "schema": "symbiotyc.photoshop-uxp-export.v1",
+                "sourceName": "duplicate-groups.psd",
+                "canvas": {"width": width, "height": height},
+                "layers": [
+                    {
+                        "id": "first", "name": "First", "file": "layer-0001.png",
+                        "hierarchy": ["Effects"], "hierarchyIds": ["group-101"],
+                    },
+                    {
+                        "id": "second", "name": "Second", "file": "layer-0002.png",
+                        "hierarchy": ["Effects"], "hierarchyIds": ["group-202"],
+                    },
+                ],
+            }
+            (root / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+            output = root / "result.zip"
+            package(root, output, "c" * 64)
+            with zipfile.ZipFile(output) as archive:
+                skeleton = json.loads(archive.read("skeleton.json"))
+            self.assertEqual(
+                [bone["name"] for bone in skeleton["bones"]],
+                ["root", "Effects", "Effects_2"],
+            )
+            self.assertEqual(
+                [slot["bone"] for slot in skeleton["slots"]],
+                ["Effects", "Effects_2"],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
