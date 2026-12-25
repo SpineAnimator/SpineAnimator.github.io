@@ -539,59 +539,64 @@ jobs:
           echo "LIVE_PAGES_HTML_AND_JS_PASS $PUBLIC_PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "LIVE_SPINE_MASK_TOOL_PASS https://spineanimator.github.io/Spine-Mask-Tool/" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Browser E2E — reject non-semantic PNG segmentation
+      - name: Browser E2E — converter page and service fail-closed state
         shell: bash
         timeout-minutes: 8
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/spine-scripts-anatomy"
-          npm install --prefix "$RUNNER_TEMP/spine-scripts-anatomy" --no-audit --no-fund --silent playwright@1.56.1
+          mkdir -p "$RUNNER_TEMP/spine-scripts-converter-e2e"
+          npm install --prefix "$RUNNER_TEMP/spine-scripts-converter-e2e" --no-audit --no-fund --silent playwright@1.56.1
           CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           if [ -z "$CHROME_PATH" ]; then
-            "$RUNNER_TEMP/spine-scripts-anatomy/node_modules/.bin/playwright" install chromium
+            "$RUNNER_TEMP/spine-scripts-converter-e2e/node_modules/.bin/playwright" install chromium
           fi
           export CHROME_PATH
-          cat > "$RUNNER_TEMP/spine-scripts-anatomy/anatomy-gate.mjs" <<'NODE'
+          cat > "$RUNNER_TEMP/spine-scripts-converter-e2e/converter-e2e.mjs" <<'NODE'
           import assert from 'node:assert/strict';
           import { chromium } from 'playwright';
           const opts={headless:true,args:['--no-sandbox','--disable-dev-shm-usage']};
           if(process.env.CHROME_PATH)opts.executablePath=process.env.CHROME_PATH;
           const browser=await chromium.launch(opts),page=await browser.newPage();
-          const errors=[],apiRequests=[];
+          const errors=[],jobRequests=[];
           page.on('pageerror',e=>errors.push(e.message));
-          page.on('request',r=>{if(/spine-plan-api|spine-generator|spine-studio/.test(r.url()))apiRequests.push(r.url());});
+          page.on('request',r=>{if(r.url().includes('/api/jobs'))jobRequests.push(r.url());});
           try{
-            const response=await page.goto('https://spineanimator.github.io/spine-scripts/?anatomy-gate='+Date.now(),{waitUntil:'domcontentloaded',timeout:60000});
+            const response=await page.goto('https://spineanimator.github.io/spine-scripts/?converter-e2e='+Date.now(),{waitUntil:'domcontentloaded',timeout:60000});
             assert.equal(response.status(),200);
-            await page.waitForSelector('#sourceFile');
-            const png=await page.evaluate(async()=>{
-              const c=document.createElement('canvas');c.width=64;c.height=64;
-              const x=c.getContext('2d');x.fillStyle='#d8a078';x.beginPath();x.ellipse(32,32,17,25,0,0,Math.PI*2);x.fill();
-              const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
-              return [...new Uint8Array(await blob.arrayBuffer())];
-            });
-            await page.locator('#sourceFile').setInputFiles({name:'character.png',mimeType:'image/png',buffer:Buffer.from(png)});
-            await page.waitForFunction(()=>document.querySelector('#previewState')?.textContent==='ANATOMY PIPELINE REQUIRED',{timeout:30000});
+            await page.waitForSelector('#source-url');
+            await page.waitForFunction(()=>{
+              const label=document.querySelector('#service-label')?.textContent||'';
+              return label && !/Checking/i.test(label);
+            },{timeout:30000});
             const result=await page.evaluate(()=>({
-              state:document.querySelector('#previewState')?.textContent,
-              warning:document.querySelector('#layerWarning')?.textContent,
-              rows:document.querySelectorAll('#layerList .layer-item').length,
-              downloadDisabled:document.querySelector('#downloadPsd')?.disabled,
-              animateDisabled:document.querySelector('#animate')?.disabled,
-              dimensions:document.querySelector('#previewDimensions')?.textContent
+              sourceType:document.querySelector('#source-url')?.type,
+              convertDisabled:document.querySelector('#convert')?.disabled,
+              service:document.querySelector('#service-label')?.textContent||'',
+              status:document.querySelector('#status')?.textContent||'',
+              disclosure:Array.from(document.querySelectorAll('.help')).map(x=>x.textContent).join(' '),
+              parserScripts:Array.from(document.scripts).map(x=>x.src).filter(x=>/ag-psd/i.test(x))
             }));
-            assert.equal(result.state,'ANATOMY PIPELINE REQUIRED');
-            assert.match(result.warning,/named anatomical parts/i);
-            assert.equal(result.rows,0,'Generic visual regions must not be presented as anatomical layers');
-            assert.equal(result.downloadDisabled,true,'Unreviewed PNG must not export as layered PSD');
-            assert.equal(result.animateDisabled,true,'Unreviewed PNG must not enter the animation planner');
-            assert.deepEqual(apiRequests,[],'Unapproved PNG must not be sent to downstream animation APIs');
+            assert.equal(result.sourceType,'url');
+            assert.match(result.disclosure,/temporary public GitHub Release asset during processing/i);
+            assert.match(result.disclosure,/deleted after Photoshop finishes/i);
+            assert.match(result.disclosure,/only files you are authorized to publish/i);
+            if(/Adobe Photoshop API disabled/i.test(result.service)){
+              assert.equal(result.convertDisabled,true,'Disabled Adobe API must keep Convert disabled');
+              assert.match(result.status,/Adobe Photoshop API is disabled/i);
+            }else if(/Adobe API enabled/i.test(result.service)){
+              assert.equal(result.convertDisabled,false,'Enabled Adobe API should unlock Convert');
+            }else{
+              assert.equal(result.convertDisabled,true,'Unavailable service must fail closed');
+              assert.match(result.service,/unavailable/i);
+            }
+            assert.deepEqual(result.parserScripts,[],'No browser PSD parser may load');
+            assert.deepEqual(jobRequests,[],'Page load must not submit a conversion job');
             assert.deepEqual(errors,[],'No browser runtime errors are allowed');
-            console.log('SPINE_SCRIPTS_ANATOMY_GATE_PASS '+JSON.stringify(result));
+            console.log('SPINE_SCRIPTS_CONVERTER_E2E_PASS '+JSON.stringify(result));
           }finally{await browser.close();}
           NODE
-          node --check "$RUNNER_TEMP/spine-scripts-anatomy/anatomy-gate.mjs"
-          node "$RUNNER_TEMP/spine-scripts-anatomy/anatomy-gate.mjs"
+          node --check "$RUNNER_TEMP/spine-scripts-converter-e2e/converter-e2e.mjs"
+          node "$RUNNER_TEMP/spine-scripts-converter-e2e/converter-e2e.mjs"
 
       - name: Browser E2E — live multi-object Make Mask and weighted Mesh
         shell: bash
