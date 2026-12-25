@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+const playwrightModule = process.env.PLAYWRIGHT_MODULE || 'playwright';
+const { chromium } = await import(playwrightModule);
 
 const baseURL = process.env.SPINE_SITE_TEST_URL || 'http://127.0.0.1:8765/';
 const workerBase = 'https://spine-psd-converter.spine-animator-f8692224.workers.dev';
@@ -75,6 +76,7 @@ try {
   await page.locator('#generate').click();
   await page.waitForFunction(() =>
     document.querySelector('#status')?.textContent.includes('Direct file upload path verified.'),
+    null,
     { timeout: 15000 }
   );
   assert.equal(seen.create, true, 'browser did not create a binary upload session');
