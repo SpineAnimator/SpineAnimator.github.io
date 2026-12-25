@@ -10,8 +10,8 @@ const fs = require("fs");
 const MAX_LAYER_UNITS = 250;
 const ADJUSTMENT_KINDS = [
   "adjustment", "levels", "curves", "brightness", "hue", "selectivecolor",
-  "channelmixer", "gradientmap", "photofilter", "colorbalance", "exposure",
-  "blackwhite", "vibrance", "invert", "posterize", "threshold"
+  "channelmixer", "gradientmap", "photofilter", "colorbalance", "colorlookup", "exposure",
+  "blackwhite", "vibrance", "invert", "posterize", "threshold", "clarity", "grain"
 ];
 
 function isGroup(layer) {
@@ -25,7 +25,16 @@ function normalizeBlend(value) {
 }
 
 function isAdjustment(layer) {
-  const kind = String(layer.kind || "").toLowerCase().replace(/[^a-z]/g, "");
+  let kind;
+  try {
+    kind = String(layer.kind || "").toLowerCase().replace(/[^a-z]/g, "");
+  } catch (error) {
+    const detail = String(error && error.message || error).slice(0, 180);
+    throw new Error(
+      "PSD_LAYER_KIND_UNREADABLE: " + String(layer.name || layer.id) +
+      (detail ? ": " + detail : "")
+    );
+  }
   return ADJUSTMENT_KINDS.some((token) => kind.includes(token));
 }
 
