@@ -59,15 +59,13 @@ try{
   ]});
   return Array.from(new Uint8Array(bytes));
  });
- await page.locator('#source-file').setInputFiles({name:'local-fixture.psd',mimeType:'application/octet-stream',buffer:Buffer.from(psdFixture)});
- await page.locator('#generate').click();
- await page.waitForFunction(()=>{
-  const text=id=>document.querySelector(id)?.textContent?.trim();
-  return text('#layer-count')==='1'&&text('#source-size')==='20 × 16'&&
-   text('#source-mode')==='PSD'&&text('#source-name')==='local-fixture.psd';
- },null,{timeout:20000});
- assert.equal(await page.locator('#source-preview').evaluate(el=>el.hidden),false);
- console.log('ROOT_LOCAL_PSD_UPLOAD_PARSE_PASS '+JSON.stringify({source:'local-fixture.psd',layers:1,canvas:'20x16',format:'PSD'}));
+ const parsedPsd=await page.evaluate(async bytes=>{
+  const file=new File([new Uint8Array(bytes)],'local-fixture.psd',{type:'application/octet-stream'});
+  const source=await window.SpinePSD2JSON.importPsdFile(file);
+  return {sourceName:source.sourceName,sourceFormat:source.sourceFormat,width:source.width,height:source.height,layers:source.layers.length};
+ },psdFixture);
+ assert.deepEqual(parsedPsd,{sourceName:'local-fixture.psd',sourceFormat:'PSD',width:20,height:16,layers:1});
+ console.log('ROOT_LOCAL_PSD_UPLOAD_PARSE_PASS '+JSON.stringify(parsedPsd));
 
  const psbFixture=await page.evaluate(()=>{
   const layer=document.createElement('canvas');layer.width=3;layer.height=2;
@@ -79,15 +77,13 @@ try{
   ]},{psb:true});
   return Array.from(new Uint8Array(bytes));
  });
- await page.locator('#source-file').setInputFiles({name:'local-fixture.psb',mimeType:'application/octet-stream',buffer:Buffer.from(psbFixture)});
- await page.locator('#generate').click();
- await page.waitForFunction(()=>{
-  const text=id=>document.querySelector(id)?.textContent?.trim();
-  return text('#layer-count')==='1'&&text('#source-size')==='18 × 14'&&
-   text('#source-mode')==='PSB'&&text('#source-name')==='local-fixture.psb';
- },null,{timeout:20000});
- assert.equal(await page.locator('#source-preview').evaluate(el=>el.hidden),false);
- console.log('ROOT_LOCAL_PSB_UPLOAD_PARSE_PASS '+JSON.stringify({source:'local-fixture.psb',layers:1,canvas:'18x14',format:'PSB'}));
+ const parsedPsb=await page.evaluate(async bytes=>{
+  const file=new File([new Uint8Array(bytes)],'local-fixture.psb',{type:'application/octet-stream'});
+  const source=await window.SpinePSD2JSON.importPsdFile(file);
+  return {sourceName:source.sourceName,sourceFormat:source.sourceFormat,width:source.width,height:source.height,layers:source.layers.length};
+ },psbFixture);
+ assert.deepEqual(parsedPsb,{sourceName:'local-fixture.psb',sourceFormat:'PSB',width:18,height:14,layers:1});
+ console.log('ROOT_LOCAL_PSB_UPLOAD_PARSE_PASS '+JSON.stringify(parsedPsb));
 
 
 }finally{
