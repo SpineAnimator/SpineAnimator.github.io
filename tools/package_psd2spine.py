@@ -173,7 +173,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
     prepared: list[dict[str, Any]] = []
     manifest_layers: list[dict[str, Any]] = []
     duplicate_hashes: dict[str, str] = {}
-    alpha_masks: list[tuple[str, Image.Image]] = []
+    bounds_by_id: list[tuple[str, dict[str, int]]] = []
 
     for index, raw in enumerate(raw_layers):
         layer_id = str(raw.get("id", ""))
