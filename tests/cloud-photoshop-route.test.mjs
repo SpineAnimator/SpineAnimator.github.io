@@ -35,6 +35,7 @@ test('UXP exporter uses Photoshop DOM and writes named plugin-temp outputs', () 
 
 test('Ubuntu CI calls Photoshop API v2 and produces a validated Spine source ZIP', () => {
   const workflow = read('.github/workflows/psd-to-spine.yml');
+  const runner = read('scripts/run-adobe-photoshop.mjs');
   assert.match(workflow, /runs-on:\s*ubuntu-24\.04/);
   assert.match(workflow, /ADOBE_CLIENT_ID/);
   assert.match(workflow, /ADOBE_CLIENT_SECRET/);
@@ -48,6 +49,6 @@ test('the package contract preserves source bounds, alpha statistics and composi
   const packager = read('tools/package_psd2spine.py');
   assert.match(packager, /alphaStats/);
   assert.match(packager, /layers_manifest\.json/);
-  assert.match(packager, /mean_absolute_error/);
+  assert.match(packager, /meanAbsoluteError/);
   assert.match(packager, /0\.95/);
 });
