@@ -67,7 +67,8 @@ await page.route(workerBase + '/**', async route => {
 });
 
 try {
-  await page.goto(baseURL, { waitUntil: 'networkidle' });
+  await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
+  await page.locator('#generate').waitFor({ state: 'visible' });
   const file = Buffer.concat([Buffer.from('8BPS'), Buffer.alloc(22)]);
   await page.locator('#source-file').setInputFiles({
     name: 'fixture.psd', mimeType: 'application/octet-stream', buffer: file
