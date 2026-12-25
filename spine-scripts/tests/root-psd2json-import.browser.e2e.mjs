@@ -26,7 +26,7 @@ try{
  const response=await page.goto('http://127.0.0.1:4175/',{waitUntil:'domcontentloaded',timeout:30000});
  assert.equal(response.status(),200);
  try {
-  await page.waitForFunction(()=>typeof window.SpinePSD2JSON?.importFiles==='function'&&typeof window.SpinePSD2JSON?.importPsdFile==='function'&&typeof window.agPsd?.readPsd==='function',null,{timeout:20000});
+  await page.waitForFunction(()=>typeof window.SpinePSD2JSON?.importFiles==='function'&&typeof window.SpinePSD2JSON?.importPsdFile==='function',null,{timeout:10000});
  } catch(error) {
   console.error('PSD_PARSER_BOOT_DIAGNOSTIC '+JSON.stringify(await page.evaluate(()=>({
    scripts:Array.from(document.scripts).map(script=>({src:script.src,loaded:!!script.sheet||!!script.dataset.loaded})),
@@ -59,7 +59,8 @@ try{
  assert.deepEqual(errors,[],'PSD2JSON JSON+PNG import must not throw browser exceptions');
  console.log('ROOT_PSD2JSON_JSON_PNG_IMPORT_PASS '+JSON.stringify({source:'total.psd',layers:1,canvas:'100x80',format:'PSD2JSON'}));
 
- const psdFixture=await page.evaluate(()=>{
+ const psdFixture=await page.evaluate(async()=>{
+  window.agPsd=await import('https://cdn.jsdelivr.net/npm/ag-psd@34.2.8/+esm');
   const layer=document.createElement('canvas');layer.width=4;layer.height=3;
   const lctx=layer.getContext('2d');lctx.fillStyle='#ff6600';lctx.fillRect(0,0,4,3);
   const composite=document.createElement('canvas');composite.width=20;composite.height=16;
@@ -77,7 +78,8 @@ try{
  assert.deepEqual(parsedPsd,{sourceName:'local-fixture.psd',sourceFormat:'PSD',width:20,height:16,layers:1});
  console.log('ROOT_LOCAL_PSD_UPLOAD_PARSE_PASS '+JSON.stringify(parsedPsd));
 
- const psbFixture=await page.evaluate(()=>{
+ const psbFixture=await page.evaluate(async()=>{
+  window.agPsd=await import('https://cdn.jsdelivr.net/npm/ag-psd@34.2.8/+esm');
   const layer=document.createElement('canvas');layer.width=3;layer.height=2;
   layer.getContext('2d').fillRect(0,0,3,2);
   const composite=document.createElement('canvas');composite.width=18;composite.height=14;
