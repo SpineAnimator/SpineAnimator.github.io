@@ -1,0 +1,208 @@
+name: Cloud Photoshop PSD to Spine package
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: Public HTTPS PSD/PSB URL (optional; site jobs are claimed from the queue)
+        required: false
+        type: string
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: spine-cloud-photoshop-queue
+  cancel-in-progress: false
+
+jobs:
+  convert:
+    if: ${{ secrets.ADOBE_CLIENT_ID != '' && secrets.ADOBE_CLIENT_SECRET != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ADOBE_CLIENT_ID: ${{ secrets.ADOBE_CLIENT_ID }}
+      ADOBE_CLIENT_SECRET: ${{ secrets.ADOBE_CLIENT_SECRET }}
+      WORKER_API: https://spine-psd-converter.spine-animator-f8692224.workers.dev
+      OIDC_AUDIENCE: 2spine-psd-converter
+    steps:
+      - name: Checkout converter
+        uses: actions/checkout@v4
+
+      - name: Set up Node and Python
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install image package dependency
+        run: python -m pip install --disable-pip-version-check "Pillow==11.1.0"
+
+      - name: Claim a queued website job or use manual URL
+        id: source
+        env:
+          SOURCE_URL_INPUT: ${{ inputs.source_url }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SOURCE_URL_INPUT" ]; then
+            JOB_ID="$(node -e "process.stdout.write(require('node:crypto').randomUUID().replace(/-/g,''))")"
+            SOURCE_URL="$SOURCE_URL_INPUT"
+            QUEUED=false
+          else
+            OIDC_JSON="$(curl --fail --silent --show-error \
+              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=$OIDC_AUDIENCE")"
+            OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
+            CLAIM="$(curl --fail --silent --show-error -X POST \
+              -H "Authorization: Bearer $OIDC_TOKEN" \
+              -H "Content-Type: application/json" \
+              "$WORKER_API/internal/claim")"
+            JOB_ID="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.job?.jobId||'')" "$CLAIM")"
+            SOURCE_URL="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.job?.sourceUrl||'')" "$CLAIM")"
+            if [ -z "$JOB_ID" ]; then
+              echo "has_job=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            QUEUED=true
+          fi
+          node --input-type=module -e "import {validateSourceUrl} from './scripts/run-adobe-photoshop.mjs'; validateSourceUrl(process.argv[1])" "$SOURCE_URL"
+          echo "has_job=true" >> "$GITHUB_OUTPUT"
+          echo "job_id=$JOB_ID" >> "$GITHUB_OUTPUT"
+          echo "source_url=$SOURCE_URL" >> "$GITHUB_OUTPUT"
+          echo "queued=$QUEUED" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify original PSD on Ubuntu
+        if: steps.source.outputs.has_job == 'true'
+        id: input
+        env:
+          SOURCE_URL: ${{ steps.source.outputs.source_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/psd-source"
+          curl --fail --location --retry 3 --retry-all-errors \
+            --connect-timeout 20 --max-time 300 --max-filesize 536870912 \
+            --output "$RUNNER_TEMP/psd-source/source.psd" \
+            --write-out '%{url_effective}' "$SOURCE_URL" > "$RUNNER_TEMP/psd-source/effective-url.txt"
+          node --input-type=module <<'NODE'
+          import { readFile, writeFile } from 'node:fs/promises';
+          import { createHash } from 'node:crypto';
+          const file = await readFile(process.env.RUNNER_TEMP + '/psd-source/source.psd');
+          if (file.length < 26 || file.length > 536870912 || file.toString('ascii', 0, 4) !== '8BPS')
+            throw new Error('PSD_SOURCE_INVALID: the downloaded file is not a valid PSD/PSB.');
+          const version = file.readUInt16BE(4);
+          if (![1, 2].includes(version)) throw new Error('PSD_VERSION_UNSUPPORTED');
+          const sha = createHash('sha256').update(file).digest('hex');
+          const effectiveUrl = (await readFile(process.env.RUNNER_TEMP + '/psd-source/effective-url.txt', 'utf8')).trim();
+          const { validateSourceUrl } = await import('./scripts/run-adobe-photoshop.mjs');
+          validateSourceUrl(effectiveUrl);
+          await writeFile(process.env.RUNNER_TEMP + '/psd-source/source.sha256', sha);
+          await writeFile(process.env.RUNNER_TEMP + '/psd-source/effective-url.txt', effectiveUrl);
+          console.log('Verified PSD bytes:', file.length, 'SHA-256:', sha);
+          NODE
+          echo "source_sha256=$(cat "$RUNNER_TEMP/psd-source/source.sha256")" >> "$GITHUB_OUTPUT"
+          echo "effective_url=$(cat "$RUNNER_TEMP/psd-source/effective-url.txt")" >> "$GITHUB_OUTPUT"
+
+      - name: Execute UXP exporter in Adobe Photoshop API v2
+        if: steps.source.outputs.has_job == 'true'
+        env:
+          PSD_SOURCE_URL: ${{ steps.input.outputs.effective_url }}
+          PSD_OUTPUT_DIR: ${{ runner.temp }}/photoshop-output
+        run: |
+          set -euo pipefail
+          node scripts/run-adobe-photoshop.mjs \
+            --source-url "$PSD_SOURCE_URL" \
+            --output-dir "$PSD_OUTPUT_DIR" \
+            --uxp-script photoshop/psd-to-spine-exporter.psjs
+
+      - name: Build Spine 4.3 JSON and images package with parity gate
+        if: steps.source.outputs.has_job == 'true'
+        env:
+          SOURCE_SHA256: ${{ steps.input.outputs.source_sha256 }}
+        run: |
+          set -euo pipefail
+          python tools/package_psd2spine.py \
+            "$RUNNER_TEMP/photoshop-output" \
+            "$RUNNER_TEMP/psd2spine-source.zip" \
+            --source-sha256 "$SOURCE_SHA256" \
+            --minimum-parity 0.95
+          test -s "$RUNNER_TEMP/psd2spine-source.zip"
+
+      - name: Publish the validated ZIP as a public Release asset
+        if: steps.source.outputs.has_job == 'true'
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          JOB_ID: ${{ steps.source.outputs.job_id }}
+        run: |
+          set -euo pipefail
+          TAG="psd2spine-$JOB_ID"
+          gh release create "$TAG" "$RUNNER_TEMP/psd2spine-source.zip" \
+            --repo "$GH_REPO" \
+            --title "PSD to Spine package $JOB_ID" \
+            --notes "Validated Adobe Photoshop API v2 / UXP export. Source PSD is not included."
+          RESULT_URL="https://github.com/$GH_REPO/releases/download/$TAG/psd2spine-source.zip"
+          echo "result_url=$RESULT_URL" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Update website job with validated result
+        if: steps.source.outputs.has_job == 'true' && steps.source.outputs.queued == 'true'
+        env:
+          JOB_ID: ${{ steps.source.outputs.job_id }}
+          RESULT_URL: ${{ steps.publish.outputs.result_url }}
+          SOURCE_SHA256: ${{ steps.input.outputs.source_sha256 }}
+          ZIP_PATH: ${{ runner.temp }}/psd2spine-source.zip
+        run: |
+          set -euo pipefail
+          OIDC_JSON="$(curl --fail --silent --show-error \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE")"
+          OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
+          RESULT_SHA256="$(sha256sum "$ZIP_PATH" | cut -d' ' -f1)"
+          SUMMARY="$(python - "$ZIP_PATH" <<'PY'
+          import json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              manifest=json.loads(archive.read('layers_manifest.json'))
+          result={
+              "layerCount": manifest["layerCount"],
+              "canvas": manifest["source"]["canvas"],
+              "compositionParity": manifest["validation"]["compositionParity"]
+          }
+          print(json.dumps(result))
+          PY
+          )"
+          BODY="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,resultUrl:process.env.RESULT_URL,sourceSha256:process.env.SOURCE_SHA256,resultSha256:process.env.RESULT_SHA256,layerCount:x.layerCount,canvas:x.canvas,compositionParity:x.compositionParity}))" "$SUMMARY")"
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $OIDC_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data "$BODY" "$WORKER_API/internal/complete"
+
+      - name: Mark queued website job failed if conversion failed
+        if: failure() && steps.source.outputs.queued == 'true' && steps.source.outputs.job_id != ''
+        env:
+          JOB_ID: ${{ steps.source.outputs.job_id }}
+        run: |
+          set +e
+          OIDC_JSON="$(curl --fail --silent --show-error \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE")"
+          OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
+          BODY="$(node -e "process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,error:{code:'CONVERSION_FAILED',message:'Adobe Photoshop conversion or validation failed. See the private GitHub Actions run log.'}}))")"
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $OIDC_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data "$BODY" "$WORKER_API/internal/fail" || true
+
+      - name: Retain the package as a CI artifact
+        if: success() && steps.source.outputs.has_job == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: psd2spine-source-${{ steps.source.outputs.job_id }}
+          path: ${{ runner.temp }}/psd2spine-source.zip
+          if-no-files-found: error
+          retention-days: 14
