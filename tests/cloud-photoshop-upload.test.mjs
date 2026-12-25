@@ -73,7 +73,7 @@ test('chunked PSD upload creates a queued Cloud Photoshop job without requiring 
   const completed = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/complete', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: '{}'
+    body: JSON.stringify({ uploadedParts: [0] })
   }), env);
   assert.equal(completed.status, 202);
   const jobView = await completed.json();
