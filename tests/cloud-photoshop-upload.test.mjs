@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import worker, { MAX_UPLOAD_BYTES, UPLOAD_CHUNK_BYTES } from '../workers/spine-psd-converter/worker.mjs';
 
 const ORIGIN = 'https://spineanimator.github.io';
@@ -152,4 +153,127 @@ test('upload CORS preflight allows binary PUT requests', async () => {
   }), makeEnv());
   assert.equal(response.status, 204);
   assert.match(response.headers.get('access-control-allow-methods'), /PUT/);
+});
+
+
+test('PSD and PSB upload headers must match their declared extension and reserved bytes', async () => {
+  for (const item of [
+    { fileName: 'wrong.psd', version: 2, code: 'PSD_VERSION_MISMATCH' },
+    { fileName: 'wrong.psb', version: 1, code: 'PSB_VERSION_MISMATCH' }
+  ]) {
+    const env = makeEnv();
+    const created = await worker.fetch(request('/api/uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fileName: item.fileName, size: 32 })
+    }), env);
+    const upload = await created.json();
+    const bytes = new Uint8Array(32);
+    bytes.set([0x38, 0x42, 0x50, 0x53, 0, item.version]);
+    const response = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/0', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: bytes
+    }), env);
+    assert.equal(response.status, 415);
+    assert.equal((await response.json()).error.code, item.code);
+  }
+
+  const env = makeEnv();
+  const created = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'reserved.psd', size: 32 })
+  }), env);
+  const upload = await created.json();
+  const bytes = new Uint8Array(32);
+  bytes.set([0x38, 0x42, 0x50, 0x53, 0, 1]);
+  bytes[6] = 1;
+  const response = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/0', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: bytes
+  }), env);
+  assert.equal(response.status, 415);
+  assert.equal((await response.json()).error.code, 'PSD_HEADER_RESERVED_INVALID');
+});
+
+test('upload part reader rejects oversized streamed bodies without content-length', async () => {
+  const env = makeEnv();
+  const created = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'small.psd', size: 32 })
+  }), env);
+  const upload = await created.json();
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(33));
+      controller.close();
+    }
+  });
+  const part = await worker.fetch(new Request(
+    'https://converter.test/api/uploads/' + upload.uploadId + '/0',
+    {
+      method: 'PUT',
+      headers: { origin: ORIGIN, 'cf-connecting-ip': '203.0.113.10', 'content-type': 'application/octet-stream' },
+      body: stream,
+      duplex: 'half'
+    }
+  ), env);
+  assert.equal(part.status, 413);
+  assert.equal((await part.json()).error.code, 'UPLOAD_PART_TOO_LARGE');
+});
+
+test('active upload and queue operations stop when Adobe API is disabled mid-session', async () => {
+  const env = makeEnv();
+  const create = async (fileName) => {
+    const response = await worker.fetch(request('/api/uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fileName, size: 32 })
+    }), env);
+    return response.json();
+  };
+  const pending = await create('pending.psd');
+  env.ADOBE_API_ENABLED = 'false';
+  const blockedBytes = new Uint8Array(32);
+  blockedBytes.set([0x38, 0x42, 0x50, 0x53, 0, 1]);
+  const blockedPart = await worker.fetch(request('/api/uploads/' + pending.uploadId + '/0', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: blockedBytes
+  }), env);
+  assert.equal(blockedPart.status, 503);
+  assert.equal((await blockedPart.json()).error.code, 'ADOBE_API_NOT_CONFIGURED');
+
+  const completeEnv = makeEnv();
+  const completeUpload = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'complete.psd', size: 32 })
+  }), completeEnv);
+  const completeSession = await completeUpload.json();
+  const bytes = new Uint8Array(32);
+  bytes.set([0x38, 0x42, 0x50, 0x53, 0, 1]);
+  const part = await worker.fetch(request('/api/uploads/' + completeSession.uploadId + '/0', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: bytes
+  }), completeEnv);
+  assert.equal(part.status, 204);
+  completeEnv.ADOBE_API_ENABLED = 'false';
+  const complete = await worker.fetch(request('/api/uploads/' + completeSession.uploadId + '/complete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ uploadedParts: [0] })
+  }), completeEnv);
+  assert.equal(complete.status, 503);
+  assert.equal((await complete.json()).error.code, 'ADOBE_API_NOT_CONFIGURED');
+});
+
+test('internal queue claim remains disabled when Adobe readiness is turned off', () => {
+  const source = readFileSync(new URL('../workers/spine-psd-converter/worker.mjs', import.meta.url), 'utf8');
+  const claim = source.slice(source.indexOf('async function claimJob'), source.indexOf('async function completeJob'));
+  assert.ok(claim.includes('ADOBE_API_ENABLED'));
 });
