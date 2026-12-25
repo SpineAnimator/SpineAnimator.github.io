@@ -151,7 +151,7 @@ jobs:
           else
             echo "psd_changed=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Exercise PSD2JSON JSX JSON plus PNG import in Chromium
+      - name: Exercise local PSD/PSB and PSD2JSON imports in Chromium
         if: steps.changed-scope.outputs.psd_changed == 'true'
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
