@@ -220,6 +220,7 @@
             <label class="field-label" for="source-url">PSD / PSB file URL</label>
             <input class="url-input" id="source-url" name="sourceUrl" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://files.example.com/artwork.psd" required>
             <p class="help">Supported: direct <code>.psd</code> / <code>.psb</code>, public Google Drive file links, or <code>storage.to</code>. The server downloads the source; the browser never parses PSD bytes.</p>
+            <p class="help"><strong>Public source staging:</strong> To ensure Photoshop renders the exact bytes verified by Ubuntu, the source PSD/PSB is copied to a temporary public GitHub Release asset during processing and deleted after Photoshop finishes. The final ZIP remains public. Interrupted jobs are cleaned up after the 60-minute retention window. Submit only files you are authorized to publish.</p>
             <div class="button-row">
               <button class="button" id="convert" type="submit" disabled>Convert to Spine package</button>
               <button class="button secondary" id="reset" type="button">Reset</button>
@@ -236,8 +237,8 @@
         <div class="panel-head"><span id="pipeline-heading">02 / CONVERSION PIPELINE</span><small>FAIL-CLOSED</small></div>
         <div class="panel-body">
           <ol class="pipeline">
-            <li><span class="step-no">01</span><div><div class="step-title">Fetch original PSD</div><div class="step-copy">Ubuntu downloads the URL, checks the PSD/PSB signature, size and SHA-256.</div></div></li>
-            <li><span class="step-no">02</span><div><div class="step-title">Adobe Photoshop API v2</div><div class="step-copy">The UXP <code>.psjs</code> script runs inside Photoshop, not in the browser or on Linux.</div></div></li>
+            <li><span class="step-no">01</span><div><div class="step-title">Fetch original PSD</div><div class="step-copy">Ubuntu validates HTTPS redirects and public DNS, pins the source host, then checks the PSD/PSB signature, size and SHA-256.</div></div></li>
+            <li><span class="step-no">02</span><div><div class="step-title">Adobe Photoshop API v2</div><div class="step-copy">Ubuntu stages the exact verified bytes in a temporary public GitHub Release asset, calls Adobe Photoshop API v2, then deletes the source asset after rendering. The UXP <code>.psjs</code> script runs inside Photoshop, not in the browser or on Linux.</div></div></li>
             <li><span class="step-no">03</span><div><div class="step-title">Render separate layer PNGs</div><div class="step-copy">Visible layer units, masks, effects and Smart Objects are rasterized by Photoshop.</div></div></li>
             <li><span class="step-no">04</span><div><div class="step-title">Composition parity gate</div><div class="step-copy">Ubuntu rebuilds the composite and requires at least 95% pixel agreement.</div></div></li>
             <li><span class="step-no">05</span><div><div class="step-title">Build Spine package</div><div class="step-copy"><code>psd2json.json</code>, <code>layers_manifest.json</code>, <code>composite.png</code> and <code>images/*.png</code>.</div></div></li>
@@ -265,6 +266,6 @@
       </section>
     </section>
   </main>
-  <footer>SPINE ANIMATOR · CLOUD PHOTOSHOP UXP · SPINE 4.3 PACKAGE · ORIGINAL PSD IS NOT INCLUDED IN THE OUTPUT ZIP</footer>
+  <footer>SPINE ANIMATOR · CLOUD PHOTOSHOP UXP · SPINE 4.3 PACKAGE · SOURCE PSD/PSB TEMPORARILY PUBLIC DURING RENDER, DELETED AFTERWARD OR AFTER 60-MINUTE RETENTION · NOT INCLUDED IN FINAL ZIP</footer>
 </body>
 </html>
