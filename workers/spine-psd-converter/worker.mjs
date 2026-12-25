@@ -202,7 +202,7 @@ async function createUpload(request, env, origin) {
   try { body = await request.json(); }
   catch { return responseJson({ error: { code: "INVALID_JSON", message: "Upload metadata must be JSON." } }, 400, origin); }
   const name = String(body.fileName || "").replace(/\\/g, "/").split("/").pop();
-  const extension = name.toLowerCase().match(/\\.(psd|psb)$/)?.[1];
+  const extension = name.toLowerCase().match(/\.(psd|psb)$/)?.[1];
   const size = Number(body.size);
   if (!extension || !Number.isSafeInteger(size) || size < 26)
     return responseJson({ error: { code: "UPLOAD_METADATA_INVALID", message: "Select a valid PSD or PSB file." } }, 400, origin);
@@ -234,7 +234,7 @@ async function createUpload(request, env, origin) {
 async function uploadPart(request, env, uploadId, partIndex, origin) {
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED" } }, 403, origin);
-  if (!/^[a-f0-9]{32}$/.test(uploadId) || !/^\\d{1,3}$/.test(String(partIndex)))
+  if (!/^[a-f0-9]{32}$/.test(uploadId) || !/^\d{1,3}$/.test(String(partIndex)))
     return responseJson({ error: { code: "UPLOAD_ID_INVALID" } }, 400, origin);
   const upload = await getUpload(env, uploadId);
   if (!upload || upload.status !== "uploading")
@@ -515,10 +515,10 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/api/uploads")
       return createUpload(request, env, origin);
-    const uploadPartMatch = url.pathname.match(/^\\/api\\/uploads\\/([a-f0-9]{32})\\/(\\d+)$/);
+    const uploadPartMatch = url.pathname.match(/^\/api\/uploads\/([a-f0-9]{32})\/(\d+)$/);
     if (request.method === "PUT" && uploadPartMatch)
       return uploadPart(request, env, uploadPartMatch[1], uploadPartMatch[2], origin);
-    const uploadCompleteMatch = url.pathname.match(/^\\/api\\/uploads\\/([a-f0-9]{32})\\/complete$/);
+    const uploadCompleteMatch = url.pathname.match(/^\/api\/uploads\/([a-f0-9]{32})\/complete$/);
     if (request.method === "POST" && uploadCompleteMatch)
       return completeUpload(request, env, uploadCompleteMatch[1], origin);
     if (request.method === "POST" && url.pathname === "/api/jobs")
@@ -529,7 +529,7 @@ export default {
     const downloadMatch = url.pathname.match(/^\/api\/jobs\/([a-f0-9]{32})\/download$/);
     if (request.method === "GET" && downloadMatch)
       return downloadJob(request, env, downloadMatch[1], origin);
-    const internalSourceMatch = url.pathname.match(/^\\/internal\\/source\\/([a-f0-9]{32})$/);
+    const internalSourceMatch = url.pathname.match(/^\/internal\/source\/([a-f0-9]{32})$/);
     if (request.method === "GET" && internalSourceMatch) {
       try { return await downloadUploadedSource(request, env, internalSourceMatch[1]); }
       catch (error) { return Response.json({ error: String(error.message || error) }, { status: 401 }); }
