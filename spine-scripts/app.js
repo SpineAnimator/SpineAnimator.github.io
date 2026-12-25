@@ -42,8 +42,8 @@
   }
 
   async function sha256(bytes) {
-    if (!crypto?.subtle) throw new Error('Secure SHA-256 verification is unavailable in this browser.');
-    return hex(await crypto.subtle.digest('SHA-256', bytes));
+    if (!window.crypto?.subtle) throw new Error('Secure SHA-256 verification is unavailable in this browser.');
+    return hex(await window.crypto.subtle.digest('SHA-256', bytes));
   }
 
   function verifyPackage(source, job, digest) {
@@ -52,16 +52,17 @@
       throw new Error('The downloaded package did not pass the 95% Photoshop composition gate.');
     if (!Array.isArray(source.layers) || source.layers.length < 1 || source.layers.length > 250)
       throw new Error('The package contains an invalid visible-layer count.');
-    if (job.result?.sha256 && String(job.result.sha256).toLowerCase() !== digest)
+    if (!job.result || !/^[a-f0-9]{64}$/i.test(String(job.result.sha256 || '')) ||
+        String(job.result.sha256).toLowerCase() !== digest)
       throw new Error('The ZIP SHA-256 does not match the Cloud Photoshop job receipt.');
-    if (Number.isInteger(job.result?.layerCount) && job.result.layerCount !== source.layers.length)
+    if (!Number.isInteger(job.result.layerCount) || job.result.layerCount !== source.layers.length)
       throw new Error('The ZIP layer count does not match the Cloud Photoshop job receipt.');
-    if (job.result?.canvas &&
-        (job.result.canvas.width !== source.width || job.result.canvas.height !== source.height))
+    if (!job.result.canvas || job.result.canvas.width !== source.width || job.result.canvas.height !== source.height)
       throw new Error('The ZIP canvas dimensions do not match the Cloud Photoshop job receipt.');
-    if (Number.isFinite(job.result?.compositionParity) &&
-        job.result.compositionParity < 0.95)
+    if (!Number.isFinite(job.result.compositionParity) || job.result.compositionParity < 0.95)
       throw new Error('The Cloud Photoshop job receipt is below the 95% composition threshold.');
+    if (!/^[a-f0-9]{64}$/i.test(String(source.manifest?.source?.sha256 || '')))
+      throw new Error('The package manifest does not include the verified source PSD SHA-256.');
     return parity;
   }
 
