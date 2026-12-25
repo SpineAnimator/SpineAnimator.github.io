@@ -137,3 +137,16 @@ test('the public website accepts direct PSD and PSB file uploads as Cloud Photos
   assert.match(app, /sourceUrl: source\.href/);
   assert.match(app, /selectedSourceFile.*\.psd|selectedSourceFile.*\.psb/i);
 });
+
+test('direct PSD/PSB uploads are sent as bytes to the existing Cloud Photoshop job queue', () => {
+  const app = read('app.js');
+  const html = read('index.html');
+  assert.match(html, /id="source-file"[^>]*accept="[^"]*\\.psd/i);
+  assert.match(html, /id="source-file"[^>]*accept="[^"]*\\.psb/i);
+  assert.match(app, /async function requestCloudPSD2JSONArchive\\(sourceFile\\)/);
+  assert.match(app, /sourceFile\\.arrayBuffer\\(\\)/);
+  assert.match(app, /sourceBase64/);
+  assert.match(app, /sourceFile\\.name/);
+  assert.match(app, /body: JSON\\.stringify\\(\\{ sourceBase64,/);
+  assert.match(app, /sourceUrl: source\\.href/);
+});
