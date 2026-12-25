@@ -62,5 +62,5 @@ test('converter discloses temporary public source staging and deletion', () => {
   assert.match(html, /temporary public GitHub Release asset during processing/i);
   assert.match(html, /deleted after Photoshop finishes/i);
   assert.match(html, /only files you are authorized to publish/i);
-  assert.match(html, /temporary public Release asset/i);
+  assert.match(html, /final ZIP remains public/i);
 });
