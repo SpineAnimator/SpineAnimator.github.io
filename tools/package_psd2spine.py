@@ -94,7 +94,7 @@ def build_spine_files(width: int, height: int, layers: list[dict[str, Any]]) -> 
         for depth in range(1, len(path) + 1):
             prefix = identity_path[:depth]
             if prefix not in bone_by_path:
-                bone_name = unique_bone_name(prefix[-1], used_bones)
+                bone_name = unique_bone_name(path[depth - 1], used_bones)
                 bones.append({"name": bone_name, "parent": parent})
                 bone_by_path[prefix] = bone_name
             parent = bone_by_path[prefix]
