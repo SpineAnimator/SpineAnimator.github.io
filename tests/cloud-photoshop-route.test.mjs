@@ -123,3 +123,11 @@ test('UXP metadata carries stable source identities for each group hierarchy', (
   assert.ok(script.includes('hierarchyIds: hierarchyIds.slice()'));
   assert.ok(script.includes('hierarchyIds: unit.hierarchyIds'));
 });
+
+
+test('UXP exporter rejects non-normal base blend modes even when clipping layers are present', () => {
+  const script = read('photoshop/psd-to-spine-exporter.psjs');
+  assert.ok(script.includes('if (blend !== "normal")'));
+  assert.ok(script.includes('PSD_NON_NORMAL_BASE_BLEND_UNSUPPORTED'));
+  assert.equal(script.includes('sourceLayers.length === 1'), false);
+});
