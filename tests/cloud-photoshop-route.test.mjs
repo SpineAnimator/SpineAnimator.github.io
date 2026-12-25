@@ -104,6 +104,6 @@ test('UXP exporter fails closed for unreadable and newer adjustment layer kinds'
     assert.ok(kinds.includes('"' + kind + '"'), 'Missing adjustment kind: ' + kind);
   }
   const detector = script.slice(script.indexOf('function isAdjustment'), script.indexOf('function boundsOf'));
-  assert.match(detector, /try\\s*\\{/);
+  assert.match(detector, /try\s*\{/);
   assert.match(detector, /PSD_LAYER_KIND_UNREADABLE/);
 });
