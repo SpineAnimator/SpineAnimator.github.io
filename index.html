@@ -904,7 +904,7 @@ body.is-generating .chat-main .card-motion { position: static; }
     <section class="chat-welcome" id="chat-welcome" aria-label="Welcome">
       <div class="chat-mark">SA</div>
       <h1>Turn layered PSD artwork into Spine 4.3 animations</h1>
-      <p>Attach a layered PSD or PSB, or paste a direct Catbox link. Describe the motion and SA will prepare a Spine project.</p>
+      <p>Attach a layered PSD or PSB, or select one PSD2JSON JSON file with all exported PNG layers. You can also paste a direct Catbox link.</p>
       <div class="chat-suggestions" aria-label="Example animation prompts">
         <span>Make the character wave naturally</span>
         <span>Create an idle breathing loop</span>
@@ -940,7 +940,7 @@ body.is-generating .chat-main .card-motion { position: static; }
             
             <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Catbox PSD or PSB link" placeholder="Catbox PSD/PSB link" style="min-width:0;flex:1 1 220px">
             <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD or PSB artwork">
-              <span>Add PSD / PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png"><span id="file-name" hidden></span>
+              <span>Add PSD / PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png" multiple><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
