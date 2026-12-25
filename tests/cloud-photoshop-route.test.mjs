@@ -73,3 +73,14 @@ test('converter discloses temporary public source staging and deletion', () => {
   assert.match(html, /only files you are authorized to publish/i);
   assert.match(html, /final ZIP remains public/i);
 });
+
+
+test('scheduled cleanup removes orphaned temporary public PSD assets after the render window', () => {
+  const workflow = read('.github/workflows/psd-to-spine.yml');
+  assert.match(workflow, /cleanup-source-assets:/);
+  assert.match(workflow, /source\.psd/);
+  assert.match(workflow, /source\.psb/);
+  assert.match(workflow, /60\s*\*\s*60\s*\*\s*1000/);
+  assert.match(workflow, /gh release delete-asset/);
+  assert.match(workflow, /github\.event_name == 'schedule'/);
+});
