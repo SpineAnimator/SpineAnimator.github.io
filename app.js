@@ -576,8 +576,17 @@
       const metadataFiles = selectedFiles.filter(file => /\.json$/i.test(file.name || ''));
       const pngFiles = selectedFiles.filter(file => /\.png$/i.test(file.name || ''));
       const selectedSourceFile = metadataFiles[0] || selectedFiles[0] || null;
+      const psdFiles = selectedFiles.filter(file => /\.(?:psd|psb)$/i.test(file.name || ''));
       let source;
-      if (metadataFiles.length && pngFiles.length) {
+      if (psdFiles.length) {
+        if (psdFiles.length !== 1 || selectedFiles.length !== 1)
+          throw Error('Select exactly one PSD/PSB file at a time; do not mix it with JSON or PNG files.');
+        stage = 'Local PSD/PSB parsing';
+        message('Parsing PSD/PSB locally in your browser…');
+        if (!window.SpinePSD2JSON || typeof window.SpinePSD2JSON.importPsdFile !== 'function')
+          throw Error('Browser PSD parser is unavailable. Refresh the page and try again.');
+        source = await window.SpinePSD2JSON.importPsdFile(psdFiles[0]);
+      } else if (metadataFiles.length && pngFiles.length) {
         stage = 'PSD2JSON parsing';
         message('Reading PSD2JSON metadata and exported PNG layers…');
         source = await parsePSD2JSONFiles(selectedFiles);
@@ -602,6 +611,9 @@
         $('source-notes').hidden = false;
       } else if (source.sourceFormat === 'PSD2JSON') {
         $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. The source package does not include an independent Photoshop composite, so pixel-for-pixel parity is not verified.';
+        $('source-notes').hidden = false;
+      } else if (source.sourceFormat === 'PSD' || source.sourceFormat === 'PSB') {
+        $('source-notes').textContent = 'Parsed locally with ag-psd. The embedded Photoshop composite is used for preview; independent pixel parity is not verified. Documents with unsupported masks, effects, adjustment layers, blend modes or clipping are rejected.';
         $('source-notes').hidden = false;
       } else {
         $('source-notes').hidden = true;
