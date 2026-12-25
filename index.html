@@ -935,12 +935,12 @@ body.is-generating .chat-main .card-motion { position: static; }
           <div id="inputs" class="input-row" hidden></div>
         </div>
         <div class="chat-attachment-row">
-          <p id="source-file-help" class="field-note">Choose a PSD/PSB file from this device, or paste a public HTTPS PSD/PSB link.</p>
+          <p id="source-file-help" class="field-note">Choose a PSD/PSB file, or select PSD2JSON JSON + PNG files. You can also paste a public HTTPS PSD/PSB link.</p>
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             
             <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Public PSD or PSB URL" placeholder="Public PSD/PSB URL (Cloud Photoshop)" style="min-width:0;flex:1 1 220px">
             <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Upload PSD or PSB file">
-              <span>Upload PSD/PSB</span><input id="source-file" type="file" accept=".psd,.psb,application/octet-stream,application/x-photoshop" aria-describedby="source-file-help"><span id="file-name" hidden></span>
+              <span>Upload PSD/PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/json,image/png,application/octet-stream,application/x-photoshop" multiple aria-describedby="source-file-help"><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
