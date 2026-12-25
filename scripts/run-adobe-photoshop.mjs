@@ -30,7 +30,7 @@ export function validateSourceUrl(value) {
     throw new Error('SOURCE_URL_PRIVATE_HOST: private network addresses are not allowed.');
   const directPsd = /\.(?:psd|psb)$/i.test(url.pathname);
   const googleDrive = host === 'drive.google.com' &&
-    (/^\/file\/d\/[A-Za-z0-9_-]{10,128}\/?$/.test(url.pathname) ||
+    (/^\/file\/d\/[A-Za-z0-9_-]{10,128}(?:\/(?:view|preview|edit))?\/?$/.test(url.pathname) ||
      ['/uc', '/open', '/download'].includes(url.pathname));
   const storageTo = host === 'storage.to' && /^\/[A-Za-z0-9]{4,64}$/.test(url.pathname);
   if (!directPsd && !googleDrive && !storageTo)
