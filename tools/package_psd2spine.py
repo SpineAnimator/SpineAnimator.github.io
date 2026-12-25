@@ -177,13 +177,28 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
     manifest_layers: list[dict[str, Any]] = []
     duplicate_hashes: dict[str, str] = {}
     bounds_by_id: list[tuple[str, dict[str, int]]] = []
+    seen_layer_ids: set[str] = set()
+    seen_source_files: set[str] = set()
+    resolved_input_dir = input_dir.resolve()
 
     for index, raw in enumerate(raw_layers):
         layer_id = str(raw.get("id", ""))
         if not ID_RE.fullmatch(layer_id):
             fail(f"Invalid layer ID at index {index}: {layer_id!r}")
+        if layer_id in seen_layer_ids:
+            fail(f"Duplicate Photoshop layer ID: {layer_id!r}")
+        seen_layer_ids.add(layer_id)
+
         name = str(raw.get("name") or layer_id)
-        source_file = input_dir / str(raw.get("file") or f"layer-{index + 1:04d}.png")
+        source_filename = str(raw.get("file") or f"layer-{index + 1:04d}.png")
+        if not re.fullmatch(r"layer-\d{4}\.png", source_filename):
+            fail(f"Unsafe Photoshop layer image filename: {source_filename!r}")
+        if source_filename in seen_source_files:
+            fail(f"Duplicate Photoshop layer image filename: {source_filename!r}")
+        seen_source_files.add(source_filename)
+        source_file = input_dir / source_filename
+        if source_file.is_symlink() or source_file.resolve().parent != resolved_input_dir:
+            fail(f"Unsafe Photoshop layer image path: {source_filename!r}")
         if not source_file.is_file():
             fail(f"Photoshop UXP output is missing {source_file.name}.")
         image = Image.open(source_file).convert("RGBA")

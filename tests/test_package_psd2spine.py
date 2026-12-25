@@ -119,5 +119,33 @@ class PackagePhotoshopToSpineTests(unittest.TestCase):
             )
 
 
+    def test_rejects_duplicate_layer_ids_before_writing_colliding_attachments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_fixture(root)
+            metadata_path = root / "metadata.json"
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            metadata["layers"][1]["id"] = metadata["layers"][0]["id"]
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Duplicate Photoshop layer ID"):
+                package(root, root / "rejected.zip", "d" * 64)
+            self.assertFalse((root / "rejected.zip").exists())
+
+    def test_rejects_layer_image_paths_outside_the_photoshop_output_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            input_dir = root / "input"
+            input_dir.mkdir()
+            self.make_fixture(input_dir)
+            Image.open(input_dir / "layer-0001.png").save(root / "outside.png")
+            metadata_path = input_dir / "metadata.json"
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            metadata["layers"][0]["file"] = "../outside.png"
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Unsafe Photoshop layer image filename"):
+                package(input_dir, root / "rejected.zip", "e" * 64)
+            self.assertFalse((root / "rejected.zip").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
