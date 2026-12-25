@@ -95,3 +95,15 @@ test('UXP exporter preserves transparent pixels while merging isolated layers', 
   assert.equal((script.match(/await (?:copy|composite)\.mergeVisibleLayers\(\)/g) || []).length, 2);
   assert.doesNotMatch(script, /\.flatten\s*\(/);
 });
+
+
+test('UXP exporter fails closed for unreadable and newer adjustment layer kinds', () => {
+  const script = read('photoshop/psd-to-spine-exporter.psjs');
+  const kinds = script.slice(script.indexOf('const ADJUSTMENT_KINDS'), script.indexOf('function isGroup'));
+  for (const kind of ['colorlookup', 'clarity', 'grain']) {
+    assert.ok(kinds.includes('"' + kind + '"'), 'Missing adjustment kind: ' + kind);
+  }
+  const detector = script.slice(script.indexOf('function isAdjustment'), script.indexOf('function boundsOf'));
+  assert.match(detector, /try\s*\{/);
+  assert.match(detector, /PSD_LAYER_KIND_UNREADABLE/);
+});
