@@ -58,15 +58,17 @@ jobs:
           else
             echo "psd_changed=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Install Chromium for real PSD browser regression
+      - name: Install Chromium for synthetic PSD and PSD2JSON browser regressions
         if: steps.changed-scope.outputs.psd_changed == 'true'
         run: |
           npm install --prefix "$RUNNER_TEMP/sa-psd-e2e" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/sa-psd-e2e/node_modules/.bin/playwright" install chromium
-      - name: Run pinned real PSD through priority browser ag-psd route
+      - name: Run synthetic PSD adapter and original JSX JSON plus PNG import
         if: steps.changed-scope.outputs.psd_changed == 'true'
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sa-psd-e2e/node_modules/playwright/index.mjs
-        run: node spine-scripts/tests/real-psd-browser.e2e.mjs
+        run: |
+          node spine-scripts/tests/root-psd-drop-shadow.browser.e2e.mjs
+          node spine-scripts/tests/root-psd2json-import.browser.e2e.mjs
       - name: Check browser scripts parse
         run: node --check spine-scripts/app.js && node --check spine-scripts/sa-handoff.js
