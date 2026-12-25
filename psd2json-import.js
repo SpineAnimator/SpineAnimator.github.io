@@ -183,7 +183,125 @@
     };
   }
 
-  const api = { safePath, flattenLayers, validateDocument, readPngDimensions, makeUniqueId, importFiles };
+
+  function hasEnabledEffects(value, depth) {
+    if (!value || typeof value !== 'object' || depth > 10) return false;
+    if (Array.isArray(value)) return value.some(item => hasEnabledEffects(item, depth + 1));
+    if (value.enabled === true) return true;
+    return Object.values(value).some(item => hasEnabledEffects(item, depth + 1));
+  }
+
+  function collectPsdLayers(items, output, usedIds, groupPath, parentVisible) {
+    if (!Array.isArray(items)) return;
+    for (const layer of items) {
+      if (!layer || typeof layer !== 'object') continue;
+      if (!parentVisible || layer.hidden === true) continue;
+      const name = String(layer.name || 'Layer ' + (output.length + 1));
+      const path = groupPath.concat(name);
+      const opacity = Number.isFinite(Number(layer.opacity)) ? Number(layer.opacity) : 1;
+      const blendMode = String(layer.blendMode || 'normal').toLowerCase();
+      if (Array.isArray(layer.children)) {
+        if (!['normal', 'pass through', 'pass-through', 'passthrough'].includes(blendMode) || opacity < 0.999)
+          throw new Error('Unsupported group blend mode or opacity in "' + name + '". Rasterize this group in Photoshop before importing.');
+        if (layer.mask && layer.mask.disabled !== true || layer.vectorMask && layer.vectorMask.disabled !== true ||
+            hasEnabledEffects(layer.effects, 0))
+          throw new Error('Group masks or layer effects are not supported by the browser PSD route: ' + name);
+        collectPsdLayers(layer.children, output, usedIds, path, true);
+        continue;
+      }
+      const canvas = layer.canvas;
+      const left = Number(layer.left ?? 0), top = Number(layer.top ?? 0);
+      const width = Number(canvas?.width), height = Number(canvas?.height);
+      if (!canvas) {
+        const right = Number(layer.right ?? left), bottom = Number(layer.bottom ?? top);
+        if (right > left && bottom > top)
+          throw new Error('Visible PSD layer pixels could not be decoded: ' + name);
+        continue;
+      }
+      if (!['normal'].includes(blendMode) || layer.clipping === true || opacity < 0 || opacity > 1)
+        throw new Error('Unsupported blend/clipping/opacity setting in PSD layer "' + name + '".');
+      if ((layer.mask && layer.mask.disabled !== true) ||
+          (layer.vectorMask && layer.vectorMask.disabled !== true) ||
+          hasEnabledEffects(layer.effects, 0) || layer.adjustment)
+        throw new Error('This PSD layer uses a mask, adjustment or layer effect that the browser route cannot reproduce safely: ' + name);
+      const right = Number(layer.right ?? left + width), bottom = Number(layer.bottom ?? top + height);
+      if (![left, top, width, height, right, bottom].every(Number.isInteger) ||
+          left < -50000 || top < -50000 || width < 1 || height < 1 ||
+          width > 16384 || height > 16384 || right - left !== width || bottom - top !== height)
+        throw new Error('PSD layer bounds do not match its decoded pixels: ' + name);
+      if (opacity === 0) continue;
+      const pngCanvas = document.createElement('canvas');
+      pngCanvas.width = width; pngCanvas.height = height;
+      const context = pngCanvas.getContext('2d', { alpha: true });
+      if (!context) throw new Error('Browser could not allocate PNG canvas for PSD layer: ' + name);
+      context.globalAlpha = opacity;
+      context.drawImage(canvas, 0, 0);
+      const image = pngCanvas.toDataURL('image/png');
+      if (!/^data:image\/png;base64,/i.test(image))
+        throw new Error('Browser could not encode PSD layer as PNG: ' + name);
+      output.push({
+        id: makeUniqueId(name, output.length, usedIds),
+        image,
+        bounds: { x: left, y: top, width, height },
+        name,
+        hierarchy: path
+      });
+      if (output.length > MAX_LAYERS)
+        throw new Error('PSD/PSB contains more than ' + MAX_LAYERS + ' visible raster layers.');
+    }
+  }
+
+  async function importPsdFile(file) {
+    if (!file || !/\.(?:psd|psb)$/i.test(String(file.name || '')))
+      throw new Error('Choose a .psd or .psb file.');
+    if (!Number.isSafeInteger(file.size) || file.size < 26 || file.size > MAX_IMAGE_BYTES)
+      throw new Error('PSD/PSB file must be between 26 bytes and 180 MiB.');
+    const bytes = await file.arrayBuffer();
+    const header = new Uint8Array(bytes, 0, 6);
+    if (header[0] !== 0x38 || header[1] !== 0x42 || header[2] !== 0x50 || header[3] !== 0x53)
+      throw new Error('The selected file is not a Photoshop PSD/PSB document.');
+    const version = (header[4] << 8) | header[5];
+    const isPsb = /\.psb$/i.test(file.name);
+    if ((isPsb && version !== 2) || (!isPsb && version !== 1))
+      throw new Error('The file extension does not match its Photoshop PSD/PSB signature.');
+    const parser = root.agPsd;
+    if (!parser || typeof parser.readPsd !== 'function')
+      throw new Error('The browser PSD parser failed to load. Refresh the page and try again.');
+    let documentData;
+    try {
+      documentData = parser.readPsd(bytes, {
+        skipThumbnail: true,
+        throwForMissingFeatures: true
+      });
+    } catch (error) {
+      throw new Error('PSD/PSB parsing failed safely: ' + String(error?.message || error).slice(0, 260));
+    }
+    const width = Number(documentData.width), height = Number(documentData.height);
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+        width > 16384 || height > 16384 || width * height > MAX_DOCUMENT_PIXELS)
+      throw new Error('PSD/PSB canvas dimensions are invalid or exceed 25 megapixels.');
+    if (documentData.bitsPerChannel !== 8 || documentData.colorMode !== 3)
+      throw new Error('The browser PSD route currently supports 8-bit RGB documents only. Convert the source to 8-bit RGB in Photoshop and retry.');
+    if (!documentData.canvas || typeof documentData.canvas.toDataURL !== 'function')
+      throw new Error('The PSD/PSB has no decoded merged composite. Save the file in Photoshop with Maximize Compatibility enabled.');
+    const layers = [];
+    collectPsdLayers(documentData.children, layers, new Set(), [], true);
+    if (!layers.length) throw new Error('PSD/PSB contains no supported visible raster layers.');
+    const composite = document.createElement('canvas');
+    composite.width = width; composite.height = height;
+    const context = composite.getContext('2d', { alpha: true });
+    if (!context) throw new Error('Browser could not create the PSD/PSB composite preview.');
+    context.drawImage(documentData.canvas, 0, 0);
+    return {
+      width, height, composite, layers,
+      sourceName: file.name,
+      sourceFormat: isPsb ? 'PSB' : 'PSD',
+      compositionVerified: false,
+      loadedBytes: file.size
+    };
+  }
+
+  const api = { safePath, flattenLayers, validateDocument, readPngDimensions, makeUniqueId, importFiles, importPsdFile };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SpinePSD2JSON = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
