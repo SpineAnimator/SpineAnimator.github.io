@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   convert:
-    if: ${{ secrets.ADOBE_CLIENT_ID != '' && secrets.ADOBE_CLIENT_SECRET != '' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ADOBE_API_READY == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -32,18 +32,34 @@ jobs:
       - name: Checkout converter
         uses: actions/checkout@v4
 
+      - name: Check Adobe API credentials without exposing their values
+        id: credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${ADOBE_CLIENT_ID:-}" && -n "${ADOBE_CLIENT_SECRET:-}" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Adobe API credentials are not configured; the PSD queue will not be claimed."
+          fi
+
       - name: Set up Node and Python
+        if: steps.credentials.outputs.available == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
       - uses: actions/setup-python@v5
+        if: steps.credentials.outputs.available == 'true'
         with:
           python-version: "3.12"
 
       - name: Install image package dependency
+        if: steps.credentials.outputs.available == 'true'
         run: python -m pip install --disable-pip-version-check "Pillow==11.1.0"
 
       - name: Claim a queued website job or use manual URL
+        if: steps.credentials.outputs.available == 'true'
         id: source
         env:
           SOURCE_URL_INPUT: ${{ inputs.source_url }}
@@ -77,7 +93,7 @@ jobs:
           echo "queued=$QUEUED" >> "$GITHUB_OUTPUT"
 
       - name: Download and verify original PSD on Ubuntu
-        if: steps.source.outputs.has_job == 'true'
+        if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
         id: input
         env:
           SOURCE_URL: ${{ steps.source.outputs.source_url }}
@@ -108,7 +124,7 @@ jobs:
           echo "effective_url=$(cat "$RUNNER_TEMP/psd-source/effective-url.txt")" >> "$GITHUB_OUTPUT"
 
       - name: Execute UXP exporter in Adobe Photoshop API v2
-        if: steps.source.outputs.has_job == 'true'
+        if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
         env:
           PSD_SOURCE_URL: ${{ steps.input.outputs.effective_url }}
           PSD_OUTPUT_DIR: ${{ runner.temp }}/photoshop-output
@@ -120,7 +136,7 @@ jobs:
             --uxp-script photoshop/psd-to-spine-exporter.psjs
 
       - name: Build Spine 4.3 JSON and images package with parity gate
-        if: steps.source.outputs.has_job == 'true'
+        if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
         env:
           SOURCE_SHA256: ${{ steps.input.outputs.source_sha256 }}
         run: |
@@ -133,7 +149,7 @@ jobs:
           test -s "$RUNNER_TEMP/psd2spine-source.zip"
 
       - name: Publish the validated ZIP as a public Release asset
-        if: steps.source.outputs.has_job == 'true'
+        if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -151,7 +167,7 @@ jobs:
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Update website job with validated result
-        if: steps.source.outputs.has_job == 'true' && steps.source.outputs.queued == 'true'
+        if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true' && steps.source.outputs.queued == 'true'
         env:
           JOB_ID: ${{ steps.source.outputs.job_id }}
           RESULT_URL: ${{ steps.publish.outputs.result_url }}
@@ -183,7 +199,7 @@ jobs:
             --data "$BODY" "$WORKER_API/internal/complete"
 
       - name: Mark queued website job failed if conversion failed
-        if: failure() && steps.source.outputs.queued == 'true' && steps.source.outputs.job_id != ''
+        if: failure() && steps.credentials.outputs.available == 'true' && steps.source.outputs.queued == 'true' && steps.source.outputs.job_id != ''
         env:
           JOB_ID: ${{ steps.source.outputs.job_id }}
         run: |
@@ -199,7 +215,7 @@ jobs:
             --data "$BODY" "$WORKER_API/internal/fail" || true
 
       - name: Retain the package as a CI artifact
-        if: success() && steps.source.outputs.has_job == 'true'
+        if: success() && steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: psd2spine-source-${{ steps.source.outputs.job_id }}
