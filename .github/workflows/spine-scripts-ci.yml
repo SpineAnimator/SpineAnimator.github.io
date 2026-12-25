@@ -35,12 +35,14 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check spine-scripts/app.js
+          node --check spine-scripts/converter-client.js
+          node --check spine-scripts/contract-smoke.mjs
           node --check spine-scripts/visibility-policy.js
       - name: Validate Spine Scripts canonical, social and sitemap metadata
         run: node --test spine-scripts/tests/seo-publication.test.mjs
-      - name: Run browser PSD source and layer-effect regression tests
-        run: node --test spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/source-map-preservation.test.mjs spine-scripts/tests/visibility-policy.test.mjs
-      - name: Verify parser provenance and source-preservation contract
+      - name: Run SA handoff and Cloud converter tests
+        run: node --test spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
+      - name: Verify Cloud Photoshop UXP-only contract
         run: node spine-scripts/contract-smoke.mjs
       - name: Check HTML has no escaped-newline artifacts
         run: |
@@ -74,6 +76,9 @@ jobs:
           curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/sitemap.xml" -o "$RUNNER_TEMP/sitemap.xml"
           curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/" -o "$RUNNER_TEMP/index.html"
           curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/Spine-Mask-Tool/" -o "$RUNNER_TEMP/mask.html"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/spine-scripts/" -o "$RUNNER_TEMP/converter.html"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/spine-scripts/app.js" -o "$RUNNER_TEMP/converter-app.js"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/spine-scripts/converter-client.js" -o "$RUNNER_TEMP/converter-client.js"
           grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' "$RUNNER_TEMP/robots.txt"
           grep -Fq '<loc>https://spineanimator.github.io/</loc>' "$RUNNER_TEMP/sitemap.xml"
           grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' "$RUNNER_TEMP/sitemap.xml"
@@ -83,4 +88,16 @@ jobs:
           grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/index.html"
           grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/Spine-Mask-Tool/">' "$RUNNER_TEMP/mask.html"
           grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/mask.html"
-          echo 'LIVE_SEO_PUBLICATION_PASS'
+          grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/converter.html"
+          grep -Fq 'UXP .psjs' "$RUNNER_TEMP/converter.html"
+          grep -Fq './converter-client.js?v=20261225a' "$RUNNER_TEMP/converter.html"
+          grep -Fq '../psd2spine-archive.js?v=1.0.0' "$RUNNER_TEMP/converter.html"
+          if grep -nEi 'ag-psd|agPsd|readPsd|parsePsd[[:space:]]*\\(' "$RUNNER_TEMP/converter.html" "$RUNNER_TEMP/converter-app.js" "$RUNNER_TEMP/converter-client.js"; then
+            echo 'Browser PSD parser remains on the published converter route' >&2
+            exit 1
+          fi
+          node --check "$RUNNER_TEMP/converter-app.js"
+          node --check "$RUNNER_TEMP/converter-client.js"
+          curl --fail --silent --show-error --location --max-time 15 "https://spine-psd-converter.spine-animator-f8692224.workers.dev/health" -o "$RUNNER_TEMP/psd-converter-health.json"
+          node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||typeof h.enabled!=="boolean")process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json"
+          echo 'LIVE_CLOUD_UXP_CONVERTER_PASS'
