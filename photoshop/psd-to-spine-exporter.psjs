@@ -1,0 +1,258 @@
+/*
+ * PSD -> Spine layer raster exporter.
+ * Runs only inside Adobe Photoshop UXP (Photoshop API v2 execute-actions).
+ * Photoshop itself renders layer styles, bitmap/vector masks, smart objects and text.
+ */
+const { app, constants, action } = require("photoshop");
+const uxp = require("uxp");
+const fs = require("fs");
+
+const MAX_LAYER_UNITS = 250;
+const ADJUSTMENT_KINDS = [
+  "adjustment", "levels", "curves", "brightness", "hue", "selectivecolor",
+  "channelmixer", "gradientmap", "photofilter", "colorbalance", "exposure",
+  "blackwhite", "vibrance", "invert", "posterize", "threshold"
+];
+
+function isGroup(layer) {
+  return layer.isGroupLayer === true ||
+    String(layer.kind || "").toUpperCase().includes("GROUP") ||
+    (layer.layers && layer.layers.length > 0);
+}
+
+function normalizeBlend(value) {
+  return String(value || "normal").toLowerCase().replace(/[_\s-]+/g, "");
+}
+
+function isAdjustment(layer) {
+  const kind = String(layer.kind || "").toLowerCase().replace(/[^a-z]/g, "");
+  return ADJUSTMENT_KINDS.some((token) => kind.includes(token));
+}
+
+function boundsOf(layer) {
+  const bounds = layer.bounds || layer.boundsNoEffects || {};
+  return {
+    x: Math.floor(Number(bounds.left) || 0),
+    y: Math.floor(Number(bounds.top) || 0),
+    width: Math.max(0, Math.ceil(Number(bounds.right) || 0) - Math.floor(Number(bounds.left) || 0)),
+    height: Math.max(0, Math.ceil(Number(bounds.bottom) || 0) - Math.floor(Number(bounds.top) || 0))
+  };
+}
+
+async function descriptorOf(layer) {
+  const result = await action.batchPlay([
+    { _obj: "get", _target: [{ _ref: "layer", _id: layer.id }] }
+  ], {});
+  if (!Array.isArray(result) || !result[0] || result[0]._obj === "error")
+    throw new Error("PHOTOSHOP_LAYER_DESCRIPTOR_UNAVAILABLE: " + String(layer.name || layer.id));
+  return result[0];
+}
+
+function descriptorNeedsGroupComposite(descriptor) {
+  const effects = descriptor.layerEffects;
+  const hasEffects = !!effects && effects.enabled !== false;
+  return hasEffects || descriptor.hasUserMask === true ||
+    descriptor.hasVectorMask === true || descriptor.hasFilterMask === true;
+}
+
+function layerId(layer, index) {
+  const id = Number.isFinite(Number(layer.id)) ? String(layer.id) : String(index);
+  return id.replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 70) || "layer_" + index;
+}
+
+function collectDescendantIds(group) {
+  const ids = [];
+  function walk(container) {
+    const items = Array.from(container.layers || container);
+    for (const item of items) {
+      if (!item.visible) continue;
+      if (isGroup(item)) walk(item);
+      else ids.push(String(item.id));
+    }
+  }
+  walk(group);
+  return ids;
+}
+
+async function collectUnitsTopToBottom(container, path, hierarchy, hidden, output) {
+  const items = Array.from(container.layers || container);
+  let pendingClips = [];
+
+  for (let index = 0; index < items.length; index++) {
+    const layer = items[index];
+    const currentPath = path.concat(index);
+    const name = String(layer.name || ("Layer " + (output.length + 1)));
+
+    if (!layer.visible) {
+      hidden.push({ name, id: String(layer.id), reason: "hidden" });
+      continue;
+    }
+
+    if (isGroup(layer)) {
+      if (layer.isClippingMask === true)
+        throw new Error("PSD_CLIPPING_GROUP_UNSUPPORTED: " + name);
+      if (pendingClips.length)
+        throw new Error("PSD_CLIPPING_STACK_INVALID: clipping layers cannot cross a group boundary.");
+
+      const blend = normalizeBlend(layer.blendMode);
+      const opacity = Number(layer.opacity === undefined ? 100 : layer.opacity);
+      const descriptor = await descriptorOf(layer);
+      const compositeGroup = descriptorNeedsGroupComposite(descriptor) ||
+        opacity < 99.999 || (blend !== "normal" && blend !== "passthrough");
+
+      if (compositeGroup) {
+        output.push({
+          name, path: currentPath, paths: [currentPath],
+          hierarchy: hierarchy.slice(), sourceLayerIds: collectDescendantIds(layer),
+          sourceBlendMode: String(layer.blendMode || "normal"),
+          sourceOpacity: opacity, groupComposite: true, bounds: boundsOf(layer)
+        });
+      } else {
+        await collectUnitsTopToBottom(layer, currentPath, hierarchy.concat(name), hidden, output);
+      }
+      continue;
+    }
+
+    if (isAdjustment(layer))
+      throw new Error("PSD_ADJUSTMENT_LAYER_REQUIRES_GROUP_RASTERIZATION: " + name);
+
+    if (layer.isClippingMask === true) {
+      pendingClips.push({ path: currentPath, layer });
+      continue;
+    }
+
+    const paths = [currentPath].concat(pendingClips.map((item) => item.path));
+    const sourceLayers = [layer].concat(pendingClips.map((item) => item.layer));
+    pendingClips = [];
+    const blend = normalizeBlend(layer.blendMode);
+    if (blend !== "normal" && sourceLayers.length === 1)
+      throw new Error("PSD_NON_NORMAL_BLEND_REQUIRES_PHOTOSHOP_GROUP_COMPOSITE: " + name);
+
+    output.push({
+      name, path: currentPath, paths,
+      hierarchy: hierarchy.slice(),
+      sourceLayerIds: sourceLayers.map((item) => String(item.id)),
+      sourceBlendMode: String(layer.blendMode || "normal"),
+      sourceOpacity: Number(layer.opacity === undefined ? 100 : layer.opacity),
+      groupComposite: false,
+      bounds: boundsOf(layer)
+    });
+  }
+
+  if (pendingClips.length)
+    throw new Error("PSD_CLIPPING_STACK_ORPHANED: clipping layers have no visible base layer.");
+}
+
+function pathEquals(left, right) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function pathPrefix(prefix, value) {
+  return prefix.length < value.length && prefix.every((part, index) => part === value[index]);
+}
+
+function isolatePaths(document, targetPaths) {
+  function visit(container, prefix) {
+    const items = Array.from(container.layers || container);
+    for (let index = 0; index < items.length; index++) {
+      const layer = items[index];
+      const current = prefix.concat(index);
+      const exact = targetPaths.some((target) => pathEquals(current, target));
+      const ancestor = targetPaths.some((target) => pathPrefix(current, target));
+      if (isGroup(layer)) {
+        layer.visible = exact || ancestor;
+        if (ancestor) visit(layer, current);
+      } else {
+        layer.visible = exact;
+      }
+    }
+  }
+  visit(document, []);
+}
+
+async function saveDocumentPng(document, folder, filename) {
+  const entry = await folder.createFile(filename, { overwrite: true });
+  await document.saveAs.png(entry, {}, true);
+}
+
+async function main() {
+  const source = app.activeDocument;
+  if (!source) throw new Error("PHOTOSHOP_DOCUMENT_MISSING");
+  const width = Number(source.width);
+  const height = Number(source.height);
+  if (!Number.isInteger(width) || !Number.isInteger(height) ||
+      width < 1 || height < 1 || width * height > 25000000)
+    throw new Error("PSD_CANVAS_OUT_OF_RANGE");
+
+  const folder = await uxp.storage.localFileSystem.getTemporaryFolder();
+  const hidden = [];
+  const unitsTopToBottom = [];
+  await collectUnitsTopToBottom(source, [], [], hidden, unitsTopToBottom);
+  const units = unitsTopToBottom.reverse();
+  if (!units.length || units.length > MAX_LAYER_UNITS)
+    throw new Error("PSD_VISIBLE_LAYER_UNITS_OUT_OF_RANGE: " + units.length);
+
+  const exported = [];
+  for (let index = 0; index < units.length; index++) {
+    const unit = units[index];
+    const filename = "layer-" + String(index + 1).padStart(4, "0") + ".png";
+    const copy = await source.duplicate("spine-layer-export-" + (index + 1), false);
+    try {
+      isolatePaths(copy, unit.paths);
+      await copy.flatten();
+      await saveDocumentPng(copy, folder, filename);
+    } finally {
+      copy.closeWithoutSaving();
+    }
+    exported.push({
+      id: "layer_" + String(index + 1).padStart(4, "0"),
+      name: unit.name,
+      file: filename,
+      index,
+      hierarchy: unit.hierarchy,
+      sourceLayerIds: unit.sourceLayerIds,
+      sourceBlendMode: unit.sourceBlendMode,
+      sourceOpacity: unit.sourceOpacity,
+      groupComposite: unit.groupComposite,
+      bounds: unit.bounds,
+      role: "unclassified"
+    });
+  }
+
+  const composite = await source.duplicate("spine-source-composite", false);
+  try {
+    await composite.flatten();
+    await saveDocumentPng(composite, folder, "composite.png");
+  } finally {
+    composite.closeWithoutSaving();
+  }
+
+  const metadata = {
+    schema: "symbiotyc.photoshop-uxp-export.v1",
+    exporter: "symbiotyc-psd-to-spine-uxp",
+    exporterVersion: "0.1.0",
+    sourceName: String(source.name || "source.psd"),
+    canvas: { width, height },
+    resolution: Number(source.resolution) || 72,
+    rasterization: {
+      engine: "Adobe Photoshop",
+      layerStyles: "Photoshop-native",
+      bitmapMasks: "Photoshop-native",
+      vectorMasks: "Photoshop-native",
+      smartObjects: "Photoshop-native",
+      textAndShapeLayers: "Photoshop-native",
+      clippingStacks: "merged with their base layer"
+    },
+    layers: exported,
+    hiddenLayers: hidden
+  };
+  fs.writeFileSync("plugin-temp:/metadata.json", JSON.stringify(metadata, null, 2), "utf8");
+  console.log("SPINE_UXP_EXPORT_COMPLETE", JSON.stringify({
+    width, height, layerCount: exported.length, hiddenLayerCount: hidden.length
+  }));
+}
+
+main().catch((error) => {
+  console.error("SPINE_UXP_EXPORT_FAILED", String(error && error.message || error));
+  throw error;
+});
