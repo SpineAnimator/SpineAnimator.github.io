@@ -48,7 +48,7 @@ jobs:
           set -euo pipefail
           cd source
           required=(
-            .nojekyll README.md index.html planner-client.js robots.txt sitemap.xml
+            .nojekyll README.md index.html psd2json-import.js planner-client.js robots.txt sitemap.xml
           )
           for file in "${required[@]}"; do
             if [[ "$file" == ".nojekyll" ]]; then
@@ -71,6 +71,7 @@ jobs:
           # Runtime JavaScript and Spine Mask Tool sources are repository-owned
           # and intentionally excluded from this upstream static-shell sync.
           node --check planner-client.js
+          node --check psd2json-import.js
           echo "PUBLIC_FRONTEND_SOURCE_VALIDATED"
 
       - name: Copy only the approved browser frontend allowlist
@@ -81,6 +82,7 @@ jobs:
           cp source/.nojekyll target/.nojekyll
           cp source/README.md target/README.md
           cp source/index.html target/index.html
+          cp source/psd2json-import.js target/psd2json-import.js
           cp source/planner-client.js target/planner-client.js
           cp source/robots.txt target/robots.txt
           cp source/sitemap.xml target/sitemap.xml
@@ -88,7 +90,7 @@ jobs:
           cd target
           git config user.name 'Spine frontend sync'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- .nojekyll README.md index.html planner-client.js robots.txt sitemap.xml
+          git add -- .nojekyll README.md index.html psd2json-import.js planner-client.js robots.txt sitemap.xml
           if git diff --cached --quiet; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
             echo 'PUBLIC_FRONTEND_ALREADY_CURRENT'
