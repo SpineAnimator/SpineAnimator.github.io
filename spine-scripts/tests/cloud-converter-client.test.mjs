@@ -34,7 +34,7 @@ test("rejects insecure, private, credentialed and unsupported source URLs", () =
     "https://localhost/art.psd",
     "https://cdn.example.test/art.png",
     "https://cdn.example.test/art.psd#fragment"
-  ]) assert.throws(() => client.normalizeSourceUrl(value), /SOURCE_URL_/);
+  ]) assert.throws(() => client.normalizeSourceUrl(value), error => /^SOURCE_URL_/.test(error.code));
 });
 
 test("health reports an installed but disabled Adobe API without pretending conversion is ready", async () => {
