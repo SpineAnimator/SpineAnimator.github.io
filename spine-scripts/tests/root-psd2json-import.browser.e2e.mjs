@@ -69,6 +69,27 @@ try{
  assert.equal(await page.locator('#source-preview').evaluate(el=>el.hidden),false);
  console.log('ROOT_LOCAL_PSD_UPLOAD_PARSE_PASS '+JSON.stringify({source:'local-fixture.psd',layers:1,canvas:'20x16',format:'PSD'}));
 
+ const psbFixture=await page.evaluate(()=>{
+  const layer=document.createElement('canvas');layer.width=3;layer.height=2;
+  layer.getContext('2d').fillRect(0,0,3,2);
+  const composite=document.createElement('canvas');composite.width=18;composite.height=14;
+  composite.getContext('2d').drawImage(layer,4,5);
+  const bytes=window.agPsd.writePsd({width:18,height:14,bitsPerChannel:8,colorMode:3,canvas:composite,children:[
+   {name:'spark',left:4,top:5,right:7,bottom:7,opacity:1,blendMode:'normal',canvas:layer}
+  ]},{psb:true});
+  return Array.from(new Uint8Array(bytes));
+ });
+ await page.locator('#source-file').setInputFiles({name:'local-fixture.psb',mimeType:'application/octet-stream',buffer:Buffer.from(psbFixture)});
+ await page.locator('#generate').click();
+ await page.waitForFunction(()=>{
+  const text=id=>document.querySelector(id)?.textContent?.trim();
+  return text('#layer-count')==='1'&&text('#source-size')==='18 × 14'&&
+   text('#source-mode')==='PSB'&&text('#source-name')==='local-fixture.psb';
+ },null,{timeout:20000});
+ assert.equal(await page.locator('#source-preview').evaluate(el=>el.hidden),false);
+ console.log('ROOT_LOCAL_PSB_UPLOAD_PARSE_PASS '+JSON.stringify({source:'local-fixture.psb',layers:1,canvas:'18x14',format:'PSB'}));
+
+
 }finally{
  await browser.close();
  await new Promise(resolveClose=>server.close(resolveClose));
