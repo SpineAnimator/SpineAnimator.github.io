@@ -35,12 +35,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
           node --input-type=module <<'NODE'
           import { execFileSync } from 'node:child_process';
           import { readFile } from 'node:fs/promises';
           const repo = process.env.GH_REPO;
-          const releases = JSON.parse(await readFile(process.env.RUNNER_TEMP + '/releases.json', 'utf8'));
+          const pages = JSON.parse(await readFile(process.env.RUNNER_TEMP + '/releases.json', 'utf8'));
+          const releases = Array.isArray(pages[0]) ? pages.flat() : pages;
           const cutoff = Date.now() - 60 * 60 * 1000;
           let removed = 0;
           for (const release of releases) {
