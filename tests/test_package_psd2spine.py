@@ -24,7 +24,9 @@ class PackagePhotoshopToSpineTests(unittest.TestCase):
         top.save(root / "layer-0002.png")
         composite = Image.alpha_composite(base, top)
         if mismatch:
-            composite.putpixel((7, 7), (0, 255, 0, 255))
+            for y in range(0, 4):
+                for x in range(0, 4):
+                    composite.putpixel((x, y), (0, 255, 0, 255))
         composite.save(root / "composite.png")
         metadata = {
             "schema": "symbiotyc.photoshop-uxp-export.v1",
