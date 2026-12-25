@@ -1,6 +1,10 @@
 name: Cleanup orphaned Cloud Photoshop source assets
 
 on:
+  push:
+    branches: ['**']
+    paths:
+      - '.github/workflows/cleanup-psd-source-assets.yml'
   workflow_run:
     workflows: ["Cloud Photoshop PSD to Spine package"]
     types: [completed]
