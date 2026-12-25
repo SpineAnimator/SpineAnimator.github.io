@@ -127,4 +127,4 @@ jobs:
             });
             core.notice('Approved frontend synchronized; the repository-owned pages.yml deployment was dispatched.');
 
-# Trigger an approved source sync after merging spine-web-source PR #49.
+# Trigger an approved source sync after merging spine-web-source PR #85.
