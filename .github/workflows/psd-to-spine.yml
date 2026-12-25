@@ -69,6 +69,9 @@ jobs:
           SOURCE_URL_INPUT: ${{ inputs.source_url }}
         run: |
           set -euo pipefail
+          SOURCE_UPLOAD_ID=""
+          SOURCE_FILENAME=""
+          SOURCE_SIZE=""
           if [ -n "$SOURCE_URL_INPUT" ]; then
             JOB_ID="$(node -e "process.stdout.write(require('node:crypto').randomUUID().replace(/-/g,''))")"
             SOURCE_URL="$SOURCE_URL_INPUT"
@@ -84,16 +87,31 @@ jobs:
               "$WORKER_API/internal/claim")"
             JOB_ID="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.job?.jobId||'')" "$CLAIM")"
             SOURCE_URL="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.job?.sourceUrl||'')" "$CLAIM")"
+            SOURCE_UPLOAD_ID="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.job?.sourceUploadId||'')" "$CLAIM")"
+            SOURCE_FILENAME="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.job?.sourceFileName||'')" "$CLAIM")"
+            SOURCE_SIZE="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(String(x.job?.sourceSize||''))" "$CLAIM")"
             if [ -z "$JOB_ID" ]; then
               echo "has_job=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             QUEUED=true
           fi
-          node --input-type=module -e "import {validateSourceUrl} from './scripts/run-adobe-photoshop.mjs'; validateSourceUrl(process.argv[1])" "$SOURCE_URL"
+          if [ -n "$SOURCE_URL" ]; then
+            node --input-type=module -e "import {validateSourceUrl} from './scripts/run-adobe-photoshop.mjs'; validateSourceUrl(process.argv[1])" "$SOURCE_URL"
+          elif [ -n "$SOURCE_UPLOAD_ID" ]; then
+            [[ "$SOURCE_UPLOAD_ID" =~ ^[a-f0-9]{32}$ ]]
+            [[ "$SOURCE_FILENAME" == "source.psd" || "$SOURCE_FILENAME" == "source.psb" ]]
+            [[ "$SOURCE_SIZE" =~ ^[0-9]+$ ]] && (( SOURCE_SIZE >= 26 && SOURCE_SIZE <= 94371840 ))
+          else
+            echo "::error::Claimed PSD job has neither a public source URL nor an uploaded file."
+            exit 1
+          fi
           echo "has_job=true" >> "$GITHUB_OUTPUT"
           echo "job_id=$JOB_ID" >> "$GITHUB_OUTPUT"
           echo "source_url=$SOURCE_URL" >> "$GITHUB_OUTPUT"
+          echo "source_upload_id=$SOURCE_UPLOAD_ID" >> "$GITHUB_OUTPUT"
+          echo "source_filename=$SOURCE_FILENAME" >> "$GITHUB_OUTPUT"
+          echo "source_size=$SOURCE_SIZE" >> "$GITHUB_OUTPUT"
           echo "queued=$QUEUED" >> "$GITHUB_OUTPUT"
 
       - name: Download and verify original PSD on Ubuntu
@@ -101,13 +119,48 @@ jobs:
         id: input
         env:
           SOURCE_URL: ${{ steps.source.outputs.source_url }}
+          SOURCE_UPLOAD_ID: ${{ steps.source.outputs.source_upload_id }}
+          SOURCE_FILENAME_INPUT: ${{ steps.source.outputs.source_filename }}
+          SOURCE_SIZE_INPUT: ${{ steps.source.outputs.source_size }}
+          JOB_ID: ${{ steps.source.outputs.job_id }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/psd-source"
-          node scripts/download-psd-source.mjs \
-            --source-url "$SOURCE_URL" \
-            --output "$RUNNER_TEMP/psd-source/source.bin" \
-            > "$RUNNER_TEMP/psd-source/download.json"
+          if [ -n "$SOURCE_UPLOAD_ID" ]; then
+            OIDC_JSON="$(curl --fail --silent --show-error \
+              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=$OIDC_AUDIENCE")"
+            OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
+            curl --fail --silent --show-error --retry 2 --max-time 180 \
+              -H "Authorization: Bearer $OIDC_TOKEN" \
+              "$WORKER_API/internal/source/$JOB_ID" \
+              -o "$RUNNER_TEMP/psd-source/source.bin"
+            SOURCE_FILENAME="$SOURCE_FILENAME_INPUT"
+            SOURCE_SIZE="$SOURCE_SIZE_INPUT"
+            node --input-type=module <<'NODE'
+            import { readFile, writeFile } from 'node:fs/promises';
+            import { createHash } from 'node:crypto';
+            const root = process.env.RUNNER_TEMP + '/psd-source/';
+            const bytes = await readFile(root + 'source.bin');
+            const fileName = process.env.SOURCE_FILENAME;
+            const size = Number(process.env.SOURCE_SIZE);
+            if (!['source.psd', 'source.psb'].includes(fileName) ||
+                !Number.isSafeInteger(size) || bytes.length !== size ||
+                bytes.subarray(0, 4).toString('ascii') !== '8BPS')
+              throw new Error('UPLOADED_PSD_SOURCE_INVALID');
+            const metadata = {
+              size: bytes.length,
+              sha256: createHash('sha256').update(bytes).digest('hex'),
+              fileName
+            };
+            await writeFile(root + 'download.json', JSON.stringify(metadata));
+            NODE
+          else
+            node scripts/download-psd-source.mjs \
+              --source-url "$SOURCE_URL" \
+              --output "$RUNNER_TEMP/psd-source/source.bin" \
+              > "$RUNNER_TEMP/psd-source/download.json"
+          fi
           node --input-type=module <<'NODE'
           import { appendFile, copyFile, readFile } from 'node:fs/promises';
           import { createHash } from 'node:crypto';
@@ -119,14 +172,31 @@ jobs:
             throw new Error('PSD_DOWNLOAD_METADATA_INVALID');
           const bytes = await readFile(root + 'source.bin');
           const digest = createHash('sha256').update(bytes).digest('hex');
-          if (bytes.length !== metadata.size || digest !== metadata.sha256)
-            throw new Error('PSD_SOURCE_HASH_MISMATCH');
+          if (bytes.length !== metadata.size || digest !== metadata.sha256 ||
+              bytes.subarray(0, 4).toString('ascii') !== '8BPS')
+            throw new Error('PSD_SOURCE_HASH_OR_SIGNATURE_MISMATCH');
           await copyFile(root + 'source.bin', root + metadata.fileName);
           await appendFile(process.env.GITHUB_OUTPUT,
             'source_sha256=' + digest + '\nsource_filename=' + metadata.fileName + '\n');
           console.log('Verified PSD bytes:', metadata.size, 'SHA-256:', digest);
           NODE
 
+      - name: Delete uploaded PSD/PSB chunks from temporary Worker storage
+        if: always() && steps.source.outputs.source_upload_id != ''
+        env:
+          JOB_ID: ${{ steps.source.outputs.job_id }}
+        shell: bash
+        run: |
+          set +e
+          OIDC_JSON="$(curl --fail --silent --show-error \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=$OIDC_AUDIENCE")"
+          OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
+          curl --fail --silent --show-error --max-time 30 -X POST \
+            -H "Authorization: Bearer $OIDC_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data "{\\"jobId\\":\\"$JOB_ID\\"}" \
+            "$WORKER_API/internal/cleanup" || echo "::warning::Temporary PSD upload will expire automatically after 24 hours."
       - name: Publish temporary immutable PSD input for Cloud Photoshop
         if: steps.credentials.outputs.available == 'true' && steps.source.outputs.has_job == 'true'
         id: source-release
