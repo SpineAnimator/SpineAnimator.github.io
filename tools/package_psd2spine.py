@@ -191,7 +191,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
 
         name = str(raw.get("name") or layer_id)
         source_filename = str(raw.get("file") or f"layer-{index + 1:04d}.png")
-        if not re.fullmatch(r"layer-\\d{4}\\.png", source_filename):
+        if not re.fullmatch(r"layer-\d{4}\.png", source_filename):
             fail(f"Unsafe Photoshop layer image filename: {source_filename!r}")
         if source_filename in seen_source_files:
             fail(f"Duplicate Photoshop layer image filename: {source_filename!r}")
