@@ -39,7 +39,8 @@ test('Ubuntu CI calls Photoshop API v2 and produces a validated Spine source ZIP
   assert.match(workflow, /runs-on:\s*ubuntu-24\.04/);
   assert.match(workflow, /ADOBE_CLIENT_ID/);
   assert.match(workflow, /ADOBE_CLIENT_SECRET/);
-  assert.match(workflow, /photoshop-api\.adobe\.io\/v2\/execute-actions/);
+  assert.ok(runner.includes("const ADOBE_API = 'https://photoshop-api.adobe.io';"));
+  assert.ok(runner.includes("ADOBE_API + '/v2/execute-actions'"));
   assert.match(workflow, /package_psd2spine\.py/);
   assert.match(workflow, /psd2spine-source\.zip/);
   assert.match(workflow, /id-token:\s*write/);

@@ -65,7 +65,7 @@ jobs:
     # Live verification is restricted to the trusted Pages main branch.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Verify live robots, sitemap and canonical pages
         shell: bash
@@ -76,9 +76,18 @@ jobs:
           curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/sitemap.xml" -o "$RUNNER_TEMP/sitemap.xml"
           curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/" -o "$RUNNER_TEMP/index.html"
           curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/Spine-Mask-Tool/" -o "$RUNNER_TEMP/mask.html"
-          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/spine-scripts/" -o "$RUNNER_TEMP/converter.html"
-          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/spine-scripts/app.js" -o "$RUNNER_TEMP/converter-app.js"
-          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/spine-scripts/converter-client.js" -o "$RUNNER_TEMP/converter-client.js"
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --show-error --location --max-time 10 "$SITE/spine-scripts/" -o "$RUNNER_TEMP/converter.html" &&
+              grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/converter.html"; then
+              echo "Cloud converter page is live (attempt $attempt)"
+              break
+            fi
+            sleep 3
+          done
+          grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/converter.html"
+          curl --fail --silent --show-error --location --max-time 15 "$SITE/spine-scripts/app.js" -o "$RUNNER_TEMP/converter-app.js"
+          curl --fail --silent --show-error --location --max-time 15 "$SITE/spine-scripts/converter-client.js" -o "$RUNNER_TEMP/converter-client.js"
+          curl --fail --silent --show-error --location --max-time 15 "$SITE/psd2spine-archive.js" -o "$RUNNER_TEMP/psd2spine-archive.js"
           grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' "$RUNNER_TEMP/robots.txt"
           grep -Fq '<loc>https://spineanimator.github.io/</loc>' "$RUNNER_TEMP/sitemap.xml"
           grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' "$RUNNER_TEMP/sitemap.xml"
@@ -98,6 +107,7 @@ jobs:
           fi
           node --check "$RUNNER_TEMP/converter-app.js"
           node --check "$RUNNER_TEMP/converter-client.js"
+          node --check "$RUNNER_TEMP/psd2spine-archive.js"
           curl --fail --silent --show-error --location --max-time 15 "https://spine-psd-converter.spine-animator-f8692224.workers.dev/health" -o "$RUNNER_TEMP/psd-converter-health.json"
           node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||typeof h.enabled!=="boolean")process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json"
           echo 'LIVE_CLOUD_UXP_CONVERTER_PASS'
