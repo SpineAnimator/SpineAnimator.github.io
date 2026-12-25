@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { MAX_UPLOAD_BYTES, UPLOAD_CHUNK_BYTES } from '../workers/spine-psd-converter/worker.mjs';
+
+const ORIGIN = 'https://spineanimator.github.io';
+
+class MemoryKV {
+  constructor() { this.values = new Map(); }
+  async get(key, type) {
+    const value = this.values.get(key);
+    if (value === undefined) return null;
+    if (type === 'json') return JSON.parse(typeof value === 'string' ? value : new TextDecoder().decode(value));
+    if (type === 'arrayBuffer') {
+      const bytes = value instanceof Uint8Array ? value : new TextEncoder().encode(String(value));
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    }
+    return typeof value === 'string' ? value : new TextDecoder().decode(value);
+  }
+  async put(key, value) {
+    if (value instanceof ArrayBuffer) this.values.set(key, new Uint8Array(value.slice(0)));
+    else if (ArrayBuffer.isView(value)) this.values.set(key, new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)));
+    else this.values.set(key, value);
+  }
+  async delete(key) { this.values.delete(key); }
+  async list({ prefix }) {
+    return { keys: [...this.values.keys()].filter(key => key.startsWith(prefix)).map(name => ({ name })) };
+  }
+}
+
+function makeEnv(overrides = {}) {
+  return {
+    ADOBE_API_ENABLED: 'true',
+    ALLOWED_ORIGIN: ORIGIN,
+    ALLOWED_REPOSITORY: 'SpineAnimator/SpineAnimator.github.io',
+    ALLOWED_WORKFLOW_REF: 'SpineAnimator/SpineAnimator.github.io/.github/workflows/psd-to-spine.yml@refs/heads/main',
+    OIDC_AUDIENCE: '2spine-psd-converter',
+    JOBS: new MemoryKV(),
+    ...overrides
+  };
+}
+
+function request(path, { method = 'GET', body, origin = ORIGIN, ip = '203.0.113.10', headers = {} } = {}) {
+  return new Request('https://converter.test' + path, {
+    method,
+    headers: { origin, 'cf-connecting-ip': ip, ...headers },
+    body
+  });
+}
+
+test('chunked PSD upload creates a queued Cloud Photoshop job without requiring a public URL', async () => {
+  const env = makeEnv();
+  const bytes = new Uint8Array(64);
+  bytes.set([0x38, 0x42, 0x50, 0x53]); // Photoshop PSD/PSB signature: 8BPS
+
+  const created = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'total win.psd', size: bytes.byteLength })
+  }), env);
+  assert.equal(created.status, 201);
+  const upload = await created.json();
+  assert.match(upload.uploadId, /^[a-f0-9]{32}$/);
+  assert.equal(upload.chunkSize, UPLOAD_CHUNK_BYTES);
+  assert.equal(upload.partCount, 1);
+
+  const part = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/0', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: bytes
+  }), env);
+  assert.equal(part.status, 204);
+
+  const completed = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/complete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}'
+  }), env);
+  assert.equal(completed.status, 202);
+  const jobView = await completed.json();
+  assert.equal(jobView.status, 'queued');
+
+  const job = await env.JOBS.get('job:' + jobView.jobId, 'json');
+  assert.equal(job.sourceUploadId, upload.uploadId);
+  assert.equal(job.sourceFileName, 'source.psd');
+  assert.equal(job.sourceSize, bytes.byteLength);
+  assert.equal(job.sourceUrl, undefined);
+});
+
+test('PSD upload rejects invalid file signatures and incomplete chunks', async () => {
+  const env = makeEnv();
+  const created = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'bad.psb', size: 32 })
+  }), env);
+  const upload = await created.json();
+  const invalid = new Uint8Array(32);
+  const part = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/0', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: invalid
+  }), env);
+  assert.equal(part.status, 415);
+
+  const complete = await worker.fetch(request('/api/uploads/' + upload.uploadId + '/complete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}'
+  }), env);
+  assert.equal(complete.status, 409);
+  assert.equal((await complete.json()).error.code, 'UPLOAD_INCOMPLETE');
+});
+
+test('PSD upload enforces official origin, Adobe readiness, extension and size limit', async () => {
+  const originEnv = makeEnv();
+  const wrongOrigin = await worker.fetch(request('/api/uploads', {
+    method: 'POST', origin: 'https://attacker.example',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'source.psd', size: 32 })
+  }), originEnv);
+  assert.equal(wrongOrigin.status, 403);
+
+  const disabledEnv = makeEnv({ ADOBE_API_ENABLED: 'false' });
+  const disabled = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'source.psd', size: 32 })
+  }), disabledEnv);
+  assert.equal(disabled.status, 503);
+  assert.equal((await disabled.json()).error.code, 'ADOBE_API_NOT_CONFIGURED');
+
+  const env = makeEnv();
+  const badExtension = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'source.zip', size: 32 })
+  }), env);
+  assert.equal(badExtension.status, 400);
+
+  const tooLarge = await worker.fetch(request('/api/uploads', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName: 'source.psd', size: MAX_UPLOAD_BYTES + 1 })
+  }), env);
+  assert.equal(tooLarge.status, 413);
+});
+
+test('upload CORS preflight allows binary PUT requests', async () => {
+  const response = await worker.fetch(request('/api/uploads', {
+    method: 'OPTIONS',
+    headers: { 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type' }
+  }), makeEnv());
+  assert.equal(response.status, 204);
+  assert.match(response.headers.get('access-control-allow-methods'), /PUT/);
+});
