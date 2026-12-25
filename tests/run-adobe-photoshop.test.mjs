@@ -17,6 +17,7 @@ import {
 
 test('accepts only public HTTPS PSD source URLs', () => {
   assert.equal(validateSourceUrl('https://files.catbox.moe/example.psd'), 'https://files.catbox.moe/example.psd');
+  assert.equal(validateSourceUrl('https://drive.google.com/file/d/abcdefghijk123456789/view'), 'https://drive.google.com/file/d/abcdefghijk123456789/view');
   assert.throws(() => validateSourceUrl('http://files.catbox.moe/example.psd'), /public HTTPS/i);
   assert.throws(() => validateSourceUrl('https://127.0.0.1/private.psd'), /private network/i);
   assert.throws(() => validateSourceUrl('https://172.16.0.1/private.psd'), /private network/i);
