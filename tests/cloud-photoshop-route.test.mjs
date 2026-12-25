@@ -4,26 +4,27 @@ import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('production page never loads or invokes a browser PSD parser', () => {
+test('production page loads a pinned browser PSD parser and exposes PSD/PSB selection', () => {
   const app = read('app.js');
   const html = read('index.html');
-  assert.doesNotMatch(app, /ag-psd|agPsd|readPsd|parsePSD\s*\(/i);
-  assert.doesNotMatch(app, /PSD_RENDERING_PENDING/);
-  assert.doesNotMatch(html, /ag-psd/i);
-  assert.match(app, /spine-psd-converter\.spine-animator-f8692224\.workers\.dev/);
-  assert.match(app, /SpinePSD2JSONArchive\.importArchive/);
+  const importer = read('psd2json-import.js');
+  assert.match(html, /ag-psd@14\.5\.2\/dist\/bundle\.js/);
+  assert.match(html, /accept="[^"]*\.psd[^"]*\.psb/i);
+  assert.match(app, /SpinePSD2JSON\.importPsdFile/);
+  assert.match(importer, /parser\.readPsd\(bytes/);
+  assert.match(importer, /throwForMissingFeatures:\s*true/);
 });
 
-test('the public UI sends PSD URLs to the cloud converter, not local PSD bytes', () => {
+test('local PSD/PSB parsing coexists with PSD2JSON JSON+PNG and public URL fallback', () => {
   const app = read('app.js');
   const html = read('index.html');
-  assert.match(app, /POST.*\/api\/jobs|\/api\/jobs/);
-  assert.match(app, /sourceUrl/);
-  assert.match(app, /async function parsePSD2JSONFiles\(files\)/);
-  assert.match(app, /source = await parsePSD2JSONFiles\(selectedFiles\)/);
-  assert.doesNotMatch(app, /file\.arrayBuffer\(\)/);
+  const importer = read('psd2json-import.js');
+  assert.match(app, /importPsdFile\(psdFiles\[0\]\)/);
+  assert.match(app, /parsePSD2JSONFiles\(selectedFiles\)/);
+  assert.match(app, /requestCloudPSD2JSONArchive\(\)/);
+  assert.match(importer, /file\.arrayBuffer\(\)/);
   assert.match(html, /accept="[^"]*\.json[^"]*\.png/i);
-  assert.doesNotMatch(html, /accept="[^"]*\.psd|accept="[^"]*\.psb/i);
+  assert.match(html, /No PSD file is uploaded to the converter server/i);
 });
 
 test('UXP exporter uses Photoshop DOM and writes named plugin-temp outputs', () => {
