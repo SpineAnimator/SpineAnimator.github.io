@@ -55,3 +55,12 @@ test('the package contract preserves source bounds, alpha statistics and composi
   assert.match(packager, /meanAbsoluteError/);
   assert.match(packager, /0\.95/);
 });
+
+
+test('converter discloses temporary public source staging and deletion', () => {
+  const html = read('spine-scripts/index.html');
+  assert.match(html, /temporary public GitHub Release asset during processing/i);
+  assert.match(html, /deleted after Photoshop finishes/i);
+  assert.match(html, /only files you are authorized to publish/i);
+  assert.match(html, /temporary public Release asset/i);
+});
