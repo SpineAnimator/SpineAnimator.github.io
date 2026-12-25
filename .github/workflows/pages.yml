@@ -632,7 +632,7 @@ jobs:
             node --check "$RUNNER_TEMP/published-sa-handoff.js" || return 1
             grep -Eq 'src="\./app\.js\?v=[0-9]+\.[0-9]+\.[0-9]+"' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'src="./planner-client.js?v=1.0.0"' "$RUNNER_TEMP/published-index.html" || return 1
-            grep -Fq '<span class="version">v.1.4.23</span>' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq '<span class="version">v.1.4.24</span>' "$RUNNER_TEMP/published-index.html" || return 1
             curl -fLsS --max-time 15 \
               "https://spineanimator.github.io/app.js?check=$GITHUB_SHA" \
               -o "$RUNNER_TEMP/published-app.js" || return 1
