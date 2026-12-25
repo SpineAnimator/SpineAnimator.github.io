@@ -84,7 +84,8 @@ jobs:
           node --check scripts/run-adobe-photoshop.mjs
           node --check scripts/download-psd-source.mjs
           node --test tests/run-adobe-photoshop.test.mjs
-          node --test tests/cloud-photoshop-route.test.mjs
+          node --check workers/spine-psd-converter/worker.mjs
+          node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs
       - name: Test PSD-to-Spine Python package and parity gate
         run: |
           python -m pip install --disable-pip-version-check "Pillow==11.1.0"
@@ -142,7 +143,7 @@ jobs:
           # PSD bytes are no longer read by the browser. Validate the cloud UXP queue and ZIP importer.
           # Keep the route gate coupled to every source file and workflow that can change it.
           path_pattern='^(app\.js|index\.html|planner-client\.js|psd2json-import\.js$|psd2spine-archive\.js$|photoshop/|scripts/run-adobe-photoshop\.mjs$|scripts/download-psd-source\.mjs$|tools/package_psd2spine\.py$|tests/|spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/(pages|psd-to-spine|cleanup-psd-source-assets)\.yml$)'
-          for candidate in app.js index.html planner-client.js psd2json-import.js psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs layer-effects.js source-composition.js animation-coverage.js .github/workflows/pages.yml .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml; do
+          for candidate in app.js index.html planner-client.js psd2json-import.js psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs workers/spine-psd-converter/worker.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs layer-effects.js source-composition.js animation-coverage.js .github/workflows/pages.yml .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml; do
             [[ "$candidate" =~ $path_pattern ]] || { echo "::error::PSD E2E path coverage is missing $candidate"; exit 1; }
           done
           if git diff --name-only "$base" "$GITHUB_SHA" | grep -Eq "$path_pattern"; then
@@ -168,8 +169,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/spine-mask-hierarchy.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/sa-handoff.test.mjs  spine-scripts/tests/visibility-policy.test.mjs   spine-scripts/tests/root-psd2json-import.browser.e2e.mjs psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml >/dev/null
-          test "$(git ls-files | wc -l)" -eq 55
+          git ls-files --error-unmatch AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/spine-mask-hierarchy.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/sa-handoff.test.mjs  spine-scripts/tests/visibility-policy.test.mjs   spine-scripts/tests/root-psd2json-import.browser.e2e.mjs psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs workers/spine-psd-converter/worker.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml >/dev/null
+          test "$(git ls-files | wc -l)" -eq 57
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
@@ -203,7 +204,7 @@ jobs:
            node --check spine-scripts/converter-client.js
            node --check spine-scripts/sa-handoff.js
            node --check spine-scripts/visibility-policy.js
-           node --test tests/cloud-photoshop-route.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs
+           node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs workers/spine-psd-converter/worker.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs
            node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
            python -m pip install --disable-pip-version-check "Pillow==11.1.0"
            python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
@@ -466,6 +467,8 @@ jobs:
               "https://spineanimator.github.io/app.js?check=$GITHUB_SHA" \
               -o "$RUNNER_TEMP/published-app.js" || return 1
             node --check "$RUNNER_TEMP/published-app.js" || return 1
+            grep -Fq 'async function uploadCloudPSD(file)' "$RUNNER_TEMP/published-app.js" || return 1
+            grep -Fq 'accept=".psd,.psb,.json,.png' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'Cloud animation in progress' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'Submitting PSD URL to Cloud Photoshop' "$RUNNER_TEMP/published-app.js" || return 1
              grep -Fq 'SpinePSD2JSONArchive.importArchive' "$RUNNER_TEMP/published-app.js" || return 1
