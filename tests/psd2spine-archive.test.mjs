@@ -79,6 +79,6 @@ test('rejects deflated ZIP entries because the service emits stored PNG assets',
 test('rejects corrupted PNG package bytes through CRC32 verification', () => {
   const archive = zipStored({ 'psd2json.json': '{}' });
   const corrupted = Buffer.from(archive);
-  corrupted[31] ^= 1;
+  corrupted[43] ^= 1;
   assert.throws(() => readStoredZip(corrupted.buffer.slice(corrupted.byteOffset, corrupted.byteOffset + corrupted.byteLength)), /CRC32/i);
 });
