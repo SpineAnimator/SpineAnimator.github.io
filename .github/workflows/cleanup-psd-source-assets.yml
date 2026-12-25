@@ -1,0 +1,75 @@
+name: Cleanup orphaned Cloud Photoshop source assets
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - '.github/workflows/cleanup-psd-source-assets.yml'
+  workflow_run:
+    workflows: ["Cloud Photoshop PSD to Spine package"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: psd-source-asset-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WORKFLOW_COMPLETED_AT: ${{ github.event.workflow_run.updated_at || '' }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Remove orphaned temporary PSD/PSB source assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { readFile } from 'node:fs/promises';
+
+          const repo = process.env.GH_REPO;
+          const pages = JSON.parse(await readFile(process.env.RUNNER_TEMP + '/releases.json', 'utf8'));
+          const releases = Array.isArray(pages[0]) ? pages.flat() : pages;
+          const completedAt = Date.parse(process.env.WORKFLOW_COMPLETED_AT || '');
+          const retentionMs = 60 * 60 * 1000;
+          const cutoff = Date.now() - retentionMs;
+          let removed = 0;
+
+          for (const release of releases) {
+            if (!/^psd2spine-[a-f0-9]{32}$/.test(release.tag_name || '')) continue;
+            const created = Date.parse(release.created_at || '');
+            if (!Number.isFinite(created)) continue;
+            const expiredByAge = created < cutoff;
+            const belongsToCompletedRun = Number.isFinite(completedAt) &&
+              created <= completedAt - 10_000 &&
+              created >= completedAt - retentionMs;
+            if (!expiredByAge && !belongsToCompletedRun) continue;
+
+            for (const asset of release.assets || []) {
+              if (!['source.psd', 'source.psb'].includes(asset.name)) continue;
+              execFileSync('gh', [
+                'release', 'delete-asset', release.tag_name, asset.name,
+                '--yes', '--repo', repo
+              ], { stdio: 'inherit' });
+              removed++;
+              console.log('Removed temporary source asset:', release.tag_name, asset.name);
+            }
+          }
+
+          console.log('Temporary PSD/PSB source assets removed:', removed);
+          NODE
