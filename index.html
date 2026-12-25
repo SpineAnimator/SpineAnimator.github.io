@@ -882,7 +882,8 @@ body.is-generating .chat-main .card-motion { position: static; }
   
 
   
-  <script defer src="./psd2json-import.js?v=1.0.0"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/ag-psd@14.5.2/dist/bundle.js"></script>
+  <script defer src="./psd2json-import.js?v=1.1.0"></script>
   <script defer src="./psd2spine-archive.js?v=1.0.0"></script>
   <script defer src="./planner-client.js?v=1.0.0"></script>
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
@@ -935,11 +936,12 @@ body.is-generating .chat-main .card-motion { position: static; }
           <div id="inputs" class="input-row" hidden></div>
         </div>
         <div class="chat-attachment-row">
+          <p id="source-file-help" class="field-note">Select one PSD/PSB file to parse locally in your browser, or select one PSD2JSON JSON file with all referenced PNG layers. No PSD file is uploaded to the converter server.</p>
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             
             <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Public PSD or PSB URL" placeholder="Public PSD/PSB URL (Cloud Photoshop)" style="min-width:0;flex:1 1 220px">
-            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD2JSON JSON and PNG files">
-              <span>Add PSD2JSON</span><input id="source-file" type="file" accept=".json,.png,application/json,image/png" multiple><span id="file-name" hidden></span>
+            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Upload PSD, PSB or PSD2JSON files">
+              <span>Upload PSD/PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/json,image/png,application/octet-stream,application/x-photoshop" multiple aria-describedby="source-file-help"><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
