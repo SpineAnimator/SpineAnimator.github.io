@@ -123,7 +123,7 @@ jobs:
             throw new Error('PSD_SOURCE_HASH_MISMATCH');
           await copyFile(root + 'source.bin', root + metadata.fileName);
           await appendFile(process.env.GITHUB_OUTPUT,
-            'source_sha256=' + digest + '\\nsource_filename=' + metadata.fileName + '\\n');
+            'source_sha256=' + digest + '\nsource_filename=' + metadata.fileName + '\n');
           console.log('Verified PSD bytes:', metadata.size, 'SHA-256:', digest);
           NODE
 
