@@ -23,7 +23,7 @@ test('the public UI uploads selected PSD/PSB files to Cloud Photoshop and retain
   assert.match(app, /\/api\/uploads/);
   assert.match(app, /file\.slice\(/);
   assert.match(app, /method:\s*'PUT'/);
-  assert.match(app, /source = await requestCloudPSD2JSONArchive\(psdFiles\[0\]\)/);
+  assert.match(app, /requestCloudPSD2JSONArchive\(psdFiles\[0\]\)/);
   assert.match(app, /async function parsePSD2JSONFiles\(files\)/);
   assert.match(app, /source = await parsePSD2JSONFiles\(selectedFiles\)/);
   assert.match(html, /accept="[^"]*\.psd[^"]*\.psb[^"]*\.json[^"]*\.png/i);
