@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0a0a0c">
-  <meta name="description" content="Paste a public PSD/PSB URL. Cloud Photoshop renders every visible layer and exports a Spine 4.3 JSON + images package. Describe motion to animate it.">
+  <meta name="description" content="Upload a PSD/PSB file or paste a public HTTPS link. Cloud Photoshop renders every visible layer and exports a Spine 4.3 JSON + images package.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://spineanimator.github.io/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Spine Animator">
   <meta property="og:title" content="Spine Animator — PSD to Spine 4.3 Animation">
-  <meta property="og:description" content="Paste a public PSD/PSB URL. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.">
+  <meta property="og:description" content="Upload a PSD/PSB file or paste a public HTTPS link. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.">
   <meta property="og:url" content="https://spineanimator.github.io/">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Spine Animator — PSD to Spine 4.3 Animation">
-  <meta name="twitter:description" content="Paste a public PSD/PSB URL. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.">
+  <meta name="twitter:description" content="Upload a PSD/PSB file or paste a public HTTPS link. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.">
   <meta name="spine-archive-api" content="https://spine-archive.leopolds2010.workers.dev">
   <script type="application/ld+json">
   {
@@ -22,7 +22,7 @@
     "@type": "WebApplication",
     "name": "Spine Animator",
     "url": "https://spineanimator.github.io/",
-    "description": "Paste a public PSD/PSB URL. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.",
+    "description": "Upload a PSD/PSB file or paste a public HTTPS link. Cloud Photoshop renders visible layers and exports Spine 4.3 JSON + images; describe motion to animate the result.",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Web browser",
     "browserRequirements": "Requires JavaScript and a modern browser",
@@ -903,7 +903,7 @@ body.is-generating .chat-main .card-motion { position: static; }
     <section class="chat-welcome" id="chat-welcome" aria-label="Welcome">
       <div class="chat-mark">SA</div>
       <h1>Turn layered PSD artwork into Spine 4.3 animations</h1>
-      <p>Paste a public PSD/PSB URL for cloud conversion with Adobe Photoshop API, or import an existing PSD2JSON JSON + PNG set.</p>
+      <p>Upload a PSD/PSB file for cloud conversion with Adobe Photoshop API, paste a public HTTPS link, or import an existing PSD2JSON JSON + PNG set.</p>
       <div class="chat-suggestions" aria-label="Example animation prompts">
         <span>Make the character wave naturally</span>
         <span>Create an idle breathing loop</span>
@@ -937,9 +937,9 @@ body.is-generating .chat-main .card-motion { position: static; }
         <div class="chat-attachment-row">
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
             
-            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Public PSD or PSB URL" placeholder="Public PSD/PSB URL (Cloud Photoshop)" style="min-width:0;flex:1 1 220px">
-            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD2JSON JSON and PNG files">
-              <span>Add PSD2JSON</span><input id="source-file" type="file" accept=".json,.png,application/json,image/png" multiple><span id="file-name" hidden></span>
+            <input id="source-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="Optional public PSD or PSB URL" placeholder="Optional public PSD/PSB HTTPS URL" style="min-width:0;flex:1 1 220px">
+            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Upload one PSD or PSB file, or add PSD2JSON JSON and PNG files">
+              <span>Upload PSD/PSB</span><input id="source-file" type="file" accept=".psd,.psb,.json,.png,application/vnd.adobe.photoshop,application/json,image/png" multiple><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
