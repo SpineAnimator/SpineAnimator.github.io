@@ -114,3 +114,12 @@ test('UXP group detection does not read layer.kind before the adjustment guard',
   const groupDetector = script.slice(script.indexOf('function isGroup'), script.indexOf('function normalizeBlend'));
   assert.equal(groupDetector.includes('layer.kind'), false);
 });
+
+
+test('UXP metadata carries stable source identities for each group hierarchy', () => {
+  const script = read('photoshop/psd-to-spine-exporter.psjs');
+  assert.match(script, /collectUnitsTopToBottom\\(container, path, hierarchy, hierarchyIds/);
+  assert.match(script, /hierarchyIds: hierarchyIds\\.concat\\(groupIdentity\\)/);
+  assert.match(script, /hierarchyIds: hierarchyIds\\.slice\\(\\)/);
+  assert.match(script, /hierarchyIds: unit\\.hierarchyIds/);
+});
