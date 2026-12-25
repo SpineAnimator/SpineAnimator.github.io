@@ -199,7 +199,8 @@ async function main() {
     const copy = await source.duplicate("spine-layer-export-" + (index + 1), false);
     try {
       isolatePaths(copy, unit.paths);
-      await copy.flatten();
+      // Keep transparency: flatten() converts the result into a Background layer.
+      await copy.mergeVisibleLayers();
       await saveDocumentPng(copy, folder, filename);
     } finally {
       copy.closeWithoutSaving();
@@ -221,7 +222,8 @@ async function main() {
 
   const composite = await source.duplicate("spine-source-composite", false);
   try {
-    await composite.flatten();
+    // Keep transparent canvas pixels in the Photoshop reference composite.
+    await composite.mergeVisibleLayers();
     await saveDocumentPng(composite, folder, "composite.png");
   } finally {
     composite.closeWithoutSaving();
