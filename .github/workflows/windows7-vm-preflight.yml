@@ -23,7 +23,7 @@ jobs:
           sudo apt-get install -y qemu-system-x86 qemu-utils genisoimage curl
       - name: Download Windows 7 ISO
         env:
-          ISO_URL: ${{ inputs.windows_iso_url }}
+          ISO_URL: ${{ secrets.WINDOWS7_ISO_URL || inputs.windows_iso_url }}
           EXPECTED_SHA256: ${{ inputs.windows_iso_sha256 }}
         run: |
           set -euo pipefail
