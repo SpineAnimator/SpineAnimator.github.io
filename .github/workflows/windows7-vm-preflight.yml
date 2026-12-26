@@ -1,61 +1,91 @@
-name: Windows 7 VM capability check
-
+name: Windows 7 QEMU virtual machine
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/windows7-vm-preflight.yml'
   workflow_dispatch:
-
+    inputs:
+      windows_iso_url:
+        description: HTTPS URL to a Windows 7 ISO you are licensed to use
+        required: true
+        type: string
+      windows_iso_sha256:
+        description: Optional SHA-256 checksum
+        required: false
+        type: string
 permissions:
   contents: read
-
 jobs:
-  vm-preflight:
+  windows7-vm:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 350
     steps:
-      - name: Inspect hosted runner virtualization support
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Runner: $(uname -a)"
-          echo "CPU virtualization flags:"
-          grep -m1 -Eo 'vmx|svm' /proc/cpuinfo | sort -u || true
-          echo "KVM device:"
-          if [[ -e /dev/kvm ]]; then
-            ls -l /dev/kvm
-            if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-              echo "KVM_DEVICE_USABLE=true" | tee -a "$GITHUB_STEP_SUMMARY"
-            else
-              echo "KVM device exists but is not accessible." | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 1
-            fi
-          else
-            echo "KVM_DEVICE_USABLE=false" | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "GitHub-hosted runner exposes no /dev/kvm; hardware-accelerated Windows VM cannot run here." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
-      - name: Install QEMU tooling
-        if: success()
+      - name: Install QEMU
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 qemu-utils
-
-      - name: Verify QEMU KVM backend
-        if: success()
+          sudo apt-get install -y qemu-system-x86 qemu-utils genisoimage curl
+      - name: Download Windows 7 ISO
+        env:
+          ISO_URL: ${{ inputs.windows_iso_url }}
+          EXPECTED_SHA256: ${{ inputs.windows_iso_sha256 }}
+        run: |
+          set -euo pipefail
+          case "$ISO_URL" in https://*) ;; *) echo "ISO URL must use HTTPS"; exit 1;; esac
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/windows7.iso" "$ISO_URL"
+          if [[ -n "$EXPECTED_SHA256" ]]; then
+            echo "$EXPECTED_SHA256  $RUNNER_TEMP/windows7.iso" | sha256sum --check -
+          fi
+          echo "ISO_SHA256=$(sha256sum "$RUNNER_TEMP/windows7.iso" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          qemu-img create -f qcow2 "$RUNNER_TEMP/windows7.qcow2" 40G
+      - name: Create unattended setup answer media
+        run: |
+          mkdir -p "$RUNNER_TEMP/answer"
+          cat > "$RUNNER_TEMP/answer/autounattend.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <unattend xmlns="urn:schemas-microsoft-com:unattend">
+            <settings pass="windowsPE">
+              <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage><InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale>
+              </component>
+              <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <DiskConfiguration><Disk wcm:action="add" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State"><DiskID>0</DiskID><WillWipeDisk>true</WillWipeDisk><CreatePartitions><CreatePartition wcm:action="add"><Order>1</Order><Type>Primary</Type><Size>100</Size></CreatePartition><CreatePartition wcm:action="add"><Order>2</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition></CreatePartitions><ModifyPartitions><ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>NTFS</Format><Label>System</Label><Active>true</Active></ModifyPartition><ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>2</PartitionID><Format>NTFS</Format><Label>Windows</Label><Letter>C</Letter></ModifyPartition></ModifyPartitions></Disk></DiskConfiguration>
+                <ImageInstall><OSImage><InstallTo><DiskID>0</DiskID><PartitionID>2</PartitionID></InstallTo></OSImage></ImageInstall>
+                <UserData><AcceptEula>true</AcceptEula><FullName>Runner</FullName><Organization>Temporary CI</Organization></UserData>
+              </component>
+            </settings>
+            <settings pass="specialize"><component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><ComputerName>WIN7-CI</ComputerName><TimeZone>UTC</TimeZone></component></settings>
+            <settings pass="oobeSystem">
+              <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale></component>
+              <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><OOBE><HideEULAPage>true</HideEULAPage><NetworkLocation>Work</NetworkLocation><ProtectYourPC>1</ProtectYourPC></OOBE><UserAccounts><LocalAccounts><LocalAccount wcm:action="add" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State"><Name>runner</Name><Group>Administrators</Group><Password><Value>TempRunner!7391</Value><PlainText>true</PlainText></Password></LocalAccount></LocalAccounts></UserAccounts><AutoLogon><Username>runner</Username><Password><Value>TempRunner!7391</Value><PlainText>true</PlainText></Password><Enabled>true</Enabled><LogonCount>2</LogonCount></AutoLogon></component>
+            </settings>
+          </unattend>
+          XML
+          genisoimage -quiet -o "$RUNNER_TEMP/answer.iso" -V ANSWER "$RUNNER_TEMP/answer"
+      - name: Run Windows 7 VM
         shell: bash
         run: |
           set -euo pipefail
-          qemu-system-x86_64 --version
-          qemu-system-x86_64 -accel help | tee "$RUNNER_TEMP/qemu-accelerators.txt"
-          grep -q '^kvm$' "$RUNNER_TEMP/qemu-accelerators.txt"
-          {
-            echo "## Windows VM preflight"
-            echo "- KVM device: available"
-            echo "- QEMU: installed"
-            echo "- KVM accelerator: advertised"
-            echo "- Runner lifetime: this GitHub-hosted VM job is temporary and is destroyed after the job."
-            echo "- Windows 7 ISO and a properly licensed Photoshop installer must be supplied separately; this workflow does not download proprietary software."
-          } >> "$GITHUB_STEP_SUMMARY"
+          ACCEL=tcg
+          if [[ -r /dev/kvm && -w /dev/kvm ]] && grep -qm1 -E 'vmx|svm' /proc/cpuinfo; then ACCEL=kvm; fi
+          echo "QEMU accelerator: $ACCEL" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "ISO SHA-256: $ISO_SHA256" >> "$GITHUB_STEP_SUMMARY"
+          qemu-system-x86_64 -name windows7-ci -machine pc,accel="$ACCEL" -cpu qemu64 -smp 2 -m 6144 \
+            -drive file="$RUNNER_TEMP/windows7.qcow2",format=qcow2,if=ide \
+            -drive file="$RUNNER_TEMP/windows7.iso",media=cdrom,readonly=on \
+            -drive file="$RUNNER_TEMP/answer.iso",media=cdrom,readonly=on \
+            -boot order=d -vga std -display none -serial file:"$RUNNER_TEMP/windows7-serial.log" \
+            -netdev user,id=n1 -device e1000,netdev=n1 -no-reboot -daemonize -pidfile "$RUNNER_TEMP/qemu.pid"
+          for i in $(seq 1 21000); do
+            if ! kill -0 "$(cat "$RUNNER_TEMP/qemu.pid")" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if kill -0 "$(cat "$RUNNER_TEMP/qemu.pid")" 2>/dev/null; then kill "$(cat "$RUNNER_TEMP/qemu.pid")" || true; fi
+          echo "VM stopped; inspect the disk artifact to confirm Windows setup completion." >> "$GITHUB_STEP_SUMMARY"
+          tail -n 80 "$RUNNER_TEMP/windows7-serial.log" || true
+      - name: Upload VM disk and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows7-vm-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/windows7.qcow2
+            ${{ runner.temp }}/windows7-serial.log
+          if-no-files-found: warn
+          retention-days: 2
