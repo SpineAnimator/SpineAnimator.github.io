@@ -36,6 +36,9 @@ jobs:
       - name: Checkout converter
         uses: actions/checkout@v4
 
+      - name: Test Adobe Photoshop API client
+        run: node --test tests/run-adobe-photoshop.test.mjs
+
       - name: Check Adobe API credentials without exposing their values
         id: credentials
         shell: bash
