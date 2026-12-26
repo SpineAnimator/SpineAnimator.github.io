@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   convert:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.ADOBE_API_READY == 'true')) }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'schedule') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
