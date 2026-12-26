@@ -92,7 +92,11 @@ async function requestJson(url, init, fetchImpl, stage) {
   try { data = text ? JSON.parse(text) : {}; } catch { /* preserve safe HTTP status below */ }
   if (!response.ok) {
     const errors = Array.isArray(data.errors) ? data.errors.map(item => item.message || item.code).join('; ') : '';
-    throw new Error(stage + '_HTTP_' + response.status + (errors ? ': ' + errors.slice(0, 400) : ''));
+    const detail = [data.error_code, data.code, data.message, data.detail, data.title, data.error]
+      .filter(value => typeof value === 'string' && value.trim())
+      .join('; ');
+    const safeDetail = (errors || detail).replace(/[\\r\\n\\t]/g, ' ').slice(0, 400);
+    throw new Error(stage + '_HTTP_' + response.status + (safeDetail ? ': ' + safeDetail : ''));
   }
   return data;
 }
