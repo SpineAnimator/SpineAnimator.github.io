@@ -1,0 +1,57 @@
+name: Windows 7 VM capability check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vm-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Inspect hosted runner virtualization support
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner: $(uname -a)"
+          echo "CPU virtualization flags:"
+          grep -m1 -Eo 'vmx|svm' /proc/cpuinfo | sort -u || true
+          echo "KVM device:"
+          if [[ -e /dev/kvm ]]; then
+            ls -l /dev/kvm
+            if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+              echo "KVM_DEVICE_USABLE=true" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "KVM device exists but is not accessible." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          else
+            echo "KVM_DEVICE_USABLE=false" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "GitHub-hosted runner exposes no /dev/kvm; hardware-accelerated Windows VM cannot run here." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Install QEMU tooling
+        if: success()
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-utils
+
+      - name: Verify QEMU KVM backend
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          qemu-system-x86_64 --version
+          qemu-system-x86_64 -accel help | tee "$RUNNER_TEMP/qemu-accelerators.txt"
+          grep -q '^kvm$' "$RUNNER_TEMP/qemu-accelerators.txt"
+          {
+            echo "## Windows VM preflight"
+            echo "- KVM device: available"
+            echo "- QEMU: installed"
+            echo "- KVM accelerator: advertised"
+            echo "- Runner lifetime: this GitHub-hosted VM job is temporary and is destroyed after the job."
+            echo "- Windows 7 ISO and a properly licensed Photoshop installer must be supplied separately; this workflow does not download proprietary software."
+          } >> "$GITHUB_STEP_SUMMARY"
