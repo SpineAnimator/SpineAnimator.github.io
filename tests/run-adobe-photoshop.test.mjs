@@ -241,3 +241,9 @@ test('surfaces safe structured Adobe API errors for permission diagnostics', asy
     fetchImpl
   }), /ADOBE_EXECUTE_HTTP_403: 403003/);
 });
+
+
+test('passes the computed ZIP SHA-256 into the website completion payload', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/psd-to-spine.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /RESULT_SHA256="\$\(sha256sum "\$ZIP_PATH" \| cut -d' ' -f1\)"[\s\S]*?RESULT_SHA256="\$RESULT_SHA256" node -e/);
+});
