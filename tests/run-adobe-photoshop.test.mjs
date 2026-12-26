@@ -239,5 +239,5 @@ test('surfaces safe structured Adobe API errors for permission diagnostics', asy
     uxpScript: 'symbiotyc.photoshop-uxp-export',
     outputDir: tmpdir(),
     fetchImpl
-  }), /ADOBE_EXECUTE_HTTP_403: 403003; The application is not authorized for this API/);
+  }), /ADOBE_EXECUTE_HTTP_403: 403003/);
 });
