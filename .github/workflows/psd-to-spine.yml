@@ -152,7 +152,7 @@ jobs:
               fileName
             };
             await writeFile(root + 'download.json', JSON.stringify(metadata));
-            NODE
+          NODE
           else
             node scripts/download-psd-source.mjs \
               --source-url "$SOURCE_URL" \
