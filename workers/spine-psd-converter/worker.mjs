@@ -193,6 +193,29 @@ function responseEmpty(status, origin) {
   });
 }
 
+async function readBoundedBody(request, maxBytes) {
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+  const result = new Uint8Array(maxBytes);
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      if (total + chunk.byteLength > maxBytes) {
+        try { await reader.cancel(); } catch {}
+        throw new Error("UPLOAD_PART_TOO_LARGE");
+      }
+      result.set(chunk, total);
+      total += chunk.byteLength;
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  return result.subarray(0, total);
+}
+
 async function createUpload(request, env, origin) {
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED", message: "Use the official Spine Animator site." } }, 403, origin);
@@ -234,6 +257,8 @@ async function createUpload(request, env, origin) {
 async function uploadPart(request, env, uploadId, partIndex, origin) {
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED" } }, 403, origin);
+  if (env.ADOBE_API_ENABLED !== "true")
+    return responseJson({ error: { code: "ADOBE_API_NOT_CONFIGURED", message: "Cloud Photoshop conversion is not enabled yet." } }, 503, origin);
   if (!/^[a-f0-9]{32}$/.test(uploadId) || !/^\d{1,3}$/.test(String(partIndex)))
     return responseJson({ error: { code: "UPLOAD_ID_INVALID" } }, 400, origin);
   const upload = await getUpload(env, uploadId);
@@ -246,16 +271,32 @@ async function uploadPart(request, env, uploadId, partIndex, origin) {
   if (!Number.isInteger(index) || index < 0 || index >= upload.partCount)
     return responseJson({ error: { code: "UPLOAD_PART_INVALID" } }, 400, origin);
   const expectedBytes = Math.min(upload.chunkSize, upload.size - index * upload.chunkSize);
-  const contentLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > upload.chunkSize)
-    return responseJson({ error: { code: "UPLOAD_PART_TOO_LARGE" } }, 413, origin);
-  const bytes = await request.arrayBuffer();
+  const rawContentLength = request.headers.get("content-length");
+  if (rawContentLength !== null) {
+    const contentLength = Number(rawContentLength);
+    if (!Number.isSafeInteger(contentLength) || contentLength > expectedBytes)
+      return responseJson({ error: { code: "UPLOAD_PART_TOO_LARGE" } }, 413, origin);
+  }
+  let bytes;
+  try { bytes = await readBoundedBody(request, expectedBytes); }
+  catch (error) {
+    if (error?.message === "UPLOAD_PART_TOO_LARGE")
+      return responseJson({ error: { code: "UPLOAD_PART_TOO_LARGE" } }, 413, origin);
+    throw error;
+  }
   if (bytes.byteLength !== expectedBytes)
     return responseJson({ error: { code: "UPLOAD_PART_SIZE_MISMATCH" } }, 400, origin);
   if (index === 0) {
-    const signature = new Uint8Array(bytes, 0, 4);
-    if (String.fromCharCode(...signature) !== "8BPS")
+    if (String.fromCharCode(...bytes.subarray(0, 4)) !== "8BPS")
       return responseJson({ error: { code: "PSD_SIGNATURE_INVALID", message: "The selected file is not a valid PSD/PSB stream." } }, 415, origin);
+    const version = (bytes[4] << 8) | bytes[5];
+    const expectedVersion = upload.fileName === "source.psb" ? 2 : 1;
+    if (version !== expectedVersion) {
+      const code = upload.fileName === "source.psb" ? "PSB_VERSION_MISMATCH" : "PSD_VERSION_MISMATCH";
+      return responseJson({ error: { code, message: "The PSD/PSB header version does not match the selected file extension." } }, 415, origin);
+    }
+    if (bytes.subarray(6, 12).some(value => value !== 0))
+      return responseJson({ error: { code: "PSD_HEADER_RESERVED_INVALID", message: "The PSD/PSB header reserved bytes are invalid." } }, 415, origin);
   }
   await env.JOBS.put(uploadPartKey(uploadId, index), bytes, { expirationTtl: JOB_TTL_SECONDS });
   return responseEmpty(204, origin);
@@ -264,6 +305,8 @@ async function uploadPart(request, env, uploadId, partIndex, origin) {
 async function completeUpload(request, env, uploadId, origin) {
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED" } }, 403, origin);
+  if (env.ADOBE_API_ENABLED !== "true")
+    return responseJson({ error: { code: "ADOBE_API_NOT_CONFIGURED", message: "Cloud Photoshop conversion is not enabled yet." } }, 503, origin);
   if (!/^[a-f0-9]{32}$/.test(uploadId))
     return responseJson({ error: { code: "UPLOAD_ID_INVALID" } }, 400, origin);
   const upload = await getUpload(env, uploadId);
@@ -396,6 +439,8 @@ async function createJob(request, env, origin) {
 
 async function claimJob(request, env) {
   await verifyGithubOidc(request, env);
+  if (env.ADOBE_API_ENABLED !== "true")
+    return Response.json({ job: null, disabled: true }, { status: 200, headers: { "cache-control": "no-store" } });
   const listed = await env.JOBS.list({ prefix: "job:", limit: 100 });
   const queued = [];
   const staleBefore = Date.now() - 45 * 60 * 1000;
