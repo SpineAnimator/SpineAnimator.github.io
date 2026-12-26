@@ -222,3 +222,22 @@ test('rejects a response that does not contain a PSD or PSB signature', async ()
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('surfaces safe structured Adobe API errors for permission diagnostics', async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/ims/token/v3'))
+      return new Response(JSON.stringify({ access_token: 'a'.repeat(32) }), { status: 200 });
+    return new Response(JSON.stringify({
+      error_code: '403003',
+      message: 'The application is not authorized for this API.'
+    }), { status: 403 });
+  };
+  await assert.rejects(runAdobePhotoshop({
+    sourceUrl: 'https://files.catbox.moe/example.psd',
+    clientId: 'client-id',
+    clientSecret: 'client-secret',
+    uxpScript: 'symbiotyc.photoshop-uxp-export',
+    outputDir: tmpdir(),
+    fetchImpl
+  }), /ADOBE_EXECUTE_HTTP_403: 403003; The application is not authorized for this API/);
+});
