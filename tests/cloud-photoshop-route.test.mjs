@@ -76,7 +76,7 @@ test('the package contract preserves source bounds, alpha statistics and composi
 
 
 test('converter discloses temporary public source staging and deletion', () => {
-  const html = read('spine-scripts/index.html');
+  const html = read('cloud-psd-to-spine43/index.html');
   assert.match(html, /temporary public GitHub Release asset during processing/i);
   assert.match(html, /deleted after Photoshop finishes/i);
   assert.match(html, /only files you are authorized to publish/i);
@@ -146,11 +146,11 @@ test('Ubuntu CI downloads uploaded PSD/PSB bytes with GitHub OIDC and cleans tem
 
 test('public shell loads the UXP ZIP importer before the direct-upload application and uses one cache version', () => {
   const html = read('index.html');
-  const archiveIndex = html.indexOf('psd2spine-archive.js?v=1.5.2');
-  const appIndex = html.indexOf('app.js?v=1.5.2');
+  const archiveIndex = html.indexOf('psd2spine-archive.js?v=1.0.0');
+  const appIndex = html.indexOf('app.js?v=1.5.1');
   assert.ok(archiveIndex >= 0, 'ZIP importer script is missing');
   assert.ok(appIndex > archiveIndex, 'ZIP importer must load before app.js');
-  assert.ok(html.includes('<span class="version">v.1.5.2</span>'));
-  assert.equal(html.includes('app.js?v=1.4.24'), false);
+  assert.ok(html.includes('<span class="version">v.1.5.1</span>'));
+  assert.equal(html.includes('app.js?v=1.5.0'), false);
   assert.equal(html.includes('layer-effects.js'), false);
 });
