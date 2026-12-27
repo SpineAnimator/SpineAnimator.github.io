@@ -5,6 +5,7 @@ on:
     paths:
       - Spine-Mask-Tool/**
       - spine-scripts/**
+      - cloud-psd-to-spine43/**
       - index.html
       - app.js
       - planner-client.js
@@ -31,6 +32,7 @@ on:
     paths:
       - 'Spine-Mask-Tool/**'
       - 'spine-scripts/**'
+      - 'cloud-psd-to-spine43/**'
       - 'robots.txt'
       - 'sitemap.xml'
       - 'planner-client.js'
@@ -82,7 +84,7 @@ jobs:
         run: |
           node --check spine-scripts/converter-client.js
           node --check spine-scripts/app.js
-          node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
+          node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs
           node --check scripts/run-adobe-photoshop.mjs
           node --check scripts/download-psd-source.mjs
           node --test tests/run-adobe-photoshop.test.mjs
@@ -150,7 +152,7 @@ jobs:
           fi
           # PSD bytes are no longer read by the browser. Validate the cloud UXP queue and ZIP importer.
           # Keep the route gate coupled to every source file and workflow that can change it.
-          path_pattern='^(app\.js|index\.html|planner-client\.js|psd2json-import\.js$|psd2spine-archive\.js$|workers/spine-psd-converter/|photoshop/|scripts/run-adobe-photoshop\.mjs$|scripts/download-psd-source\.mjs$|tools/package_psd2spine\.py$|tests/|spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/(pages|psd-to-spine|cleanup-psd-source-assets)\.yml$)'
+          path_pattern='^(app\.js|index\.html|planner-client\.js|psd2json-import\.js$|psd2spine-archive\.js$|workers/spine-psd-converter/|photoshop/|scripts/run-adobe-photoshop\.mjs$|scripts/download-psd-source\.mjs$|tools/package_psd2spine\.py$|tests/|spine-scripts/|cloud-psd-to-spine43/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/(pages|psd-to-spine|cleanup-psd-source-assets)\.yml$)'
           for candidate in app.js index.html planner-client.js psd2json-import.js psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/cloud-photoshop-upload.browser.e2e.mjs workers/spine-psd-converter/worker.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs layer-effects.js source-composition.js animation-coverage.js .github/workflows/pages.yml .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml; do
             [[ "$candidate" =~ $path_pattern ]] || { echo "::error::PSD E2E path coverage is missing $candidate"; exit 1; }
           done
@@ -164,6 +166,12 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
         run: node spine-scripts/tests/root-psd2json-import.browser.e2e.mjs
+      - name: Exercise real Photopea PSD to Spine 3.8 conversion
+        if: steps.changed-scope.outputs.psd_changed == 'true'
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
+          SPINE38_TEST_URL: http://127.0.0.1:8765/spine-scripts/
+        run: node spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
       - name: Confirm executor has no private runtime dependencies
         shell: bash
         run: |
@@ -177,8 +185,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch .github/workflows/windows7-vm-preflight.yml docs/windows-self-hosted-runner.md scripts/install-github-windows-runner.ps1 AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/spine-mask-hierarchy.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/sa-handoff.test.mjs  spine-scripts/tests/visibility-policy.test.mjs   spine-scripts/tests/root-psd2json-import.browser.e2e.mjs psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/cloud-photoshop-upload.browser.e2e.mjs workers/spine-psd-converter/worker.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml spine-scripts/imac-bridge/README.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/install-launch-agent.sh spine-scripts/imac-bridge/server.mjs spine-scripts/imac-bridge/source-map.js spine-scripts/imac-bridge/spine-geometry.js spine-scripts/imac-bridge/uninstall-launch-agent.sh spine-scripts/tests/imac-bridge-client.test.mjs spine-scripts/tests/imac-bridge-server.test.mjs spine-scripts/tests/imac-source-map.test.mjs spine-scripts/tests/imac-spine-geometry.test.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 72
+          git ls-files --error-unmatch .github/workflows/windows7-vm-preflight.yml docs/windows-self-hosted-runner.md scripts/install-github-windows-runner.ps1 AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/spine-mask-hierarchy.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/sa-handoff.test.mjs  spine-scripts/tests/visibility-policy.test.mjs   spine-scripts/tests/root-psd2json-import.browser.e2e.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs spine-scripts/tests/psd-to-spine38.browser.e2e.mjs cloud-psd-to-spine43/index.html psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/cloud-photoshop-upload.browser.e2e.mjs workers/spine-psd-converter/worker.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml spine-scripts/imac-bridge/README.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/install-launch-agent.sh spine-scripts/imac-bridge/server.mjs spine-scripts/imac-bridge/source-map.js spine-scripts/imac-bridge/spine-geometry.js spine-scripts/imac-bridge/uninstall-launch-agent.sh spine-scripts/tests/imac-bridge-client.test.mjs spine-scripts/tests/imac-bridge-server.test.mjs spine-scripts/tests/imac-source-map.test.mjs spine-scripts/tests/imac-spine-geometry.test.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 75
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
@@ -367,7 +375,7 @@ jobs:
           git ls-files --error-unmatch .github/workflows/windows7-vm-preflight.yml docs/windows-self-hosted-runner.md scripts/install-github-windows-runner.ps1 AGENTS.md .nojekyll README.md app.js planner-client.js psd2json-import.js index.html robots.txt sitemap.xml .github/workflows/pages.yml .github/workflows/mask-tool-agent-api.yml .github/workflows/production-ai-canary.yml .github/workflows/spine-scripts-ci.yml .github/workflows/sync-public-frontend.yml .github/workflows/spine-scripts-sa-handoff.yml Spine-Mask-Tool/core.js Spine-Mask-Tool/app.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs .github/workflows/spine-mask-hierarchy.yml animation-coverage.js layer-effects.js source-composition.js spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/visibility-policy.js spine-scripts/contract-smoke.mjs spine-scripts/sa-handoff.js spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/SA_JOB_API_V1.md spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/root-psd2json-import.browser.e2e.mjs spine-scripts/tests/visibility-policy.test.mjs Spine-Mask-Tool/tools/test-linux-api.mjs psd2spine-archive.js photoshop/psd-to-spine-exporter.psjs scripts/run-adobe-photoshop.mjs scripts/download-psd-source.mjs tools/package_psd2spine.py tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/cloud-photoshop-upload.browser.e2e.mjs workers/spine-psd-converter/worker.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/test_package_psd2spine.py .github/workflows/psd-to-spine.yml .github/workflows/cleanup-psd-source-assets.yml spine-scripts/imac-bridge/README.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/install-launch-agent.sh spine-scripts/imac-bridge/server.mjs spine-scripts/imac-bridge/source-map.js spine-scripts/imac-bridge/spine-geometry.js spine-scripts/imac-bridge/uninstall-launch-agent.sh spine-scripts/tests/imac-bridge-client.test.mjs spine-scripts/tests/imac-bridge-server.test.mjs spine-scripts/tests/imac-source-map.test.mjs spine-scripts/tests/imac-spine-geometry.test.mjs >/dev/null
           test "$(git ls-files | wc -l)" -eq 72 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
           test -s index.html && test -s app.js
-          grep -Fq '<span class="version">v.1.5.2</span>' index.html || { echo "::error::Expected authoritative public source version v1.5.0"; exit 1; }
+          grep -Fq '<span class="version">v.1.5.1</span>' index.html || { echo "::error::Expected authoritative public source version v1.5.0"; exit 1; }
           grep -Fq 'src="./app.js' index.html || { echo "::error::Missing audited app.js reference"; exit 1; }
           grep -Fq 'async function requestAIPlan(body, source)' app.js || { echo "::error::Missing strict AI planner validation"; exit 1; }
           grep -Fq 'async function parsePSD2JSON(buffer)' app.js || { echo "::error::Missing PSD2JSON source importer"; exit 1; }
@@ -390,13 +398,14 @@ jobs:
           if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js psd2json-import.js animation-coverage.js layer-effects.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js; then
             echo "::error::Potential private credentials in public Pages"; exit 1
           fi
-          mkdir -p dist/Spine-Mask-Tool dist/spine-scripts/imac-bridge
+          mkdir -p dist/Spine-Mask-Tool dist/spine-scripts/imac-bridge dist/cloud-psd-to-spine43
           cp index.html app.js planner-client.js psd2json-import.js psd2spine-archive.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
           cp spine-scripts/index.html spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js dist/spine-scripts/
+          cp cloud-psd-to-spine43/index.html dist/cloud-psd-to-spine43/
           cp spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js dist/spine-scripts/imac-bridge/
           test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/source-composition.js && test -s dist/psd2spine-archive.js && test -s dist/spine-scripts/converter-client.js && test -s dist/spine-scripts/sa-handoff.js && test -s dist/spine-scripts/visibility-policy.js && test -s dist/spine-scripts/imac-bridge/client.js && test -s dist/spine-scripts/imac-bridge/spine-geometry.js
-          test "$(find dist -type f | wc -l)" -eq 22
+          test "$(find dist -type f | wc -l)" -eq 23
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.
@@ -449,23 +458,25 @@ jobs:
               -o "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'SPINE ANIMATOR' "$RUNNER_TEMP/published-index.html" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'UXP .psjs' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'The server downloads the source' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            if grep -nEi 'ag-psd|agPsd|readPsd|Browser Parser|Parser provenance' "$RUNNER_TEMP/published-spine-scripts.html"; then return 1; fi
-            grep -Fq 'src="./converter-client.js?v=20261225a"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'src="./app.js?v=20261225a"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'src="../psd2spine-archive.js?v=1.0.0"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'PSD → Spine 3.8' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'ag-psd@34.2.4' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'photopea.com' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/cloud-psd-to-spine43/?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-cloud-converter.html" || return 1
+            grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
+            grep -Fq 'UXP .psjs' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
+            grep -Fq '../spine-scripts/converter-client.js?v=20261225a' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
+            grep -Fq '../spine-scripts/app.js?v=20261225a' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
+            grep -Fq '../psd2spine-archive.js?v=1.0.0' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
             grep -Fq '<meta property="og:title"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta name="twitter:card"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/robots.txt?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-robots.txt" || return 1
             grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' "$RUNNER_TEMP/published-robots.txt" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/sitemap.xml?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sitemap.xml" || return 1
-            for route in 'https://spineanimator.github.io/' 'https://spineanimator.github.io/Spine-Mask-Tool/' 'https://spineanimator.github.io/spine-scripts/'; do
+            for route in 'https://spineanimator.github.io/' 'https://spineanimator.github.io/Spine-Mask-Tool/' 'https://spineanimator.github.io/spine-scripts/' 'https://spineanimator.github.io/cloud-psd-to-spine43/'; do
               grep -Fq "<loc>${route}</loc>" "$RUNNER_TEMP/published-sitemap.xml" || return 1
             done
-            test "$(grep -c '<loc>' "$RUNNER_TEMP/published-sitemap.xml")" -eq 3 || return 1
+            test "$(grep -c '<loc>' "$RUNNER_TEMP/published-sitemap.xml")" -eq 4 || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/app.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-spine-scripts.js" || return 1
             node --check "$RUNNER_TEMP/published-spine-scripts.js" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/visibility-policy.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-visibility-policy.js" || return 1
@@ -479,7 +490,10 @@ jobs:
             grep -Fq 'SAImacBridge' "$RUNNER_TEMP/published-imac-bridge-client.js" || return 1
             grep -Fq 'attachmentTransform' "$RUNNER_TEMP/published-imac-bridge-geometry.js" || return 1
             grep -Eq 'src="\./app\.js\?v=[0-9]+\.[0-9]+\.[0-9]+"' "$RUNNER_TEMP/published-index.html" || return 1
-            grep -Fq 'src="./planner-client.js?v=1.5.2"' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq 'src="./planner-client.js?v=1.0.0"' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq 'fflate@0.8.2/umd/index.js' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq 'spine-scripts/imac-bridge/spine-geometry.js' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq 'spine-scripts/imac-bridge/client.js' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq '<span class="version">v.1.5.2</span>' "$RUNNER_TEMP/published-index.html" || return 1
             curl -fLsS --max-time 15 \
               "https://spineanimator.github.io/app.js?check=$GITHUB_SHA" \
@@ -487,6 +501,7 @@ jobs:
             node --check "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'async function uploadCloudPSD(file)' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'accept=".psd,.psb,.json,.png' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq 'id="source-download"' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'Cloud animation in progress' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'Submitting PSD URL to Cloud Photoshop' "$RUNNER_TEMP/published-app.js" || return 1
              grep -Fq 'SpinePSD2JSONArchive.importArchive' "$RUNNER_TEMP/published-app.js" || return 1

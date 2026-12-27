@@ -4,6 +4,7 @@ on:
     branches: ['**']
     paths:
       - 'spine-scripts/**'
+      - 'cloud-psd-to-spine43/**'
       - 'app.js'
       - 'workers/spine-psd-converter/**'
       - 'tests/cloud-photoshop-*.mjs'
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - 'spine-scripts/**'
+      - 'cloud-psd-to-spine43/**'
       - 'app.js'
       - 'workers/spine-psd-converter/**'
       - 'tests/cloud-photoshop-*.mjs'
@@ -50,9 +52,10 @@ jobs:
           node --check spine-scripts/app.js
           node --check spine-scripts/converter-client.js
           node --check spine-scripts/contract-smoke.mjs
+          node --check spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
           node --check spine-scripts/visibility-policy.js
       - name: Validate Spine Scripts canonical, social and sitemap metadata
-        run: node --test spine-scripts/tests/seo-publication.test.mjs
+        run: node --test spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs
       - name: Run SA handoff and Cloud converter tests
         run: node --test spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
       - name: Verify Cloud Photoshop UXP-only contract
@@ -79,6 +82,11 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/psd-upload-e2e/node_modules/playwright/index.mjs
           SPINE_SITE_TEST_URL: http://127.0.0.1:8765/
         run: node tests/cloud-photoshop-upload.browser.e2e.mjs
+      - name: Verify Photopea PSD to Spine 3.8 in Chromium
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/psd-upload-e2e/node_modules/playwright/index.mjs
+          SPINE38_TEST_URL: http://127.0.0.1:8765/spine-scripts/
+        run: node spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
       - name: Check HTML has no escaped-newline artifacts
         run: |
           if grep -nF '\\n' spine-scripts/index.html; then
@@ -95,7 +103,8 @@ jobs:
           grep -Fq '<loc>https://spineanimator.github.io/</loc>' sitemap.xml
           grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' sitemap.xml
           grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' sitemap.xml
-          test "$(grep -c '<loc>' sitemap.xml)" -eq 3
+          grep -Fq '<loc>https://spineanimator.github.io/cloud-psd-to-spine43/</loc>' sitemap.xml
+          test "$(grep -c '<loc>' sitemap.xml)" -eq 4
   seo-live:
     # Live verification is restricted to the trusted Pages main branch.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -113,13 +122,15 @@ jobs:
           curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/Spine-Mask-Tool/" -o "$RUNNER_TEMP/mask.html"
           for attempt in $(seq 1 120); do
             if curl --fail --silent --show-error --location --max-time 10 "$SITE/spine-scripts/" -o "$RUNNER_TEMP/converter.html" &&
-              grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/converter.html"; then
-              echo "Cloud converter page is live (attempt $attempt)"
+              grep -Fq 'PSD → Spine 3.8' "$RUNNER_TEMP/converter.html"; then
+              echo "Spine 3.8 converter page is live (attempt $attempt)"
               break
             fi
             sleep 3
           done
-          grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/converter.html"
+          grep -Fq 'PSD → Spine 3.8' "$RUNNER_TEMP/converter.html"
+          curl --fail --silent --show-error --location --max-time 15 "$SITE/cloud-psd-to-spine43/" -o "$RUNNER_TEMP/cloud-converter.html"
+          grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/cloud-converter.html"
           curl --fail --silent --show-error --location --max-time 15 "$SITE/spine-scripts/app.js" -o "$RUNNER_TEMP/converter-app.js"
           curl --fail --silent --show-error --location --max-time 15 "$SITE/spine-scripts/converter-client.js" -o "$RUNNER_TEMP/converter-client.js"
           curl --fail --silent --show-error --location --max-time 15 "$SITE/psd2spine-archive.js" -o "$RUNNER_TEMP/psd2spine-archive.js"
@@ -127,16 +138,18 @@ jobs:
           grep -Fq '<loc>https://spineanimator.github.io/</loc>' "$RUNNER_TEMP/sitemap.xml"
           grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' "$RUNNER_TEMP/sitemap.xml"
           grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' "$RUNNER_TEMP/sitemap.xml"
-          test "$(grep -c '<loc>' "$RUNNER_TEMP/sitemap.xml")" -eq 3
+          grep -Fq '<loc>https://spineanimator.github.io/cloud-psd-to-spine43/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          test "$(grep -c '<loc>' "$RUNNER_TEMP/sitemap.xml")" -eq 4
           grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/">' "$RUNNER_TEMP/index.html"
           grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/index.html"
           grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/Spine-Mask-Tool/">' "$RUNNER_TEMP/mask.html"
           grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/mask.html"
-          grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/converter.html"
-          grep -Fq 'UXP .psjs' "$RUNNER_TEMP/converter.html"
-          grep -Fq './converter-client.js?v=20261225a' "$RUNNER_TEMP/converter.html"
-          grep -Fq '../psd2spine-archive.js?v=1.0.0' "$RUNNER_TEMP/converter.html"
-          if grep -nEi 'ag-psd|agPsd|readPsd|parsePsd[[:space:]]*\\(' "$RUNNER_TEMP/converter.html" "$RUNNER_TEMP/converter-app.js" "$RUNNER_TEMP/converter-client.js"; then
+          grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/cloud-converter.html"
+          grep -Fq 'UXP .psjs' "$RUNNER_TEMP/cloud-converter.html"
+          grep -Fq 'photopea.com' "$RUNNER_TEMP/converter.html"
+          grep -Fq '../spine-scripts/converter-client.js?v=20261225a' "$RUNNER_TEMP/cloud-converter.html"
+          grep -Fq '../psd2spine-archive.js?v=1.0.0' "$RUNNER_TEMP/cloud-converter.html"
+          if grep -nEi 'ag-psd|agPsd|readPsd|parsePsd[[:space:]]*\\(' "$RUNNER_TEMP/cloud-converter.html" "$RUNNER_TEMP/converter-app.js" "$RUNNER_TEMP/converter-client.js"; then
             echo 'Browser PSD parser remains on the published converter route' >&2
             exit 1
           fi
@@ -145,4 +158,4 @@ jobs:
           node --check "$RUNNER_TEMP/psd2spine-archive.js"
           curl --fail --silent --show-error --location --max-time 15 "https://spine-psd-converter.spine-animator-f8692224.workers.dev/health" -o "$RUNNER_TEMP/psd-converter-health.json"
           node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||typeof h.enabled!=="boolean")process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json"
-          echo 'LIVE_CLOUD_UXP_CONVERTER_PASS'
+          echo 'LIVE_SPINE38_AND_CLOUD_UXP_CONVERTERS_PASS'

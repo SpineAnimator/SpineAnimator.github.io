@@ -885,7 +885,10 @@ body.is-generating .chat-main .card-motion { position: static; }
   <script defer src="./planner-client.js?v=1.0.0"></script>
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
   <script defer src="./source-composition.js?v=1.0.0"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
   <script defer src="./psd2spine-archive.js?v=1.0.0"></script>
+  <script defer src="./spine-scripts/imac-bridge/spine-geometry.js"></script>
+  <script defer src="./spine-scripts/imac-bridge/client.js"></script>
   <script defer src="./app.js?v=1.5.1"></script>
 </head>
 <body>
@@ -946,6 +949,7 @@ body.is-generating .chat-main .card-motion { position: static; }
           </div>
           <div class="chat-actions">
             <a id="download" class="button button-download" hidden>Download project</a>
+            <a id="source-download" class="button button-download" hidden>Download Photoshop source ZIP</a>
             <a id="catalog-link" class="catalog-link" hidden></a>
           </div>
         </div>

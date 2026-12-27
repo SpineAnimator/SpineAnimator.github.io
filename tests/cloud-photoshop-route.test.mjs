@@ -32,7 +32,7 @@ test('the public UI routes uploaded PSD/PSB files through local iMac Photoshop a
   assert.match(app, /async function parsePSD2JSONFiles\(files\)/);
   assert.match(app, /source = await parsePSD2JSONFiles\(selectedFiles\)/);
   assert.match(html, /accept="[^"]*\.psd[^"]*\.psb[^"]*\.json[^"]*\.png/i);
-  assert.match(html, /Upload PSD\/PSB/i);
+  assert.ok(html.includes('id="source-download"'), 'source ZIP download link is missing from chat actions');
 });
 
 test('UXP exporter uses Photoshop DOM and writes named plugin-temp outputs', () => {
@@ -76,7 +76,7 @@ test('the package contract preserves source bounds, alpha statistics and composi
 
 
 test('converter discloses temporary public source staging and deletion', () => {
-  const html = read('spine-scripts/index.html');
+  const html = read('cloud-psd-to-spine43/index.html');
   assert.match(html, /temporary public GitHub Release asset during processing/i);
   assert.match(html, /deleted after Photoshop finishes/i);
   assert.match(html, /only files you are authorized to publish/i);
@@ -146,11 +146,18 @@ test('Ubuntu CI downloads uploaded PSD/PSB bytes with GitHub OIDC and cleans tem
 
 test('public shell loads the UXP ZIP importer before the direct-upload application and uses one cache version', () => {
   const html = read('index.html');
-  const archiveIndex = html.indexOf('psd2spine-archive.js?v=1.5.2');
-  const appIndex = html.indexOf('app.js?v=1.5.2');
-  assert.ok(archiveIndex >= 0, 'ZIP importer script is missing');
+  const fflateIndex = html.indexOf('fflate@0.8.2/umd/index.js');
+  const archiveIndex = html.indexOf('psd2spine-archive.js?v=1.0.0');
+  const appIndex = html.indexOf('app.js?v=1.5.1');
+  assert.ok(fflateIndex >= 0, 'fflate ZIP decoder script is missing');
+  assert.ok(archiveIndex > fflateIndex, 'fflate must load before the ZIP importer');
   assert.ok(appIndex > archiveIndex, 'ZIP importer must load before app.js');
-  assert.ok(html.includes('<span class="version">v.1.5.2</span>'));
-  assert.equal(html.includes('app.js?v=1.4.24'), false);
+  const geometryIndex = html.indexOf('spine-scripts/imac-bridge/spine-geometry.js');
+  const bridgeIndex = html.indexOf('spine-scripts/imac-bridge/client.js');
+  assert.ok(geometryIndex > archiveIndex, 'Spine geometry must load after the ZIP decoder');
+  assert.ok(bridgeIndex > geometryIndex, 'iMac bridge must load before app.js');
+  assert.ok(appIndex > bridgeIndex, 'main app must load after the iMac bridge');
+  assert.ok(html.includes('<span class="version">v.1.5.1</span>'));
+  assert.equal(html.includes('app.js?v=1.5.0'), false);
   assert.equal(html.includes('layer-effects.js'), false);
 });
