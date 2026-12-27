@@ -14,7 +14,7 @@ test('production page never loads or invokes a browser PSD parser', () => {
   assert.match(app, /SpinePSD2JSONArchive\.importArchive/);
 });
 
-test('the public UI uploads selected PSD/PSB files to Cloud Photoshop and retains PSD2JSON import', () => {
+test('the public UI routes uploaded PSD/PSB files through local iMac Photoshop and retains PSD2JSON plus URL import', () => {
   const app = read('app.js');
   const html = read('index.html');
   assert.match(app, /POST.*\/api\/jobs|\/api\/jobs/);
@@ -23,7 +23,12 @@ test('the public UI uploads selected PSD/PSB files to Cloud Photoshop and retain
   assert.match(app, /\/api\/uploads/);
   assert.match(app, /file\.slice\(/);
   assert.match(app, /method:\s*'PUT'/);
-  assert.match(app, /requestCloudPSD2JSONArchive\(psdFiles\[0\]\)/);
+  assert.match(app, /async function prepareLocalImacSource\(file\)/);
+  assert.match(app, /SAImacBridge\.convert\(file, \{ token: imacToken \}\)/);
+  assert.match(app, /prepareLocalImacSource\(psdFiles\[0\]\)/);
+  assert.doesNotMatch(app, /requestCloudPSD2JSONArchive\(psdFiles\[0\]\)/);
+  assert.match(app, /requestCloudPSD2JSONArchive\(\)/);
+  assert.match(app, /appendSourceProvenance\(result\.bytes, source\)/);
   assert.match(app, /async function parsePSD2JSONFiles\(files\)/);
   assert.match(app, /source = await parsePSD2JSONFiles\(selectedFiles\)/);
   assert.match(html, /accept="[^"]*\.psd[^"]*\.psb[^"]*\.json[^"]*\.png/i);
@@ -141,11 +146,11 @@ test('Ubuntu CI downloads uploaded PSD/PSB bytes with GitHub OIDC and cleans tem
 
 test('public shell loads the UXP ZIP importer before the direct-upload application and uses one cache version', () => {
   const html = read('index.html');
-  const archiveIndex = html.indexOf('psd2spine-archive.js?v=1.0.0');
-  const appIndex = html.indexOf('app.js?v=1.5.1');
+  const archiveIndex = html.indexOf('psd2spine-archive.js?v=1.5.2');
+  const appIndex = html.indexOf('app.js?v=1.5.2');
   assert.ok(archiveIndex >= 0, 'ZIP importer script is missing');
   assert.ok(appIndex > archiveIndex, 'ZIP importer must load before app.js');
-  assert.ok(html.includes('<span class="version">v.1.5.1</span>'));
+  assert.ok(html.includes('<span class="version">v.1.5.2</span>'));
   assert.equal(html.includes('app.js?v=1.4.24'), false);
   assert.equal(html.includes('layer-effects.js'), false);
 });
