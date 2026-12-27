@@ -8,8 +8,8 @@ This bridge connects the PSD/PSB upload chat at https://spineanimator.github.io/
 2. Uploaded PSD/PSB files in the root SA 2Spine chat are posted directly to the loopback service. The service accepts only the exact https://spineanimator.github.io origin and binds to 127.0.0.1; no public tunnel is created.
 3. Photoshop opens an isolated job copy and runs a per-job copy of psd2json.jsx. The user's original JSX and PSD are not modified.
 4. The bridge exports Spine JSON, transparent PNG attachments and a Photoshop template composite. It returns a ZIP plus source SHA-256 and job ID headers.
-5. The browser unpacks the ZIP, maps every default-skin attachment to the original PSD source-layer record, derives pixel bounds from Spine bone/attachment transforms, and audits the combined attachment alpha against the Photoshop template.
-6. The AI animation planner receives the Photoshop-rendered PNGs, the authoritative Photoshop composite and the complete original source-layer provenance map. Ambiguous source mapping or failed alpha audit blocks the animation handoff.
+5. The browser unpacks the ZIP, maps every default-skin attachment to a stable source record, derives pixel bounds from Spine bone/attachment transforms, and audits the combined attachment alpha against the Photoshop template.
+6. The AI animation planner receives the Photoshop-rendered PNGs, the authoritative Photoshop composite and the source map of all default-skin attachments emitted by PhotoshopToSpine, including inactive variants and bone hierarchy. Missing attachment data or a failed alpha audit blocks the animation handoff.
 
 The Photoshop template is authoritative for RGB and blend-mode appearance. The attachment audit verifies alpha coverage and geometry; it does not claim to reproduce Photoshop blend modes in the browser.
 

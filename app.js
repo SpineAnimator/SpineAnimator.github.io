@@ -589,54 +589,6 @@
     };
   }
 
-  function parsePSDMetadata(buffer) {
-    const parser = window.agPsd || window['ag-psd'] || window.agPsd?.default;
-    if (!parser?.readPsd) throw Error('PSD metadata parser did not load.');
-    let psd;
-    try {
-      psd = parser.readPsd(buffer, { skipThumbnail: true, skipLayerImageData: true, skipCompositeImageData: true });
-    } catch (error) {
-      throw Error('Could not read the PSD/PSB source-layer map: ' + error.message);
-    }
-    const width = Number(psd.width), height = Number(psd.height);
-    if (!(width > 0 && height > 0 && width <= 16384 && height <= 16384 && width * height <= 25000000))
-      throw Error('PSD/PSB canvas dimensions are invalid or exceed 25 megapixels.');
-    const sourceLayers = [];
-    let sourceIndex = 0;
-    function walk(container, parentVisible = true, parentOpacity = 1, depth = 0, groupPath = []) {
-      const children = Array.isArray(container.children) ? container.children.slice().reverse() : [];
-      for (const layer of children) {
-        const name = String(layer.name || ('Layer ' + sourceIndex));
-        const isGroup = Array.isArray(layer.children);
-        const visible = parentVisible && layer.hidden !== true;
-        const rawOpacity = layer.opacity === undefined ? 255 : Number(layer.opacity);
-        const ownOpacity = Math.max(0, Math.min(1, rawOpacity > 1 ? rawOpacity / 255 : rawOpacity));
-        const opacity = Math.round(parentOpacity * ownOpacity * 255);
-        const left = Number(layer.left ?? 0), top = Number(layer.top ?? 0);
-        const right = Number(layer.right ?? left), bottom = Number(layer.bottom ?? top);
-        const bounds = right > left && bottom > top
-          ? { x: left, y: top, width: right - left, height: bottom - top } : null;
-        const kind = isGroup ? 'group' : layer.text ? 'text'
-          : (layer.placedLayer || layer.smartObject) ? 'smart-object'
-          : layer.adjustment ? 'adjustment' : 'raster';
-        const id = 'psd-layer-' + sourceIndex;
-        sourceLayers.push({
-          id, sourceRecordId: String(layer.id ?? id), sourceName: name, sourceIndex,
-          visible, opacity, depth, groupPath: groupPath.slice(), bounds, kind,
-          blendMode: String(layer.blendMode || 'normal'), clipping: !!layer.clipping,
-          effects: layer.effects && typeof layer.effects === 'object' ? Object.keys(layer.effects) : [],
-          masks: ['mask', 'realMask', 'vectorMask', 'userMask'].filter(key => !!layer[key])
-        });
-        sourceIndex++;
-        if (isGroup) walk(layer, visible, parentOpacity * ownOpacity, depth + 1, [...groupPath, name]);
-      }
-    }
-    walk(psd);
-    if (!sourceLayers.length || sourceLayers.length > 1000)
-      throw Error('PSD source-layer map is empty or exceeds 1000 records.');
-    return { width, height, sourceLayers };
-  }
-
   async function canvasFromPngBytes(bytes) {
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
     const canvas = document.createElement('canvas');
@@ -723,16 +675,33 @@
   }
 
   async function prepareLocalImacSource(file) {
-    const buffer = await file.arrayBuffer();
-    const metadata = parsePSDMetadata(buffer);
     const conversion = await convertPsdOnImac(file);
     const { spine, meta, manifest, files } = conversion;
-    if (meta.canvasWidth !== metadata.width || meta.canvasHeight !== metadata.height)
-      throw Error('Photoshop canvas dimensions do not match the uploaded PSD/PSB.');
+    if (!(meta.canvasWidth > 0 && meta.canvasHeight > 0 &&
+        meta.canvasWidth <= 16384 && meta.canvasHeight <= 16384 &&
+        meta.canvasWidth * meta.canvasHeight <= 25000000))
+      throw Error('iMac Photoshop returned invalid canvas dimensions.');
+    if (spine.skeleton?.width && Number(spine.skeleton.width) !== meta.canvasWidth)
+      throw Error('PhotoshopToSpine skeleton width does not match the Photoshop canvas.');
+    if (spine.skeleton?.height && Number(spine.skeleton.height) !== meta.canvasHeight)
+      throw Error('PhotoshopToSpine skeleton height does not match the Photoshop canvas.');
     const skin = spine.skins?.default;
     if (!skin || !Array.isArray(spine.slots) || !Array.isArray(spine.bones))
       throw Error('PhotoshopToSpine did not return a complete Spine skeleton.');
-    const used = new Set(), allAttachments = [], layers = [];
+    const boneByName = new Map(spine.bones.map(bone => [bone.name, bone]));
+    function getBonePath(name) {
+      const path = [], seen = new Set();
+      let current = boneByName.get(name);
+      while (current) {
+        if (seen.has(current.name)) throw Error('PhotoshopToSpine bone hierarchy contains a cycle.');
+        seen.add(current.name); path.unshift(current.name);
+        if (!current.parent) break;
+        current = boneByName.get(current.parent);
+        if (!current) throw Error('PhotoshopToSpine references a missing parent bone.');
+      }
+      return path;
+    }
+    const allAttachments = [], layers = [], sourceLayers = [];
     for (const slot of spine.slots) {
       const skinSlot = skin[slot.name];
       if (!skinSlot) continue;
@@ -745,28 +714,36 @@
         if (rawCanvas.width !== Number(attachment.width) || rawCanvas.height !== Number(attachment.height))
           throw Error('Photoshop PNG dimensions do not match Spine JSON for ' + slot.name + '/' + attachmentName);
         const transformed = transformedAttachmentCanvas(rawCanvas, slot, attachment, spine.bones, meta);
-        const sourceRecord = window.SAImacSourceMap.resolveSourceRecord(
-          slot, attachmentName, attachment, metadata.sourceLayers, used, transformed.bounds
-        );
+        const sourceIndex = sourceLayers.length;
+        const id = 'psd-layer-' + sourceIndex;
+        const bonePath = getBonePath(slot.bone);
+        const slotColor = String(slot.color || 'ffffffff');
+        const opacity = /^[0-9a-f]{8}$/i.test(slotColor) ? parseInt(slotColor.slice(6, 8), 16) : 255;
+        const sourceRecord = {
+          id, sourceRecordId: 'psd-attachment-' + sourceIndex,
+          sourceName: String(attachment.sourceName || attachmentName).replace(/\.png$/i, ''),
+          sourceIndex, visible: slot.attachment === attachmentName, opacity,
+          depth: bonePath.length, groupPath: bonePath, bounds: transformed.bounds,
+          kind: 'raster', blendMode: String(slot.blend || slot.blendMode || 'normal'),
+          slotName: slot.name, attachmentName, attachmentPath: rawPath
+        };
+        sourceLayers.push(sourceRecord);
         allAttachments.push({ sourceRecord, canvas: transformed.canvas, bounds: transformed.bounds });
-        used.add(sourceRecord.sourceIndex);
-        if (slot.attachment === attachmentName && sourceRecord.visible) {
+        if (sourceRecord.visible) {
           layers.push({
-            id: sourceRecord.id, name: sourceRecord.sourceName, sourceName: sourceRecord.sourceName,
-            sourceIndex: sourceRecord.sourceIndex, sourceRecordId: sourceRecord.sourceRecordId,
-            visible: true, opacity: sourceRecord.opacity, depth: sourceRecord.depth,
-            groupPath: sourceRecord.groupPath, blendMode: sourceRecord.blendMode,
-            bounds: transformed.bounds, image: transformed.canvas.toDataURL('image/png')
+            ...sourceRecord, image: transformed.canvas.toDataURL('image/png')
           });
         }
       }
     }
-    if (!layers.length || layers.length > 250) throw Error('iMac produced an unsupported visible layer count (expected 1..250).');
+    if (!layers.length || layers.length > 250)
+      throw Error('iMac produced an unsupported visible layer count (expected 1..250).');
     const expectedDefault = manifest.defaultAttachmentCount ?? manifest.attachmentCount;
     if (allAttachments.length !== expectedDefault)
-      throw Error('Default-skin Photoshop attachments do not match the original PSD source-layer map.');
+      throw Error('Default-skin Photoshop attachments do not match the conversion manifest.');
     const activeCount = manifest.activeAttachmentCount ?? spine.slots.filter(slot => !!slot.attachment).length;
-    if (layers.length !== activeCount) throw Error('Active Photoshop attachments do not match visible PSD source records.');
+    if (layers.length !== activeCount)
+      throw Error('Active Photoshop attachments do not match the conversion manifest.');
     const templateBytes = files['images/template.png'];
     if (!templateBytes) throw Error('Photoshop merged template composite is missing.');
     const composite = await canvasFromPngBytes(templateBytes);
@@ -776,7 +753,7 @@
     const packageData = {
       canvas: { width: meta.canvasWidth, height: meta.canvasHeight },
       layers, compositeImage: composite.toDataURL('image/png'),
-      sourceLayers: metadata.sourceLayers, sourceFormat: 'PSD/PSB via local Adobe Photoshop',
+      sourceLayers, sourceFormat: 'PSD/PSB via local Adobe Photoshop',
       sourceOrigin: 'local-iMac-Photoshop', sourceFileName: file.name,
       compositionVerified: true, compositeAudit,
       imacConversion: {
@@ -787,7 +764,6 @@
     };
     const source = await parsePSD2JSON(new TextEncoder().encode(JSON.stringify(packageData)).buffer);
     source.loadedBytes = file.size;
-    source.sourceArchiveBlob = conversion.archiveBlob;
     return { source, archiveBlob: conversion.archiveBlob };
   }
 
