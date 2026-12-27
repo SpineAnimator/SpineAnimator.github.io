@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const url=process.env.SPINE38_TEST_URL||'http://127.0.0.1:8765/spine-scripts/';
-const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+const launchOptions={headless:true,args:['--no-sandbox','--disable-dev-shm-usage']};
+if(process.env.CHROME_PATH)launchOptions.executablePath=process.env.CHROME_PATH;
+const browser=await chromium.launch(launchOptions);
 try{
  const page=await browser.newPage({acceptDownloads:true});
  const errors=[];
