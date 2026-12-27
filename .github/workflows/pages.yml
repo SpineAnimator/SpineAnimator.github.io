@@ -577,7 +577,7 @@ jobs:
           echo "LIVE_PAGES_HTML_AND_JS_PASS $PUBLIC_PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "LIVE_SPINE_MASK_TOOL_PASS https://spineanimator.github.io/Spine-Mask-Tool/" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Browser E2E — converter page and service fail-closed state
+      - name: Browser E2E — Cloud Photoshop 4.3 backup route and service fail-closed state
         shell: bash
         timeout-minutes: 8
         run: |
@@ -599,7 +599,7 @@ jobs:
           page.on('pageerror',e=>errors.push(e.message));
           page.on('request',r=>{if(r.url().includes('/api/jobs'))jobRequests.push(r.url());});
           try{
-            const response=await page.goto('https://spineanimator.github.io/spine-scripts/?converter-e2e='+Date.now(),{waitUntil:'domcontentloaded',timeout:60000});
+            const response=await page.goto('https://spineanimator.github.io/cloud-psd-to-spine43/?converter-e2e='+Date.now(),{waitUntil:'domcontentloaded',timeout:60000});
             assert.equal(response.status(),200);
             await page.waitForSelector('#source-url');
             await page.waitForFunction(()=>{
@@ -635,6 +635,18 @@ jobs:
           NODE
           node --check "$RUNNER_TEMP/spine-scripts-converter-e2e/converter-e2e.mjs"
           node "$RUNNER_TEMP/spine-scripts-converter-e2e/converter-e2e.mjs"
+
+      - name: Browser E2E — live Photopea PSD to Spine 3.8
+        shell: bash
+        timeout-minutes: 5
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/spine-scripts-converter-e2e/node_modules/playwright/index.mjs
+          SPINE38_TEST_URL: https://spineanimator.github.io/spine-scripts/
+        run: |
+          set -euo pipefail
+          CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
+          export CHROME_PATH
+          node spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
 
       - name: Browser E2E — live multi-object Make Mask and weighted Mesh
         shell: bash
