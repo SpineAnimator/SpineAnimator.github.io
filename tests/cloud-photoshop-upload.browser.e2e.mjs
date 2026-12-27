@@ -11,7 +11,7 @@ const token = 'a'.repeat(64);
 const jobId = 'b'.repeat(32);
 const psdBytes = Buffer.concat([Buffer.from('8BPS'), Buffer.alloc(22)]);
 const sourceSha256 = createHash('sha256').update(psdBytes).digest('hex');
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/f4kAAAAASUVORK5CYII=', 'base64');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==', 'base64');
 
 function crc32(buffer) {
   let crc = 0xffffffff;
