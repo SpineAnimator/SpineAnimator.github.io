@@ -32,7 +32,7 @@ test('the public UI routes uploaded PSD/PSB files through local iMac Photoshop a
   assert.match(app, /async function parsePSD2JSONFiles\(files\)/);
   assert.match(app, /source = await parsePSD2JSONFiles\(selectedFiles\)/);
   assert.match(html, /accept="[^"]*\.psd[^"]*\.psb[^"]*\.json[^"]*\.png/i);
-  assert.match(html, /Upload PSD\/PSB/i);
+  assert.ok(html.includes('id="source-download"'), 'source ZIP download link is missing from chat actions');
 });
 
 test('UXP exporter uses Photoshop DOM and writes named plugin-temp outputs', () => {
