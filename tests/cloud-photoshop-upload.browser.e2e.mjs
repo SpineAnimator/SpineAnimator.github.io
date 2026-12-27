@@ -175,9 +175,10 @@ try {
 
   try {
     await page.waitForFunction(() => {
-        const count = document.querySelector('#layer-count');
+        const link = document.querySelector('#source-download');
+      const count = document.querySelector('#layer-count');
       const mode = document.querySelector('#source-mode');
-      return count?.textContent === '1' &&
+      return link && !link.hidden && count?.textContent === '1' &&
         mode?.textContent.includes('local Adobe Photoshop');
     }, null, { timeout: 15000 });
   } catch (error) {
