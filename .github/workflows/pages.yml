@@ -501,6 +501,7 @@ jobs:
             node --check "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'async function uploadCloudPSD(file)' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'accept=".psd,.psb,.json,.png' "$RUNNER_TEMP/published-index.html" || return 1
+            grep -Fq 'id="source-download"' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'Cloud animation in progress' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'Submitting PSD URL to Cloud Photoshop' "$RUNNER_TEMP/published-app.js" || return 1
              grep -Fq 'SpinePSD2JSONArchive.importArchive' "$RUNNER_TEMP/published-app.js" || return 1
