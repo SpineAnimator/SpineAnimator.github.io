@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const DEFAULT_BASE = 'http://127.0.0.1:8765';
+  const DEFAULT_BASE = globalThis.SA_IMAC_BRIDGE_BASE || 'http://127.0.0.1:8765';
   async function pair({baseUrl=DEFAULT_BASE,fetchImpl=globalThis.fetch}={}) {
     const response=await fetchImpl(baseUrl+'/v1/pair',{method:'GET',cache:'no-store'});
     if(!response.ok)throw new Error('iMac bridge pairing failed (HTTP '+response.status+').');
