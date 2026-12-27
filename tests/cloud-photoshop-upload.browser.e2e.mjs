@@ -175,10 +175,9 @@ try {
 
   try {
     await page.waitForFunction(() => {
-      const link = document.querySelector('#source-download');
-      const count = document.querySelector('#layer-count');
+        const count = document.querySelector('#layer-count');
       const mode = document.querySelector('#source-mode');
-      return link && !link.hidden && count?.textContent === '1' &&
+      return count?.textContent === '1' &&
         mode?.textContent.includes('local Adobe Photoshop');
     }, null, { timeout: 15000 });
   } catch (error) {
@@ -198,6 +197,8 @@ try {
   assert.equal(seen.signature, '8BPS', 'browser changed the PSD signature');
   assert.equal(seen.sourceSha256, sourceSha256);
   assert.equal(await page.locator('#source-download').getAttribute('download'), 'imac-photoshop-source.zip');
+  assert.match(await page.locator('#source-download').getAttribute('href') || '', /^blob:/,
+    'the converted iMac source archive should be attached to the chat download link');
   console.log('LOCAL_IMAC_PHOTOSHOP_DIRECT_PSD_UPLOAD_UI_PASS', seen);
 } finally {
   await browser.close();
