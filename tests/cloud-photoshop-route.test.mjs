@@ -146,9 +146,11 @@ test('Ubuntu CI downloads uploaded PSD/PSB bytes with GitHub OIDC and cleans tem
 
 test('public shell loads the UXP ZIP importer before the direct-upload application and uses one cache version', () => {
   const html = read('index.html');
+  const fflateIndex = html.indexOf('fflate@0.8.2/umd/index.js');
   const archiveIndex = html.indexOf('psd2spine-archive.js?v=1.0.0');
   const appIndex = html.indexOf('app.js?v=1.5.1');
-  assert.ok(archiveIndex >= 0, 'ZIP importer script is missing');
+  assert.ok(fflateIndex >= 0, 'fflate ZIP decoder script is missing');
+  assert.ok(archiveIndex > fflateIndex, 'fflate must load before the ZIP importer');
   assert.ok(appIndex > archiveIndex, 'ZIP importer must load before app.js');
   assert.ok(html.includes('<span class="version">v.1.5.1</span>'));
   assert.equal(html.includes('app.js?v=1.5.0'), false);
