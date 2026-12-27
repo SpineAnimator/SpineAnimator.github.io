@@ -26,3 +26,12 @@ Runtime converter code and packaging pipeline are maintained in this repository.
 ## Documentation
 - [Cloud Photoshop UXP PSD-to-Spine pipeline](https://github.com/SpineAnimator/SA-wiki/blob/main/docs/110-cloud-photoshop-uxp-psd-to-spine-converter-2026-12-25.md)
 - [Public platform API wiki](https://github.com/SYMBIOTYC/CLOUD)
+
+
+## Spine 3.8 browser converter
+
+- The primary `/spine-scripts/` route converts PSD files to Spine 3.8 JSON and separate transparent PNGs using the Photopea browser editor and ag-psd metadata.
+- It preserves layer positions, trims transparent bounds with a 1 px pad, and shares same-name layer images when similarity is at least 98%.
+- Layer effects, masks, clipping masks, text and text effects are rasterized into affected layer outputs. Additive-capable blend modes map to Spine `additive`; unsupported modes are warned about rather than silently misrepresented.
+- The former Cloud Photoshop UXP Spine 4.3 converter remains at `/cloud-psd-to-spine43/`.
+- CI includes a Chromium E2E test that generates a PSD fixture, sends it through Photopea, and validates the Spine 3.8 ZIP output.
