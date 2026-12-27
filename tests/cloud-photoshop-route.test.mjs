@@ -152,6 +152,11 @@ test('public shell loads the UXP ZIP importer before the direct-upload applicati
   assert.ok(fflateIndex >= 0, 'fflate ZIP decoder script is missing');
   assert.ok(archiveIndex > fflateIndex, 'fflate must load before the ZIP importer');
   assert.ok(appIndex > archiveIndex, 'ZIP importer must load before app.js');
+  const geometryIndex = html.indexOf('spine-scripts/imac-bridge/spine-geometry.js');
+  const bridgeIndex = html.indexOf('spine-scripts/imac-bridge/client.js');
+  assert.ok(geometryIndex > archiveIndex, 'Spine geometry must load after the ZIP decoder');
+  assert.ok(bridgeIndex > geometryIndex, 'iMac bridge must load before app.js');
+  assert.ok(appIndex > bridgeIndex, 'main app must load after the iMac bridge');
   assert.ok(html.includes('<span class="version">v.1.5.1</span>'));
   assert.equal(html.includes('app.js?v=1.5.0'), false);
   assert.equal(html.includes('layer-effects.js'), false);
