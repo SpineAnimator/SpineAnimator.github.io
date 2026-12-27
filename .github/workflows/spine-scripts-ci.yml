@@ -5,6 +5,7 @@ on:
     paths:
       - 'spine-scripts/**'
       - 'cloud-psd-to-spine43/**'
+      - 'cloud-psd-to-spine43/**'
       - 'app.js'
       - 'workers/spine-psd-converter/**'
       - 'tests/cloud-photoshop-*.mjs'
@@ -51,6 +52,7 @@ jobs:
           node --check spine-scripts/app.js
           node --check spine-scripts/converter-client.js
           node --check spine-scripts/contract-smoke.mjs
+          node --check spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
           node --check spine-scripts/visibility-policy.js
       - name: Validate Spine Scripts canonical, social and sitemap metadata
         run: node --test spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs
@@ -101,7 +103,8 @@ jobs:
           grep -Fq '<loc>https://spineanimator.github.io/</loc>' sitemap.xml
           grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' sitemap.xml
           grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' sitemap.xml
-          test "$(grep -c '<loc>' sitemap.xml)" -eq 3
+          grep -Fq '<loc>https://spineanimator.github.io/cloud-psd-to-spine43/</loc>' sitemap.xml
+          test "$(grep -c '<loc>' sitemap.xml)" -eq 4
   seo-live:
     # Live verification is restricted to the trusted Pages main branch.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -141,7 +144,7 @@ jobs:
           grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/index.html"
           grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/Spine-Mask-Tool/">' "$RUNNER_TEMP/mask.html"
           grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/mask.html"
-          grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/converter.html"
+          grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/cloud-converter.html"
           grep -Fq 'UXP .psjs' "$RUNNER_TEMP/cloud-converter.html"
           grep -Fq 'photopea.com' "$RUNNER_TEMP/converter.html"
           grep -Fq '../spine-scripts/converter-client.js?v=20261225a' "$RUNNER_TEMP/cloud-converter.html"
