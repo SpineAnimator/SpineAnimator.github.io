@@ -45,7 +45,7 @@ const log = t => { $('log').textContent += '\n' + t; $('log').scrollTop = 1e9; }
 const frame = $('pp');
 let pending = null, ready = false, busy = false;
 addEventListener('message', e => {
-  if (e.source !== frame.contentWindow) return;
+  if (e.source !== frame.contentWindow || e.origin !== 'https://www.photopea.com') return;
   if (!ready && e.data === 'done') {
     ready = true; $('file').disabled = false; $('log').textContent = 'Готово. Выберите PSD.'; return;
   }
@@ -56,7 +56,7 @@ addEventListener('message', e => {
 function send(msg) {
   return new Promise((resolve, reject) => {
     pending = { data: [], resolve, timer: setTimeout(() => { pending = null; reject(Error('Photopea не отвечает')); }, 120000) };
-    frame.contentWindow.postMessage(msg, '*');
+    frame.contentWindow.postMessage(msg, 'https://www.photopea.com');
   });
 }
 
