@@ -5,7 +5,6 @@ on:
     paths:
       - 'spine-scripts/**'
       - 'cloud-psd-to-spine43/**'
-      - 'cloud-psd-to-spine43/**'
       - 'app.js'
       - 'workers/spine-psd-converter/**'
       - 'tests/cloud-photoshop-*.mjs'
@@ -17,6 +16,7 @@ on:
   pull_request:
     paths:
       - 'spine-scripts/**'
+      - 'cloud-psd-to-spine43/**'
       - 'app.js'
       - 'workers/spine-psd-converter/**'
       - 'tests/cloud-photoshop-*.mjs'
