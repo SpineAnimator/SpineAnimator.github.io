@@ -98,6 +98,9 @@ const conversionZip = makeZip({
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
+page.on('pageerror', error => console.error('BROWSER_PAGE_ERROR', error.stack || error.message));
+page.on('console', entry => { if (entry.type() === 'error') console.error('BROWSER_CONSOLE_ERROR', entry.text()); });
+page.on('requestfailed', request => console.error('BROWSER_REQUEST_FAILED', request.url(), request.failure()?.errorText || ''));
 const seen = { pair: false, convert: false, bytes: 0, signature: '', sourceSha256: '' };
 const corsHeaders = {
   'access-control-allow-origin': localOrigin,
@@ -158,8 +161,10 @@ try {
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() =>
     typeof window.SpinePSD2JSONArchive?.importArchive === 'function' &&
-    typeof window.SAImacBridge?.convert === 'function',
-    null, { timeout: 5000 }
+    typeof window.SAImacBridge?.convert === 'function' &&
+    window.SAImacBridge.DEFAULT_BASE === 'http://127.0.0.1:8766' &&
+    typeof window.fflate?.unzipSync === 'function',
+    null, { timeout: 10000 }
   );
   await page.locator('#generate').waitFor({ state: 'visible' });
   await page.locator('#source-file').setInputFiles({
@@ -168,13 +173,24 @@ try {
   await page.locator('#prompt').fill('Create a gentle idle animation.');
   await page.locator('#generate').click();
 
-  await page.waitForFunction(() => {
-    const link = document.querySelector('#source-download');
-    const count = document.querySelector('#layer-count');
-    const mode = document.querySelector('#source-mode');
-    return link && !link.hidden && count?.textContent === '1' &&
-      mode?.textContent.includes('local Adobe Photoshop');
-  }, null, { timeout: 15000 });
+  try {
+    await page.waitForFunction(() => {
+      const link = document.querySelector('#source-download');
+      const count = document.querySelector('#layer-count');
+      const mode = document.querySelector('#source-mode');
+      return link && !link.hidden && count?.textContent === '1' &&
+        mode?.textContent.includes('local Adobe Photoshop');
+    }, null, { timeout: 15000 });
+  } catch (error) {
+    const diagnostics = {
+      seen,
+      status: await page.locator('#status').textContent().catch(() => ''),
+      layerCount: await page.locator('#layer-count').textContent().catch(() => ''),
+      sourceMode: await page.locator('#source-mode').textContent().catch(() => '')
+    };
+    console.error('LOCAL_IMAC_E2E_DIAGNOSTICS', diagnostics);
+    throw error;
+  }
 
   assert.equal(seen.pair, true, 'browser did not pair with the local iMac bridge');
   assert.equal(seen.convert, true, 'browser did not send the PSD to local Photoshop');
