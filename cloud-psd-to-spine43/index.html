@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="description" content="Convert a public PSD or PSB URL into a validated Spine 4.3 package with separate transparent PNG layers, JSON metadata and a composition parity check using Adobe Photoshop UXP.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="canonical" href="https://spineanimator.github.io/cloud-psd-to-spine43/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Spine Animator">
+  <meta property="og:title" content="Cloud PSD to Spine 4.3 — Spine Animator">
+  <meta property="og:description" content="Cloud Photoshop UXP conversion from PSD/PSB URL to a verified Spine JSON + PNG package.">
+  <meta property="og:url" content="https://spineanimator.github.io/cloud-psd-to-spine43/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Cloud PSD to Spine 4.3 — Spine Animator">
+  <meta name="twitter:description" content="Cloud Photoshop UXP conversion from PSD/PSB URL to a verified Spine JSON + PNG package.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Cloud PSD to Spine Converter",
+    "url": "https://spineanimator.github.io/cloud-psd-to-spine43/",
+    "description": "Server-side Adobe Photoshop UXP conversion of public PSD/PSB sources into a validated Spine 4.3 JSON and PNG package.",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Web browser",
+    "browserRequirements": "Requires JavaScript and a public HTTPS PSD/PSB source URL",
+    "featureList": [
+      "Adobe Photoshop API v2 and UXP .psjs layer rasterization",
+      "Separate transparent PNGs for visible Spine attachment layers",
+      "Spine JSON and layers_manifest.json package",
+      "95% minimum Photoshop composite parity validation",
+      "Ubuntu GitHub Actions packaging and ZIP delivery"
+    ]
+  }
+  </script>
+  <title>Cloud PSD to Spine 4.3 — Spine Animator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0a0c;
+      --panel: #151517;
+      --panel-2: #101012;
+      --line: #303035;
+      --text: #f3f1ee;
+      --muted: #96949a;
+      --orange: #ff741c;
+      --orange-soft: #ff741c18;
+      --green: #72d6a0;
+      --red: #ff7979;
+      --radius: 15px;
+      font-family: Inter, "DM Sans", system-ui, -apple-system, sans-serif;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 85% -10%, #ff741c18, transparent 38%),
+        radial-gradient(ellipse at 0% 100%, #ff741c0a, transparent 35%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    button, input { font: inherit; }
+    a { color: inherit; text-decoration: none; }
+    button:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 2px solid var(--orange);
+      outline-offset: 3px;
+    }
+    [hidden] { display: none !important; }
+    .topbar {
+      max-width: 1440px;
+      margin: auto;
+      min-height: 76px;
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid #ffffff0c;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark {
+      width: 38px; height: 38px; display: grid; place-items: center;
+      border: 1px solid #5a3928; color: var(--orange); font-size: 13px;
+      font-weight: 800; letter-spacing: -.06em; background: var(--orange-soft);
+    }
+    .brand-name { font-size: 13px; font-weight: 800; letter-spacing: .16em; }
+    .brand-sub { margin-top: 2px; font-size: 9px; color: var(--muted); letter-spacing: .17em; }
+    .nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .nav a, .pill {
+      border: 1px solid var(--line); padding: 7px 10px; color: #c5c3c8;
+      font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+    }
+    .nav a:hover { border-color: var(--orange); color: var(--orange); }
+    main { max-width: 1440px; margin: auto; padding: 34px 28px 50px; }
+    .hero {
+      display: flex; align-items: end; justify-content: space-between; gap: 24px;
+      margin: 0 0 24px;
+    }
+    .eyebrow { color: var(--orange); font-size: 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+    h1 { margin: 8px 0 7px; font-size: clamp(25px, 3.4vw, 38px); line-height: 1.08; letter-spacing: -.045em; }
+    .hero p { max-width: 760px; margin: 0; color: var(--muted); font-size: 13px; }
+    .version { color: var(--muted); font-size: 10px; letter-spacing: .12em; white-space: nowrap; }
+    .workspace {
+      display: grid; grid-template-columns: minmax(290px, 1.05fr) minmax(240px, .8fr) minmax(290px, 1fr);
+      gap: 12px; align-items: stretch;
+    }
+    .panel { min-width: 0; border: 1px solid var(--line); background: #141416e8; display: flex; flex-direction: column; }
+    .panel-head {
+      min-height: 49px; padding: 0 16px; display: flex; align-items: center;
+      justify-content: space-between; border-bottom: 1px solid var(--line);
+      font-size: 10px; font-weight: 800; letter-spacing: .12em;
+    }
+    .panel-head small { color: var(--muted); font-size: 9px; font-weight: 500; letter-spacing: .05em; }
+    .panel-body { padding: 17px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+    .field-label, .section-label { display: block; margin-bottom: 7px; color: #c7c4ca; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    .url-input {
+      width: 100%; min-height: 46px; padding: 11px 12px; color: var(--text);
+      background: var(--panel-2); border: 1px solid #414147; border-radius: 7px;
+      font-size: 12px;
+    }
+    .url-input::placeholder { color: #6d6b72; }
+    .help { margin: 7px 0 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
+    .help code { color: #e8b28d; }
+    .button-row { display: flex; gap: 8px; margin-top: 4px; }
+    .button {
+      min-height: 42px; padding: 10px 13px; border: 1px solid var(--orange);
+      background: var(--orange); color: #1a100a; font-size: 10px;
+      font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+      cursor: pointer; transition: .18s;
+    }
+    .button:hover:not(:disabled) { background: #ff914a; border-color: #ff914a; }
+    .button.secondary { background: transparent; border-color: var(--line); color: #d5d2d7; }
+    .button.secondary:hover:not(:disabled) { border-color: var(--orange); color: var(--orange); }
+    .button:disabled { opacity: .35; cursor: not-allowed; }
+    .button-row .button:first-child { flex: 1; }
+    .service-state {
+      display: flex; align-items: center; gap: 8px; padding: 10px 11px;
+      border: 1px solid var(--line); background: #101012; color: var(--muted);
+      font-size: 10px; line-height: 1.45;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #777; flex: none; }
+    .service-state.ready { border-color: #28543c; color: var(--green); }
+    .service-state.ready .dot { background: var(--green); box-shadow: 0 0 10px #72d6a088; }
+    .service-state.offline, .service-state.disabled { border-color: #62402b; color: #e9b48f; }
+    .service-state.offline .dot, .service-state.disabled .dot { background: var(--orange); }
+    .status { min-height: 40px; color: var(--muted); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+    .status.error { color: var(--red); }
+    .status.success { color: var(--green); }
+    .progress { height: 3px; background: #333338; overflow: hidden; }
+    .progress i { display: block; width: 36%; height: 100%; background: var(--orange); transform: translateX(-110%); }
+    .progress.active i { animation: sweep 1.4s ease-in-out infinite; }
+    @keyframes sweep { to { transform: translateX(310%); } }
+    .pipeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+    .pipeline li { position: relative; display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 0 0 19px; }
+    .pipeline li:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 27px; bottom: 0; width: 1px; background: #37373d; }
+    .step-no {
+      width: 27px; height: 27px; display: grid; place-items: center;
+      border: 1px solid #55545a; color: var(--orange); font-size: 9px; font-weight: 800;
+    }
+    .step-title { font-size: 11px; font-weight: 700; }
+    .step-copy { margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.55; }
+    .result-empty {
+      flex: 1; min-height: 200px; display: grid; place-items: center; text-align: center;
+      color: #77757b; font-size: 11px; padding: 24px;
+      background: repeating-linear-gradient(45deg,#171719,#171719 12px,#19191b 12px,#19191b 24px);
+    }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metric { padding: 12px; border: 1px solid var(--line); background: #101012; min-width: 0; }
+    .metric span { display: block; color: var(--muted); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
+    .metric strong { display: block; margin-top: 5px; font-size: 18px; letter-spacing: -.03em; overflow-wrap: anywhere; }
+    .hash { color: var(--muted); font-family: ui-monospace, monospace; font-size: 9px; overflow-wrap: anywhere; }
+    .result-download { width: 100%; margin-top: 2px; }
+    footer { max-width: 1440px; margin: auto; padding: 0 28px 26px; color: #65636a; font-size: 9px; letter-spacing: .08em; text-align: center; }
+    @media(max-width: 980px) { .workspace { grid-template-columns: 1fr 1fr; } .panel:last-child { grid-column: 1 / -1; } }
+    @media(max-width: 680px) {
+      .topbar { padding: 13px 16px; align-items: flex-start; flex-direction: column; }
+      .nav { width: 100%; }
+      main { padding: 24px 14px 34px; }
+      .hero { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .workspace { display: flex; flex-direction: column; }
+      .panel { min-height: 0; }
+      .panel-body { padding: 14px; }
+      footer { padding: 0 14px 22px; }
+    }
+  </style>
+  <script defer src="../psd2spine-archive.js?v=1.0.0"></script>
+  <script defer src="../spine-scripts/converter-client.js?v=20261225a"></script>
+  <script defer src="../spine-scripts/app.js?v=20261225a"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../" aria-label="Spine Animator home">
+      <span class="brand-mark">2S</span>
+      <span><span class="brand-name">SPINE ANIMATOR</span><span class="brand-sub">WEB TOOLCHAIN · PSD SOURCE</span></span>
+    </a>
+    <nav class="nav" aria-label="Product navigation">
+      <a href="../">Animation Studio</a>
+      <a href="../Spine-Mask-Tool/">Spine Mask Tool</a>
+      <span class="pill">Cloud Photoshop · UXP</span>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div>
+        <div class="eyebrow">Adobe Photoshop API v2 · UXP .psjs · Ubuntu CI</div>
+        <h1>Layered PSD / PSB → Spine 4.3</h1>
+        <p>Paste a public source URL. Photoshop renders visible layer units and their native effects; the Ubuntu package gate verifies the composite and builds a JSON + transparent PNG ZIP.</p>
+      </div>
+      <div class="version">CLOUD CONVERTER · v1.1.0</div>
+    </section>
+    <section class="workspace" aria-label="PSD to Spine converter">
+      <section class="panel" aria-labelledby="source-heading">
+        <div class="panel-head"><span id="source-heading">01 / SOURCE</span><small>PUBLIC HTTPS URL</small></div>
+        <div class="panel-body">
+          <form id="convert-form" novalidate>
+            <label class="field-label" for="source-url">PSD / PSB file URL</label>
+            <input class="url-input" id="source-url" name="sourceUrl" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://files.example.com/artwork.psd" required>
+            <p class="help">Supported: direct <code>.psd</code> / <code>.psb</code>, public Google Drive file links, or <code>storage.to</code>. The server downloads the source; the browser never parses PSD bytes.</p>
+            <p class="help"><strong>Public source staging:</strong> To ensure Photoshop renders the exact bytes verified by Ubuntu, the source PSD/PSB is copied to a temporary public GitHub Release asset during processing and deleted after Photoshop finishes. The final ZIP remains public. Interrupted jobs trigger an automatic cleanup when GitHub marks the run complete; a 60-minute retention sweep is the fallback. Submit only files you are authorized to publish.</p>
+            <div class="button-row">
+              <button class="button" id="convert" type="submit" disabled>Convert to Spine package</button>
+              <button class="button secondary" id="reset" type="button">Reset</button>
+            </div>
+          </form>
+          <div class="service-state" id="service-state" role="status" aria-live="polite">
+            <span class="dot"></span><span id="service-label">Checking Cloud Photoshop service…</span>
+          </div>
+          <div class="progress" id="progress" aria-hidden="true"><i></i></div>
+          <div class="status" id="status" role="status" aria-live="polite">Enter a public PSD/PSB URL to begin.</div>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="pipeline-heading">
+        <div class="panel-head"><span id="pipeline-heading">02 / CONVERSION PIPELINE</span><small>FAIL-CLOSED</small></div>
+        <div class="panel-body">
+          <ol class="pipeline">
+            <li><span class="step-no">01</span><div><div class="step-title">Fetch original PSD</div><div class="step-copy">Ubuntu validates HTTPS redirects and public DNS, pins the source host, then checks the PSD/PSB signature, size and SHA-256.</div></div></li>
+            <li><span class="step-no">02</span><div><div class="step-title">Adobe Photoshop API v2</div><div class="step-copy">Ubuntu stages the exact verified bytes in a temporary public GitHub Release asset, calls Adobe Photoshop API v2, then deletes the source asset after rendering. The UXP <code>.psjs</code> script runs inside Photoshop, not in the browser or on Linux.</div></div></li>
+            <li><span class="step-no">03</span><div><div class="step-title">Render separate layer PNGs</div><div class="step-copy">Visible layer units, masks, effects and Smart Objects are rasterized by Photoshop.</div></div></li>
+            <li><span class="step-no">04</span><div><div class="step-title">Composition parity gate</div><div class="step-copy">Ubuntu rebuilds the composite and requires at least 95% pixel agreement.</div></div></li>
+            <li><span class="step-no">05</span><div><div class="step-title">Build Spine package</div><div class="step-copy"><code>psd2json.json</code>, <code>layers_manifest.json</code>, <code>composite.png</code> and <code>images/*.png</code>.</div></div></li>
+          </ol>
+          <p class="help">Unsupported or visually mismatched source data is rejected. No browser-parser fallback and no flattened single-image export.</p>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="result-heading">
+        <div class="panel-head"><span id="result-heading">03 / VERIFIED PACKAGE</span><small id="result-state">WAITING</small></div>
+        <div class="panel-body">
+          <div class="result-empty" id="result-empty">The Spine package will appear here after Photoshop rendering and validation.</div>
+          <div id="result-details" hidden>
+            <div class="metrics">
+              <div class="metric"><span>Visible layers</span><strong id="layer-count">—</strong></div>
+              <div class="metric"><span>Canvas</span><strong id="canvas-size">—</strong></div>
+              <div class="metric"><span>Composite parity</span><strong id="parity">—</strong></div>
+              <div class="metric"><span>Format</span><strong>Spine 4.3</strong></div>
+            </div>
+            <div><div class="section-label">Source document</div><div id="source-name" class="status">—</div></div>
+            <div><div class="section-label">Package SHA-256</div><div id="package-sha" class="hash">—</div></div>
+            <div><div class="section-label">Conversion job</div><div id="job-id" class="hash">—</div></div>
+            <a class="button result-download" id="download" href="#" download="psd2spine-source.zip">Download JSON + images ZIP</a>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer>SPINE ANIMATOR · CLOUD PHOTOSHOP UXP · SPINE 4.3 PACKAGE · SOURCE PSD/PSB TEMPORARILY PUBLIC DURING RENDER, DELETED AFTER RENDER OR WORKFLOW COMPLETION · 60-MINUTE FALLBACK SWEEP · NOT INCLUDED IN FINAL ZIP</footer>
+</body>
+</html>
