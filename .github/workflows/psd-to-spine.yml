@@ -51,6 +51,36 @@ jobs:
             echo "::notice::Adobe API credentials are not configured; the PSD queue will not be claimed."
           fi
 
+      - name: Verify real Adobe OAuth credentials
+        if: steps.credentials.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const form = new URLSearchParams({
+            grant_type: 'client_credentials',
+            client_id: process.env.ADOBE_CLIENT_ID,
+            client_secret: process.env.ADOBE_CLIENT_SECRET,
+            scope: 'openid,AdobeID,read_organizations'
+          });
+          const response = await fetch('https://ims-na1.adobelogin.com/ims/token/v3', {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: form
+          });
+          let data = {};
+          try { data = await response.json(); } catch {}
+          if (!response.ok || typeof data.access_token !== 'string' || data.access_token.length < 20) {
+            const code = typeof data.error === 'string' ? data.error : 'OAUTH_TOKEN_MISSING';
+            console.error('Adobe OAuth failed; HTTP', response.status, 'code:', code);
+            process.exit(1);
+          }
+          console.log('Adobe OAuth succeeded; HTTP', response.status,
+            'token_type:', String(data.token_type || 'unknown'),
+            'expires_in:', Number(data.expires_in) || 'unknown',
+            'access token value: [redacted]');
+          NODE
+
       - name: Set up Node and Python
         if: steps.credentials.outputs.available == 'true'
         uses: actions/setup-node@v4
