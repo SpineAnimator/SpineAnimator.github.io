@@ -60,7 +60,7 @@ function send(msg) {
   });
 }
 
-frame.src = "https://www.photopea.com";   // только после подписки, чтобы не пропустить первый "done"
+frame.src = "https://www.photopea.com#" + encodeURIComponent(JSON.stringify({ environment: {} }));   // включает Live Messaging до загрузки iframe
 
 /* ---------- структура PSD ---------- */
 const TAG = /\[\s*(bone|slot|skin|ignore)\s*(?::\s*([^\]]*))?\]/gi;
