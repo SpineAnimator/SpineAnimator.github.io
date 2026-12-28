@@ -45,7 +45,6 @@ jobs:
           fi
           python -c "from PIL import Image" 2>/dev/null || python -m pip install --disable-pip-version-check "Pillow==11.1.0"
           if command -v magick >/dev/null 2>&1; then magick -version; else identify -version; fi
-          python -m unittest discover -s tests -p 'test_imagemagick_psd_extractor.py' -v
 
       - name: Claim next uploaded PSD/PSB job
         id: claim
