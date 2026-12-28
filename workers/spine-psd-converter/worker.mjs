@@ -395,6 +395,24 @@ async function createJob(request, env, origin) {
 
 async function claimJob(request, env) {
   await verifyGithubOidc(request, env);
+  const requestedJobId = new URL(request.url).searchParams.get("jobId");
+  if (requestedJobId) {
+    if (!/^[a-f0-9]{32}$/.test(requestedJobId))
+      return Response.json({ error: "JOB_ID_INVALID" }, { status: 400 });
+    const requested = await getJob(env, requestedJobId);
+    if (!requested || requested.status !== "queued")
+      return Response.json({ error: "JOB_NOT_QUEUED" }, { status: 409 });
+    if (requested.availableAt && Date.parse(requested.availableAt) > Date.now())
+      return Response.json({ error: "JOB_NOT_AVAILABLE_YET" }, { status: 409 });
+    requested.status = "processing";
+    requested.processingAt = new Date().toISOString();
+    await saveJob(env, requested);
+    return Response.json({ job: {
+      jobId: requested.jobId,
+      ...(requested.sourceUrl ? { sourceUrl: requested.sourceUrl } : {}),
+      ...(requested.sourceUploadId ? { sourceUploadId: requested.sourceUploadId, sourceFileName: requested.sourceFileName, sourceSize: requested.sourceSize } : {})
+    } }, { status: 200, headers: { "cache-control": "no-store" } });
+  }
   const listed = await env.JOBS.list({ prefix: "job:", limit: 100 });
   const queued = [];
   const staleBefore = Date.now() - 45 * 60 * 1000;
