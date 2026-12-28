@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 const root=new URL("../../",import.meta.url);
 const read=path=>readFile(new URL(path,root),"utf8");
 
-test("Spine 3.8 page has canonical, social and WebApplication metadata",async()=>{
+test("Spine Scripts page exposes mobile PSD/PSB upload metadata",async()=>{
  const html=await read("spine-scripts/index.html");
  assert.ok(html.includes('content="index,follow'));
  assert.ok(html.includes('href="https://spineanimator.github.io/spine-scripts/"'));
@@ -13,15 +13,27 @@ test("Spine 3.8 page has canonical, social and WebApplication metadata",async()=
  const match=html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
  assert.ok(match);
  assert.equal(JSON.parse(match[1])["@type"],"WebApplication");
+ assert.ok(html.includes('accept=".psd,.psb,application/octet-stream"'));
+ assert.ok(html.includes('iPhone'));
+ assert.ok(html.includes('upload-app.js'));
+ assert.doesNotMatch(html,/ag-psd|photopea\.com/i);
 });
 
-test("Spine 3.8 primary route exposes the browser PSD conversion contract",async()=>{
+test("Spine Scripts page auto-uploads the selected file and displays the server ZIP",async()=>{
  const html=await read("spine-scripts/index.html");
- for(const value of ["PSD → Spine 3.8","ag-psd@34.2.4","photopea.com","const PAD = 1","const SAME = 0.98","spine: '3.8.99'","const ADDITIVE =","similarity(o.img, img) >= SAME","id=\"file\""])
-  assert.ok(html.includes(value),"missing Spine 3.8 contract: "+value);
+ const app=await read("spine-scripts/upload-app.js");
+ const client=await read("spine-scripts/converter-client.js");
+ assert.ok(html.includes('id="file"'));
+ assert.ok(app.includes("addEventListener('change'"));
+ assert.ok(app.includes("client.uploadFile(file"));
+ assert.ok(app.includes("URL.createObjectURL"));
+ assert.ok(client.includes("async function uploadFile(file, options)"));
+ assert.ok(client.includes("/api/uploads/"));
+ assert.ok(client.includes("/complete"));
+ assert.ok(client.includes("pollJob(createdJob.jobId"));
 });
 
-test("Cloud Photoshop UXP Spine 4.3 route remains available separately",async()=>{
+test("Cloud Photoshop URL converter remains separately available",async()=>{
  const html=await read("cloud-psd-to-spine43/index.html");
  const app=await read("spine-scripts/app.js");
  const client=await read("spine-scripts/converter-client.js");
