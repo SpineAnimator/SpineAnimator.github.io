@@ -74,7 +74,7 @@ test('temporary source chunks are deleted after worker download or failure', () 
 test('Worker requests an immediate workflow_dispatch using a GitHub App installation token', () => {
   const worker = read('workers/spine-psd-converter/worker.mjs');
   assert.match(worker, /async function dispatchRunnerWorkflow\(env\)/);
-  assert.match(worker, /app\\/installations\\/.*installationId.*access_tokens/);
+  assert.match(worker, /app\/installations\/.*installationId.*access_tokens/);
   assert.match(worker, /actions\/workflows\/psd-to-spine\.yml\/dispatches/);
   assert.match(worker, /GITHUB_APP_PRIVATE_KEY/);
   assert.match(worker, /runnerDispatch: dispatch\.dispatched \? "started" : "scheduled_fallback"/);
