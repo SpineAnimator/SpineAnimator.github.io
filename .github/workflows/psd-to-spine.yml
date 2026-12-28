@@ -133,6 +133,7 @@ jobs:
 
       - name: Extract transparent layers and write manifest ZIP
         if: steps.claim.outputs.has_job == 'true'
+        timeout-minutes: 5
         id: package
         env:
           SOURCE_PATH: ${{ steps.source.outputs.source_path }}
