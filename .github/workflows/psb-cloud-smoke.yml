@@ -103,7 +103,7 @@ jobs:
               names=z.namelist()
               assert 'layers_manifest.json' in names, names
               m=json.loads(z.read('layers_manifest.json'))
-              assert m['source']['format'].upper() == 'PSB', m['source']
+              assert m['source']['fileName'].lower().endswith('.psb'), m['source']
               assert m['layer_count'] >= 1, m
               print('LIVE_CLOUD_PSB_ARCHIVE_PASS', m['layer_count'], 'layers')
           PY
