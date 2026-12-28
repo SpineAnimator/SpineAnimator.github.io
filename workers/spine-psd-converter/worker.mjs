@@ -194,6 +194,98 @@ function responseEmpty(status, origin) {
   });
 }
 
+function base64UrlEncode(value) {
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+function derLength(length) {
+  if (length < 0x80) return Uint8Array.of(length);
+  const bytes = [];
+  for (let value = length; value > 0; value >>>= 8) bytes.unshift(value & 0xff);
+  return Uint8Array.of(0x80 | bytes.length, ...bytes);
+}
+
+function privateKeyPkcs8(pem) {
+  const normalized = String(pem || "").replace(/\\\\n/g, "\n").trim();
+  const match = normalized.match(/-----BEGIN (RSA )?PRIVATE KEY-----([\\s\\S]+?)-----END (RSA )?PRIVATE KEY-----/);
+  if (!match) throw new Error("GITHUB_APP_PRIVATE_KEY_INVALID");
+  const raw = Uint8Array.from(atob(match[2].replace(/\\s/g, "")), char => char.charCodeAt(0));
+  if (!match[1]) return raw.buffer;
+  const algorithm = Uint8Array.of(0x30,0x0d,0x06,0x09,0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01,0x05,0x00);
+  const octetHeader = Uint8Array.of(0x04, ...derLength(raw.length));
+  const innerLength = algorithm.length + octetHeader.length + raw.length;
+  const sequenceHeader = Uint8Array.of(0x30, ...derLength(innerLength));
+  const output = new Uint8Array(sequenceHeader.length + innerLength);
+  output.set(sequenceHeader, 0);
+  output.set(algorithm, sequenceHeader.length);
+  output.set(octetHeader, sequenceHeader.length + algorithm.length);
+  output.set(raw, sequenceHeader.length + algorithm.length + octetHeader.length);
+  return output.buffer;
+}
+
+async function createGithubAppJwt(env) {
+  const appId = String(env.GITHUB_APP_ID || "");
+  if (!/^\\d+$/.test(appId) || !env.GITHUB_APP_PRIVATE_KEY)
+    throw new Error("GITHUB_APP_NOT_CONFIGURED");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = base64UrlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." +
+    base64UrlEncode(JSON.stringify({ iat: now - 60, exp: now + 540, iss: appId }));
+  const key = await crypto.subtle.importKey(
+    "pkcs8", privateKeyPkcs8(env.GITHUB_APP_PRIVATE_KEY),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)
+  );
+  return unsigned + "." + base64UrlEncode(signature);
+}
+
+async function dispatchRunnerWorkflow(env) {
+  const installationId = String(env.GITHUB_APP_INSTALLATION_ID || "");
+  if (!/^\\d+$/.test(installationId) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY)
+    return { dispatched: false, reason: "github_app_not_configured" };
+  try {
+    const jwt = await createGithubAppJwt(env);
+    const headers = {
+      accept: "application/vnd.github+json",
+      "content-type": "application/json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "SpineAnimator-PSD-Runner"
+    };
+    const tokenResponse = await fetch(
+      "https://api.github.com/app/installations/" + installationId + "/access_tokens",
+      { method: "POST", headers: { ...headers, authorization: "Bearer " + jwt }, body: "{}", signal: AbortSignal.timeout(5000) }
+    );
+    if (!tokenResponse.ok)
+      return { dispatched: false, reason: "github_app_token_http_" + tokenResponse.status };
+    const tokenBody = await tokenResponse.json();
+    if (typeof tokenBody.token !== "string" || !tokenBody.token)
+      return { dispatched: false, reason: "github_app_token_invalid" };
+    const repository = String(env.ALLOWED_REPOSITORY || "");
+    if (repository !== "SpineAnimator/SpineAnimator.github.io")
+      return { dispatched: false, reason: "github_repository_not_allowed" };
+    const dispatchResponse = await fetch(
+      "https://api.github.com/repos/" + repository + "/actions/workflows/psd-to-spine.yml/dispatches",
+      {
+        method: "POST",
+        headers: { ...headers, authorization: "Bearer " + tokenBody.token },
+        body: JSON.stringify({ ref: "main" }),
+        signal: AbortSignal.timeout(5000)
+      }
+    );
+    if (!dispatchResponse.ok)
+      return { dispatched: false, reason: "github_workflow_dispatch_http_" + dispatchResponse.status };
+    return { dispatched: true };
+  } catch (error) {
+    const message = String(error?.message || error);
+    return { dispatched: false, reason: message.startsWith("GITHUB_APP_") ? message.toLowerCase() : "github_dispatch_request_failed" };
+  }
+}
+
 async function createUpload(request, env, origin) {
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED", message: "Use the official Spine Animator site." } }, 403, origin);
@@ -300,7 +392,16 @@ async function completeUpload(request, env, uploadId, origin) {
   upload.status = "queued";
   upload.jobId = jobId;
   await saveUpload(env, upload);
-  return responseJson({ jobId, status: "queued", pollAfterMs: 5000 }, 202, origin);
+  const dispatch = await dispatchRunnerWorkflow(env);
+  job.runnerDispatch = dispatch.dispatched ? "started" : "scheduled_fallback";
+  if (!dispatch.dispatched) job.runnerDispatchReason = dispatch.reason;
+  await saveJob(env, job);
+  return responseJson({
+    jobId,
+    status: "queued",
+    pollAfterMs: 5000,
+    runnerDispatch: job.runnerDispatch
+  }, 202, origin);
 }
 
 async function deleteUploadData(env, uploadId) {
@@ -580,5 +681,7 @@ export {
   verifyGithubOidc,
   safeJobView,
   MAX_UPLOAD_BYTES,
-  UPLOAD_CHUNK_BYTES
+  UPLOAD_CHUNK_BYTES,
+  dispatchRunnerWorkflow,
+  createGithubAppJwt
 };
