@@ -172,7 +172,7 @@
     if (!JOB_ID.test(String(createdJob.jobId || '')) || createdJob.status !== 'queued')
       throw failure('UPLOAD_COMPLETE_INVALID', 'The server accepted the file but did not create a queued conversion job.');
     if (typeof opts.onProgress === 'function') opts.onProgress(createdJob);
-    if (typeof opts.onStage === 'function') opts.onStage('File received. Extracting layers…');
+    if (typeof opts.onStage === 'function') opts.onStage('Файл полностью загружен. Ожидается запуск GitHub runner (очередь проверяется каждые 5 минут)…');
     const completed = await pollJob(createdJob.jobId, { ...opts, fetchImpl });
     if (typeof opts.onStage === 'function') opts.onStage('Preparing ZIP download…');
     const bytes = await downloadJob(createdJob.jobId, { ...opts, fetchImpl });
@@ -224,7 +224,7 @@
       const delay = Math.max(3000, Math.min(15000, Number(job.pollAfterMs) || 5000));
       await sleep(Math.min(delay, Math.max(0, deadline - now())));
     }
-    throw failure('JOB_TIMEOUT', 'Cloud Photoshop conversion exceeded the 45-minute wait limit.');
+    throw failure('JOB_TIMEOUT', 'GitHub runner did not finish the server-side PSD/PSB extraction within 10 minutes. The job remains queued or processing on the server.');
   }
 
   async function downloadJob(jobId, options) {
