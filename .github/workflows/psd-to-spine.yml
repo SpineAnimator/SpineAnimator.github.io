@@ -146,7 +146,6 @@ jobs:
                 'canvas':manifest['source']['canvas'],
                 'resultSha256':hashlib.sha256(archive_path.read_bytes()).hexdigest()
               }
-          pathlib.Path('$RUNNER_TEMP/psd2spine-summary.json').write_text(json.dumps(result))
           print(json.dumps(result))
           PY
           echo "zip_sha256=$(sha256sum "$RUNNER_TEMP/psd2spine-source.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
