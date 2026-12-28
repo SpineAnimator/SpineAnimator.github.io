@@ -8,7 +8,9 @@
 
   const DEFAULT_API = 'https://spine-psd-converter.spine-animator-f8692224.workers.dev';
   const JOB_ID = /^[a-f0-9]{32}$/;
-  const DEFAULT_TIMEOUT_MS = 45 * 60 * 1000;
+  const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
+  const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
+  const UPLOAD_REQUEST_TIMEOUT_MS = 45000;
 
   function failure(code, message) {
     const error = new Error(message || code);
@@ -67,6 +69,32 @@
     return url.href.replace(/\/$/, '');
   }
 
+  async function requestWithTimeout(fetchImpl, url, init, options, stage, timeoutMs) {
+    const opts = options || {};
+    const limit = Number.isFinite(timeoutMs) ? timeoutMs :
+      (Number.isFinite(opts.requestTimeoutMs) ? Math.max(1000, opts.requestTimeoutMs) : DEFAULT_REQUEST_TIMEOUT_MS);
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const requestInit = { ...(init || {}), ...(controller ? { signal: controller.signal } : {}) };
+    let timer;
+    try {
+      return await Promise.race([
+        fetchImpl(url, requestInit),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller?.abort();
+            reject(failure('NETWORK_TIMEOUT', stage + ' did not respond within ' + Math.ceil(limit / 1000) + ' seconds. Check the connection and retry.'));
+          }, limit);
+        })
+      ]);
+    } catch (error) {
+      if (error?.code) throw error;
+      if (error?.name === 'AbortError') throw failure('NETWORK_ABORTED', stage + ' request was interrupted.');
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function responseJson(response, stage) {
     let data = {};
     try { data = await response.json(); }
@@ -86,7 +114,7 @@
     const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
     if (!fetchImpl) throw failure('FETCH_UNAVAILABLE', 'Browser fetch is unavailable.');
     const base = apiBase(opts.apiBase);
-    const response = await fetchImpl(base + '/health', { method: 'GET', cache: 'no-store' });
+    const response = await requestWithTimeout(fetchImpl, base + '/health', { method: 'GET', cache: 'no-store' }, opts, 'Service health check', Math.min(10000, opts.requestTimeoutMs || 10000));
     const health = await responseJson(response, 'SERVICE_HEALTH');
     if (health.service !== 'spine-psd-converter' || typeof health.enabled !== 'boolean')
       throw failure('SERVICE_HEALTH_INVALID', 'PSD extraction health response is incomplete.');
@@ -104,12 +132,12 @@
     const base = apiBase(opts.apiBase);
     const health = await checkHealth({ ...opts, fetchImpl });
     if (!health.enabled) throw failure('SERVICE_DISABLED', 'The PSD/PSB extraction service is disabled.');
-    const createdResponse = await fetchImpl(base + '/api/uploads', {
+    const createdResponse = await requestWithTimeout(fetchImpl, base + '/api/uploads', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ fileName: file.name, size: file.size }),
       cache: 'no-store'
-    });
+    }, opts, 'Upload initialization');
     const upload = await responseJson(createdResponse, 'UPLOAD_CREATE');
     if (!/^[a-f0-9]{32}$/.test(String(upload.uploadId || '')) ||
         !Number.isInteger(upload.chunkSize) || upload.chunkSize < 1 ||
@@ -119,23 +147,23 @@
     for (let index = 0; index < upload.partCount; index++) {
       const start = index * upload.chunkSize;
       const chunk = file.slice(start, Math.min(file.size, start + upload.chunkSize));
-      const response = await fetchImpl(base + '/api/uploads/' + upload.uploadId + '/' + index, {
+      const response = await requestWithTimeout(fetchImpl, base + '/api/uploads/' + upload.uploadId + '/' + index, {
         method: 'PUT',
         headers: { 'content-type': 'application/octet-stream' },
         body: chunk,
         cache: 'no-store'
-      });
+      }, opts, 'Uploading chunk ' + (index + 1) + ' of ' + upload.partCount, UPLOAD_REQUEST_TIMEOUT_MS);
       if (!response.ok) await responseJson(response, 'UPLOAD_PART_' + index);
       uploadedParts.push(index);
       if (typeof opts.onUploadProgress === 'function')
         opts.onUploadProgress({ uploadedBytes: Math.min(file.size, start + chunk.size), totalBytes: file.size, part: index + 1, partCount: upload.partCount });
     }
-    const completedResponse = await fetchImpl(base + '/api/uploads/' + upload.uploadId + '/complete', {
+    const completedResponse = await requestWithTimeout(fetchImpl, base + '/api/uploads/' + upload.uploadId + '/complete', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ uploadedParts }),
       cache: 'no-store'
-    });
+    }, opts, 'Finalizing uploaded file');
     const createdJob = await responseJson(completedResponse, 'UPLOAD_COMPLETE');
     if (!JOB_ID.test(String(createdJob.jobId || '')) || createdJob.status !== 'queued')
       throw failure('UPLOAD_COMPLETE_INVALID', 'The server accepted the file but did not create a queued conversion job.');
@@ -174,9 +202,9 @@
     const timeoutMs = Number.isFinite(opts.timeoutMs) ? Math.max(1000, opts.timeoutMs) : DEFAULT_TIMEOUT_MS;
     const deadline = now() + timeoutMs;
     while (now() < deadline) {
-      const response = await fetchImpl(base + '/api/jobs/' + encodeURIComponent(jobId), {
+      const response = await requestWithTimeout(fetchImpl, base + '/api/jobs/' + encodeURIComponent(jobId), {
         method: 'GET', cache: 'no-store'
-      });
+      }, opts, 'Checking conversion status');
       const job = await responseJson(response, 'JOB_STATUS');
       if (job.jobId !== jobId) throw failure('JOB_STATUS_MISMATCH', 'Cloud Photoshop returned a different job ID.');
       if (job.status === 'succeeded') return job;
@@ -188,7 +216,7 @@
         throw failure('JOB_STATE_INVALID', 'Cloud Photoshop returned an unexpected job state.');
       if (typeof opts.onProgress === 'function') opts.onProgress(job);
       const delay = Math.max(3000, Math.min(15000, Number(job.pollAfterMs) || 5000));
-      await sleep(delay);
+      await sleep(Math.min(delay, Math.max(0, deadline - now())));
     }
     throw failure('JOB_TIMEOUT', 'Cloud Photoshop conversion exceeded the 45-minute wait limit.');
   }
@@ -206,9 +234,9 @@
     const retryDeadline = now() + retryWindowMs;
     let response;
     while (true) {
-      response = await fetchImpl(base + '/api/jobs/' + encodeURIComponent(jobId) + '/download', {
+      response = await requestWithTimeout(fetchImpl, base + '/api/jobs/' + encodeURIComponent(jobId) + '/download', {
         method: 'GET', cache: 'no-store'
-      });
+      }, opts, 'Downloading processed ZIP');
       if (response.status !== 409 || now() >= retryDeadline) break;
       await sleep(Math.min(1000, Math.max(1, retryDeadline - now())));
     }
