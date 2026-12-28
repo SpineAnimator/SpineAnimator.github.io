@@ -1,10 +1,6 @@
 name: Cloud ImageMagick PSD and PSB layer extraction
 
 on:
-  push:
-    branches: ['**']
-    paths:
-      - '.github/workflows/psd-to-spine.yml'
   workflow_dispatch:
   schedule:
     - cron: "*/5 * * * *"
@@ -19,7 +15,7 @@ concurrency:
 
 jobs:
   convert:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'schedule') }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
