@@ -1,296 +1,70 @@
-<!DOCTYPE html>
-<html lang="ru">
+<!doctype html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Браузерный PSD → Spine 3.8 конвертер. Сохраняет позиции слоёв, обрезает прозрачность, запекает эффекты и маски, экспортирует отдельные PNG и Spine JSON.">
-<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101114">
+<meta name="description" content="Upload PSD or PSB from iPhone, iPad or desktop. Automatic server-side ImageMagick layer extraction with transparent PNGs and a manifest ZIP.">
 <link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Spine Animator">
-<meta property="og:title" content="PSD → Spine 3.8 — Spine Animator">
-<meta property="og:description" content="Браузерная конвертация PSD в Spine 3.8 с отдельными PNG и JSON.">
-<meta property="og:url" content="https://spineanimator.github.io/spine-scripts/">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="PSD → Spine 3.8 — Spine Animator">
-<meta name="twitter:description" content="Браузерная конвертация PSD в Spine 3.8 с отдельными PNG и JSON.">
-<script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebApplication","name":"PSD to Spine 3.8 Converter","url":"https://spineanimator.github.io/spine-scripts/","description":"Browser-based PSD to Spine 3.8 conversion with separate transparent PNG layers and JSON.","applicationCategory":"MultimediaApplication","operatingSystem":"Web browser","browserRequirements":"Requires JavaScript, a modern browser and Photopea access","featureList":["PSD layer extraction","Photopea rendering of layer effects and masks","Spine 3.8 JSON and PNG ZIP export"]}
-</script>
-<title>PSD → Spine 3.8 — Spine Animator</title>
+<title>PSD / PSB → Spine Layers — Spine Animator</title>
 <style>
-body{font:15px system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px}
-#drop{display:block;border:2px dashed #888;border-radius:8px;padding:32px;text-align:center}
-pre{background:#f3f3f3;color:#111;padding:12px;white-space:pre-wrap;max-height:260px;overflow:auto}
-iframe{width:100%;height:420px;border:1px solid #ccc}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#101114;color:#f3f3f4}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);background:radial-gradient(ellipse at 50% -15%,#ff781b22,transparent 55%),#101114}
+main{width:min(720px,100%);margin:0 auto;padding:26px 0 48px}
+nav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:36px;font-size:13px}
+a{color:#ff9a50;text-decoration:none}
+.eyebrow{font-size:11px;letter-spacing:.17em;text-transform:uppercase;color:#ff9145;font-weight:700}
+h1{font-size:clamp(28px,7vw,42px);line-height:1.08;letter-spacing:-.04em;margin:10px 0}
+p{color:#b5b6bc;line-height:1.6;font-size:14px}
+.panel{border:1px solid #373940;border-radius:18px;background:#191b20;padding:20px;margin-top:24px}
+.upload{display:block;border:1.5px dashed #686a73;border-radius:14px;padding:26px 16px;text-align:center;background:#121419}
+.upload strong{display:block;font-size:17px;margin-bottom:8px}
+.upload span{color:#a6a8b0;font-size:12px}
+button,.download{display:block;width:100%;min-height:52px;border:0;border-radius:10px;background:#ff7b24;color:#1c120b;font-weight:800;font-size:15px;text-align:center;padding:15px;margin-top:16px;cursor:pointer}
+button:disabled{opacity:.5}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.status{min-height:48px;margin-top:16px;color:#c6c7cd;font-size:13px;overflow-wrap:anywhere}
+.status.error{color:#ff8585}.status.success{color:#80dfa7}
+progress{width:100%;height:8px;accent-color:#ff7b24}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+.metric{background:#111318;border:1px solid #34363d;border-radius:10px;padding:13px}
+.metric small{display:block;color:#9fa1a9;font-size:11px}
+.metric strong{display:block;margin-top:5px;font-size:20px}
+.note{font-size:12px;color:#9fa1a9}
+footer{font-size:11px;color:#858791;text-align:center;margin-top:24px}
+@media(max-width:420px){.panel{padding:15px}.upload{padding:22px 12px}}
 </style>
+<script defer src="./converter-client.js?v=20261228b"></script>
+<script defer src="./upload-app.js?v=20261228b"></script>
 </head>
 <body>
-<nav><a href="../">Spine Animator</a> · <a href="../cloud-psd-to-spine43/">Cloud PSD → Spine 4.3</a></nav>
-<h1>PSD → Spine 3.8</h1>
-<p>Обработка выполняется в браузере через Photopea. PSD передаётся во встроенный сторонний редактор; не загружайте файлы, которые нельзя обрабатывать таким способом.</p>
-<p>В картинки запекаются стили слоёв, маски, обтравочные маски, текст и корректирующие слои. Слои с наложением остаются отдельными; осветляющие режимы получают <code>additive</code>.</p>
-<p>Теги в именах слоёв и папок: <code>[bone]</code>, <code>[slot]</code>, <code>[skin]</code>, <code>[ignore]</code> (можно <code>[bone:имя]</code>). Скрытые слои пропускаются.</p>
-<label id="drop">Перетащите PSD сюда или выберите файл<br><input type="file" id="file" accept=".psd" disabled></label>
-<pre id="log">Загружаю Photopea…</pre>
-<iframe id="pp"></iframe>
-
-<script src="https://cdn.jsdelivr.net/npm/ag-psd@34.2.4/dist/bundle.js"></script>
-<script>
-'use strict';
-const $ = id => document.getElementById(id);
-const log = t => { $('log').textContent += '\n' + t; $('log').scrollTop = 1e9; };
-
-/* ---------- обмен с Photopea: каждый запрос заканчивается сообщением "done" ---------- */
-const frame = $('pp');
-let pending = null, ready = false, busy = false;
-addEventListener('message', e => {
-  if (e.source !== frame.contentWindow || e.origin !== 'https://www.photopea.com') return;
-  if (!ready && e.data === 'done') {
-    ready = true; $('file').disabled = false; $('log').textContent = 'Готово. Выберите PSD.'; return;
-  }
-  if (!pending) return;
-  if (e.data === 'done') { const p = pending; pending = null; clearTimeout(p.timer); p.resolve(p.data); }
-  else pending.data.push(e.data);
-});
-function send(msg) {
-  return new Promise((resolve, reject) => {
-    pending = { data: [], resolve, timer: setTimeout(() => { pending = null; reject(Error('Photopea не отвечает')); }, 120000) };
-    frame.contentWindow.postMessage(msg, 'https://www.photopea.com');
-  });
-}
-
-frame.src = "https://www.photopea.com#" + encodeURIComponent(JSON.stringify({ environment: {} }));   // включает Live Messaging до загрузки iframe
-
-/* ---------- структура PSD ---------- */
-const TAG = /\[\s*(bone|slot|skin|ignore)\s*(?::\s*([^\]]*))?\]/gi;
-function parseName(raw) {
-  const tags = {};
-  const name = raw.replace(TAG, (m, t, v) => { tags[t.toLowerCase()] = (v || '').trim(); return ''; }).trim();
-  return { name: name || 'layer', tags };
-}
-const safe = s => s.replace(/[\\\/:*?"<>|\x00-\x1f]/g, '_').trim() || 'layer';
-/* режимы наложения не запекаются; в Spine используется только additive — для осветляющих */
-const ADDITIVE = ['linear dodge', 'screen', 'color dodge', 'lighten', 'lighter color'];
-
-/* путь слоя и всех видимых слоёв внутри него */
-function visiblePaths(layer, path) {
-  if (layer.hidden) return [];
-  return [path, ...(layer.children || []).flatMap((c, i) => visiblePaths(c, [...path, i]))];
-}
-
-/* ag-psd хранит слои снизу вверх; path — индексы в этом порядке */
-function plan(psd) {
-  const items = [], warnings = [];
-  function walk(group, path, ctx, adjAbove) {
-    const kids = group.children || [];
-    // корректирующие слои (не обтравочные), лежащие выше позиции i на этом уровне
-    const above = i => kids.map((l, j) => ({ l, j }))
-      .filter(o => o.j > i && o.l.adjustment && !o.l.clipping && !o.l.hidden)
-      .map(o => [...path, o.j]);
-    for (let i = 0; i < kids.length; i++) {
-      const layer = kids[i];
-      if (layer.adjustment) continue;
-      // слои, обтравленные по этому, идут сразу над ним
-      const own = i;
-      if (layer.hidden || layer.clipping) continue;   // обтравка без видимой основы тоже скрыта
-      const { name, tags } = parseName(layer.name || 'layer');
-      if ('ignore' in tags) continue;
-      const next = { ...ctx };
-      if ('bone' in tags) {
-        const bone = { name: tags.bone || name, parent: next.bone, node: layer };
-        next.bone = bone;
-      }
-      if ('slot' in tags) next.slot = tags.slot || name;
-      if ('skin' in tags) next.skin = tags.skin || name;
-      if (ADDITIVE.includes(layer.blendMode)) next.blend = 'additive';
-      else if (!['normal', 'pass through', undefined].includes(layer.blendMode))
-        warnings.push(`«${name}»: режим «${layer.blendMode}» не переносится, слой будет normal`);
-      const adj = [...adjAbove, ...above(own)];
-      // вниз запекается только обтравка
-      const clipPaths = [];
-      while (kids[i + 1] && kids[i + 1].clipping) {
-        const l = kids[++i];
-        if (!('ignore' in parseName(l.name || '').tags)) clipPaths.push(...visiblePaths(l, [...path, i]));
-      }
-      if (layer.children) walk(layer, [...path, own], next, [...adj, ...clipPaths]);
-      else items.push({ name, ...next, show: [[...path, own], ...clipPaths, ...adj] });
-    }
-  }
-  walk(psd, [], { bone: null, slot: null, skin: null, blend: null }, []);
-  return { items, warnings };
-}
-
-/* центр видимых слоёв узла — позиция кости */
-function center(node) {
-  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-  (function visit(n) {
-    if (n.hidden) return;
-    if (n.children) return n.children.forEach(visit);
-    if (n.adjustment || !(n.right > n.left && n.bottom > n.top)) return;
-    l = Math.min(l, n.left); t = Math.min(t, n.top); r = Math.max(r, n.right); b = Math.max(b, n.bottom);
-  })(node);
-  return r > l ? { x: (l + r) / 2, y: (t + b) / 2 } : { x: 0, y: 0 };
-}
-
-/* дерево имён для сверки с тем, что видит Photopea (там порядок сверху вниз) */
-const tree = g => (g.children || []).slice().reverse().map(l => l.children ? [l.name, tree(l)] : [l.name]);
-
-/* ---------- картинки ---------- */
-const PAD = 1;          // прозрачный отступ вокруг картинки, px
-const SAME = 0.98;      // доля совпадающих пикселей, при которой картинка общая
-const TOL = 8;          // допуск на канал (0–255) из-за сглаживания
-
-/* сравнение с выравниванием по левому верхнему углу; считаются только непрозрачные пиксели */
-function similarity(a, b) {
-  const w = Math.max(a.width, b.width), h = Math.max(a.height, b.height);
-  const at = (m, x, y) => {
-    if (x >= m.width || y >= m.height) return [0, 0, 0, 0];
-    const i = (y * m.width + x) * 4, al = m.pixels[i + 3];
-    return [m.pixels[i] * al / 255, m.pixels[i + 1] * al / 255, m.pixels[i + 2] * al / 255, al];
-  };
-  let total = 0, same = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const p = at(a, x, y), q = at(b, x, y);
-    if (!p[3] && !q[3]) continue;
-    total++;
-    if (p.every((v, i) => Math.abs(v - q[i]) <= TOL)) same++;
-  }
-  return total ? same / total : 1;
-}
-async function trim(buffer) {
-  const img = await createImageBitmap(new Blob([buffer], { type: 'image/png' }));
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
-  const d = ctx.getImageData(0, 0, c.width, c.height).data;
-  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
-  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3]) {
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-  }
-  if (x1 < 0) return null;
-  const w = x1 - x0 + 1, h = y1 - y0 + 1;
-  const out = document.createElement('canvas'); out.width = w + 2 * PAD; out.height = h + 2 * PAD;
-  const octx = out.getContext('2d', { willReadFrequently: true });
-  octx.drawImage(c, x0, y0, w, h, PAD, PAD, w, h);
-  const pixels = octx.getImageData(0, 0, out.width, out.height).data;
-  const blob = await new Promise(r => out.toBlob(r, 'image/png'));
-  return { x: x0 - PAD, y: y0 - PAD, width: out.width, height: out.height, pixels, bytes: new Uint8Array(await blob.arrayBuffer()) };
-}
-
-/* ---------- ZIP без сжатия ---------- */
-const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
-function crc32(b) { let c = ~0; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; }
-function zip(files) {
-  const parts = [], dir = []; let offset = 0;
-  const rec = (size, fields) => { const a = new Uint8Array(size), v = new DataView(a.buffer); for (const [o, n, val] of fields) n === 2 ? v.setUint16(o, val, true) : v.setUint32(o, val, true); return a; };
-  for (const [name, data] of files) {
-    const n = new TextEncoder().encode(name), crc = crc32(data);
-    const common = at => [[at, 2, 20], [at + 2, 2, 0x800], [at + 8, 2, 33], [at + 10, 4, crc], [at + 14, 4, data.length], [at + 18, 4, data.length], [at + 22, 2, n.length]];
-    parts.push(rec(30, [[0, 4, 0x04034b50], ...common(4)]), n, data);
-    dir.push(rec(46, [[0, 4, 0x02014b50], [4, 2, 20], ...common(6), [42, 4, offset]]), n);
-    offset += 30 + n.length + data.length;
-  }
-  const size = dir.reduce((s, a) => s + a.length, 0);
-  return new Blob([...parts, ...dir, rec(22, [[0, 4, 0x06054b50], [8, 2, files.length], [10, 2, files.length], [12, 4, size], [16, 4, offset]])], { type: 'application/zip' });
-}
-
-/* ---------- конвертация ---------- */
-async function convert(file) {
-  $('log').textContent = 'Читаю ' + file.name + '…';
-  const buffer = await file.arrayBuffer();
-  const psd = agPsd.readPsd(buffer, { skipLayerImageData: true, skipCompositeImageData: true, skipThumbnail: true });
-  const { items, warnings } = plan(psd);
-  warnings.forEach(w => log('⚠ ' + w));
-  if (!items.length) throw Error('Нет видимых слоёв');
-
-  await send('while(app.documents.length) app.activeDocument.close();');
-  await send(buffer.slice(0));
-  const seen = await send(`(function(){function t(g){var a=[];for(var i=0;i<g.layers.length;i++){var l=g.layers[i];a.push(l.layers?[l.name,t(l)]:[l.name]);}return a;}app.echoToOE(JSON.stringify(t(app.activeDocument)));})();`);
-  if (seen[0] !== JSON.stringify(tree(psd))) throw Error('Photopea видит другую структуру слоёв, чем парсер. Экспорт остановлен, чтобы не перепутать картинки.');
-
-  const H = psd.height, files = [], used = new Set(), images = new Map();
-  const bones = [{ name: 'root' }], boneMap = new Map();
-  function boneFor(b) {            // возвращает {name, x, y} в координатах Spine
-    if (!b) return { name: 'root', x: 0, y: 0 };
-    if (boneMap.has(b.node)) return boneMap.get(b.node);
-    const parent = boneFor(b.parent), c = center(b.node);
-    let name = b.name, k = 2; while (bones.some(o => o.name === name)) name = b.name + '-' + k++;
-    const pos = { name, x: c.x, y: H - c.y };
-    bones.push({ name, parent: parent.name, x: pos.x - parent.x, y: pos.y - parent.y });
-    boneMap.set(b.node, pos);
-    return pos;
-  }
-  const slots = new Map(), skins = { default: {} };
-
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    log(`${i + 1}/${items.length} ${it.name}`);
-    const bone = boneFor(it.bone);
-    // пути переводятся в порядок Photopea (сверху вниз) внутри скрипта
-    const out = await send(`(function(){var show=${JSON.stringify(it.show)};function walk(g,p){var n=g.layers.length;for(var i=0;i<n;i++){var l=g.layers[n-1-i],q=p.concat(i),k=q.join(','),on=false;for(var s=0;s<show.length;s++){var v=show[s].join(',');if(v===k||v.indexOf(k+',')===0)on=true;}l.visible=on;if(on&&l.layers)walk(l,q);}}walk(app.activeDocument,[]);app.activeDocument.saveToOE('png');})();`);
-    const png = out.find(d => d instanceof ArrayBuffer);
-    if (!png) throw Error('Photopea не вернула картинку для «' + it.name + '»');
-    const img = await trim(png);
-    if (!img) { log('⚠ «' + it.name + '» пустой, пропущен'); continue; }
-
-    const skin = it.skin || 'default';
-
-    // одинаково названные слои: похожие берут общую картинку, разные получают разные имена
-    const group = safe(it.name).toLowerCase();
-    if (!images.has(group)) images.set(group, []);
-    let shared = images.get(group).find(o => similarity(o.img, img) >= SAME);
-    if (!shared) {
-      const folder = it.skin ? safe(it.skin) + '/' : '';
-      let path = folder + safe(it.name), k = 2;
-      while (used.has(path.toLowerCase())) path = folder + safe(it.name) + '-' + k++;
-      used.add(path.toLowerCase());
-      files.push(['images/' + path + '.png', img.bytes]);
-      shared = { path, img };
-      images.get(group).push(shared);
-    } else log(`  «${it.name}»: общая картинка ${shared.path}.png`);
-
-    // без [slot] каждый экземпляр слоя получает свой слот; варианты из разных скинов — общий
-    let slotName = it.slot || it.name, n = 2;
-    while (!it.slot && skins[skin]?.[slotName]) slotName = it.name + '-' + n++;
-
-    let slot = slots.get(slotName);
-    if (slot && slot.bone !== bone.name) throw Error(`Слот «${slotName}» попал на две кости. Переименуйте слой или папку.`);
-    if (!slot) { slot = { name: slotName, bone: bone.name }; if (it.blend) slot.blend = it.blend; slots.set(slotName, slot); }
-
-    // в скине имя вложения одинаково у всех вариантов, картинка задаётся через path
-    const base = it.skin ? safe(it.name) : shared.path;
-    const table = (skins[skin] ||= {})[slotName] ||= {};
-    let key = base, m = 2; while (table[key]) key = base + '-' + m++;
-    const { width, height } = shared.img;
-    table[key] = { ...(key !== shared.path && { path: shared.path }), x: img.x + img.width / 2 - bone.x, y: H - (img.y + img.height / 2) - bone.y, width, height };
-    if (!slot.attachment) slot.attachment = key;
-  }
-
-  const json = {
-    skeleton: { spine: '3.8.99', images: './images/', width: psd.width, height: psd.height },
-    bones, slots: [...slots.values()],
-    skins: Object.entries(skins).map(([name, attachments]) => ({ name, attachments })),
-    animations: {}
-  };
-  const base = safe(file.name.replace(/\.psd$/i, ''));
-  files.push([base + '.json', new TextEncoder().encode(JSON.stringify(json, null, 2))]);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(zip(files)); a.download = base + '-spine38.zip';
-  a.textContent = 'Скачать ZIP ещё раз';
-  $('log').after(a); a.click();
-  log('Готово: ' + (files.length - 1) + ' PNG и ' + base + '.json');
-}
-
-async function start(file) {
-  if (!file || !ready || busy) return;
-  busy = true; $('file').disabled = true;
-  try { await convert(file); }
-  catch (e) { log('Ошибка: ' + e.message); }
-  finally { busy = false; $('file').disabled = false; $('file').value = ''; }
-}
-$('file').onchange = e => start(e.target.files[0]);
-$('drop').ondragover = e => e.preventDefault();
-$('drop').ondrop = e => { e.preventDefault(); start(e.dataTransfer.files[0]); };
-</script>
+<main>
+<nav><a href="../">← Spine Animator</a><a href="../Spine-Mask-Tool/">Spine Mask Tool</a></nav>
+<div class="eyebrow">Automatic PSD / PSB processing</div>
+<h1>PSD / PSB → Spine layers</h1>
+<p>Выберите PSD или PSB прямо из приложения «Файлы» на iPhone. После получения файл автоматически отправляется на сервер: извлечение отдельных прозрачных PNG, анализ слоёв и сборка ZIP.</p>
+<section class="panel">
+<label class="upload" for="file">
+<strong>Выбрать PSD / PSB</strong>
+<span>iPhone · iPad · Mac · Windows · до 90 МБ</span>
+</label>
+<input id="file" type="file" accept=".psd,.psb,application/octet-stream">
+<button id="choose" type="button">Choose PSD / PSB</button>
+<div id="progress" hidden><progress id="progress-bar" max="100" value="0"></progress></div>
+<div id="status" class="status" role="status" aria-live="polite">Ожидается файл. Обработка начнётся автоматически после выбора.</div>
+<div id="result" hidden>
+<div class="metrics">
+<div class="metric"><small>Extracted layers</small><strong id="layers">—</strong></div>
+<div class="metric"><small>Canvas</small><strong id="canvas">—</strong></div>
+<div class="metric"><small>Source format</small><strong id="format">—</strong></div>
+<div class="metric"><small>Engine</small><strong>ImageMagick</strong></div>
+</div>
+<a id="download" class="download" hidden>Download layers ZIP</a>
+</div>
+</section>
+<p class="note">Серверная обработка не использует ag-psd, Photopea или Photoshop. ZIP содержит отдельные PNG, composite_preview.png и layers_manifest.json. Исходник хранится во временном закрытом хранилище и удаляется после получения задания обработчиком.</p>
+<footer>Spine Animator · Free GitHub Actions runner · ImageMagick</footer>
+</main>
 </body>
 </html>
