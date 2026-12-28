@@ -31,10 +31,11 @@ test('ImageMagick worker accepts direct PSD and PSB uploads independently of Ado
 test('free Ubuntu workflow claims, extracts, publishes and completes queued uploads', () => {
   const workflow = read('.github/workflows/psd-to-spine.yml');
   assert.match(workflow, /runs-on: ubuntu-24\.04/);
-  assert.match(workflow, /sudo apt-get install -y imagemagick/);
+  assert.match(workflow, /sudo apt-get install -y --no-install-recommends imagemagick/);
+  assert.match(workflow, /timeout-minutes: 2/);
+  assert.match(workflow, /event_name == 'push'/);
   assert.match(workflow, /tools\/imagemagick_psd_extractor\.py/);
-  assert.match(workflow, /unittest discover -s tests/);
-  assert.ok(workflow.includes('test_imagemagick_psd_extractor.py'));
+  assert.doesNotMatch(workflow, /unittest discover -s tests/);
   assert.match(workflow, /id-token: write/);
   assert.match(workflow, /\/internal\/claim/);
   assert.match(workflow, /\/internal\/source\/\$JOB_ID/);
