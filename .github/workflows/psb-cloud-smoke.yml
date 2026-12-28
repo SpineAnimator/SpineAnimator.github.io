@@ -1,0 +1,119 @@
+name: Live Cloud PSB v2 smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/psb-cloud-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spine-cloud-psb-smoke
+  cancel-in-progress: false
+
+jobs:
+  psb-cloud-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      WORKER_API: https://spine-psd-converter.spine-animator-f8692224.workers.dev
+      SITE_ORIGIN: https://spineanimator.github.io
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Create a real PSB v2 fixture with production ImageMagick
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v magick >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends imagemagick
+          fi
+          magick -size 8x8 xc:none -fill '#e43b44' -draw 'rectangle 1,1 6,6' "$RUNNER_TEMP/cloud-smoke.psb"
+          identify "$RUNNER_TEMP/cloud-smoke.psb"
+          python - "$RUNNER_TEMP/cloud-smoke.psb" <<'PY'
+          import pathlib,sys
+          b=pathlib.Path(sys.argv[1]).read_bytes()
+          assert b[:4] == b'8BPS', 'PSB signature missing'
+          assert b[4:6] == b'\x00\x02', 'Fixture is not PSB version 2'
+          print(f'PSB_V2_FIXTURE_PASS bytes={len(b)}')
+          PY
+
+      - name: Upload PSB v2 to the live Worker
+        id: upload
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$RUNNER_TEMP/cloud-smoke.psb"
+          SIZE="$(stat -c%s "$FILE")"
+          META="$(curl --fail --silent --show-error --max-time 30 \
+            -H "Origin: $SITE_ORIGIN" -H 'Content-Type: application/json' \
+            --data "{\"fileName\":\"cloud-smoke.psb\",\"size\":$SIZE}" \
+            "$WORKER_API/api/uploads")"
+          UPLOAD_ID="$(python -c 'import json,sys;print(json.load(sys.stdin)["uploadId"])' <<<"$META")"
+          curl --fail --silent --show-error --max-time 60 -X PUT \
+            -H "Origin: $SITE_ORIGIN" -H 'Content-Type: application/octet-stream' \
+            --data-binary "@$FILE" "$WORKER_API/api/uploads/$UPLOAD_ID/0" \
+            -o /dev/null -w '%{http_code}' | grep -qx 204
+          COMPLETE="$(curl --fail --silent --show-error --max-time 30 -X POST \
+            -H "Origin: $SITE_ORIGIN" -H 'Content-Type: application/json' \
+            --data '{"uploadedParts":[0]}' "$WORKER_API/api/uploads/$UPLOAD_ID/complete")"
+          JOB_ID="$(python -c 'import json,sys;print(json.load(sys.stdin)["jobId"])' <<<"$COMPLETE")"
+          [[ "$JOB_ID" =~ ^[a-f0-9]{32}$ ]]
+          echo "job_id=$JOB_ID" >> "$GITHUB_OUTPUT"
+          echo "Cloud PSB job queued: $JOB_ID"
+
+      - name: Wait for cloud ImageMagick extraction and validate result
+        timeout-minutes: 8
+        env:
+          JOB_ID: ${{ steps.upload.outputs.job_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 32); do
+            STATUS="$(curl --fail --silent --show-error --max-time 20 \
+              "$WORKER_API/api/jobs/$JOB_ID")"
+            STATE="$(python -c 'import json,sys;print(json.load(sys.stdin).get("status",""))' <<<"$STATUS")"
+            echo "Attempt $attempt/32: $STATE"
+            if [[ "$STATE" == "succeeded" ]]; then
+              python - "$STATUS" <<'PY'
+          import json,sys
+          j=json.loads(sys.argv[1])
+          r=j.get('result') or {}
+          assert r.get('engine') == 'imagemagick-psd', r
+          assert isinstance(r.get('layerCount'), int) and r['layerCount'] >= 1, r
+          assert r.get('canvas',{}).get('width') == 8, r
+          assert r.get('canvas',{}).get('height') == 8, r
+          print('LIVE_CLOUD_PSB_V2_PASS', json.dumps(r,sort_keys=True))
+          PY
+              curl --fail --silent --show-error --max-time 60 \
+                "$WORKER_API/api/jobs/$JOB_ID/download" -o "$RUNNER_TEMP/cloud-smoke.zip"
+              python - "$RUNNER_TEMP/cloud-smoke.zip" <<'PY'
+          import json,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              bad=z.testzip()
+              assert bad is None, bad
+              names=z.namelist()
+              assert 'layers_manifest.json' in names, names
+              m=json.loads(z.read('layers_manifest.json'))
+              assert m['source']['format'].upper() == 'PSB', m['source']
+              assert m['layer_count'] >= 1, m
+              print('LIVE_CLOUD_PSB_ARCHIVE_PASS', m['layer_count'], 'layers')
+          PY
+              exit 0
+            fi
+            if [[ "$STATE" == "failed" ]]; then
+              echo "$STATUS"
+              exit 1
+            fi
+            sleep 15
+          done
+          echo "PSB job did not finish within the smoke-test window."
+          exit 1
