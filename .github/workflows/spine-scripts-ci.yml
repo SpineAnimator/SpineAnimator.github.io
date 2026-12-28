@@ -48,10 +48,11 @@ jobs:
           node --check workers/spine-psd-converter/worker.mjs
           node --check tests/cloud-photoshop-upload.browser.e2e.mjs
       - name: Test direct PSD/PSB upload and Cloud Photoshop route
-        run: node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs
+        run: node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/imagemagick-psd-service.test.mjs
       - name: Check JavaScript syntax
         run: |
           node --check spine-scripts/app.js
+          node --check spine-scripts/upload-app.js
           node --check spine-scripts/converter-client.js
           node --check spine-scripts/contract-smoke.mjs
           node --check spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
@@ -148,7 +149,9 @@ jobs:
           grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/mask.html"
           grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/cloud-converter.html"
           grep -Fq 'UXP .psjs' "$RUNNER_TEMP/cloud-converter.html"
-          grep -Fq 'photopea.com' "$RUNNER_TEMP/converter.html"
+          grep -Fq 'accept=".psd,.psb,application/octet-stream"' "$RUNNER_TEMP/converter.html"
+          grep -Fq 'upload-app.js' "$RUNNER_TEMP/converter.html"
+          if grep -niE 'ag-psd|photopea.com' "$RUNNER_TEMP/converter.html"; then echo 'Legacy browser PSD parser found on primary route' >&2; exit 1; fi
           grep -Fq '../spine-scripts/converter-client.js?v=20261225a' "$RUNNER_TEMP/cloud-converter.html"
           grep -Fq '../psd2spine-archive.js?v=1.0.0' "$RUNNER_TEMP/cloud-converter.html"
           if grep -nEi 'ag-psd|agPsd|readPsd|parsePsd[[:space:]]*\\(' "$RUNNER_TEMP/cloud-converter.html" "$RUNNER_TEMP/converter-app.js" "$RUNNER_TEMP/converter-client.js"; then
