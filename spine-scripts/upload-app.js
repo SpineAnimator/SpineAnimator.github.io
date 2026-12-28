@@ -45,7 +45,10 @@
           status('Uploading ' + file.name + ' · ' + percent + '%');
         },
         onProgress(job) {
-          status('File received. Automatic server processing · job ' + job.jobId);
+          const message = job.status === 'queued'
+            ? 'Файл принят. Ожидание свободного GitHub runner…'
+            : 'GitHub runner обрабатывает PSD/PSB на сервере…';
+          status(message + ' · ' + job.jobId);
         }
       });
       const sha = await digest(result.bytes);
