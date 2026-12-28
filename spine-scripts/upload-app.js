@@ -33,7 +33,7 @@
       return;
     }
     busy(true);
-    status('Preparing secure upload…');
+    status('Файл выбран: ' + file.name + '. Подключение к серверу…');
     try {
       const result = await client.uploadFile(file, {
         onStage(message) {

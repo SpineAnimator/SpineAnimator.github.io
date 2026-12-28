@@ -13,6 +13,8 @@ test('primary Spine Scripts page uses a mobile file picker and no browser PSD pa
   assert.match(html, /upload-app\.js/);
   assert.match(app, /addEventListener\('change'/);
   assert.match(app, /client\.uploadFile\(file/);
+  assert.match(app, /Файл выбран/);
+  assert.match(app, /Uploading \/ processing/);
   assert.match(client, /async function uploadFile\(file, options\)/);
   assert.doesNotMatch(html + app, /ag-psd|agPsd|readPsd|photopea\.com/i);
 });
@@ -24,6 +26,8 @@ test('ImageMagick worker accepts direct PSD and PSB uploads independently of Ado
   assert.doesNotMatch(upload, /ADOBE_API_ENABLED/);
   assert.match(worker, /engine: "ImageMagick"/);
   assert.match(worker, /formats: \["psd", "psb"\]/);
+  assert.match(worker, /const UPLOAD_CHUNK_BYTES = 8 \* 1024 \* 1024/);
+  assert.match(worker, /availableAt: new Date\(\)\.toISOString\(\)/);
   assert.match(worker, /async function completeJob/);
   assert.match(worker, /body\.engine === "imagemagick-psd"/);
 });

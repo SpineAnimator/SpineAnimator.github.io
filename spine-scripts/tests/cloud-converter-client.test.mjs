@@ -169,6 +169,7 @@ test("uploads PSB in chunks, queues it automatically and downloads the server ZI
   fileBytes.set([0x38, 0x42, 0x50, 0x53, 0, 2]);
   const zipBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]).buffer;
   const calls = [];
+  const stages = [];
   let pollCount = 0;
   const file = {
     name: "large-art.psb",
@@ -177,6 +178,7 @@ test("uploads PSB in chunks, queues it automatically and downloads the server ZI
   };
   const result = await client.uploadFile(file, {
     apiBase: API,
+    onStage: message => stages.push(message),
     fetchImpl: async (url, init = {}) => {
       calls.push({ url, method: init.method || "GET" });
       if (url === API + "/health")
@@ -203,6 +205,9 @@ test("uploads PSB in chunks, queues it automatically and downloads the server ZI
   assert.equal(result.job.status, "succeeded");
   assert.equal(result.bytes.byteLength, zipBytes.byteLength);
   assert.equal(pollCount, 1);
+  assert.ok(stages.some(message => /Checking the upload service/.test(message)));
+  assert.ok(stages.some(message => /Uploading chunk 1 of 2/.test(message)));
+  assert.ok(stages.some(message => /Extracting layers/.test(message)));
   assert.equal(calls.filter(call => call.method === "PUT").length, 2);
   assert.equal(calls.at(-1).url, API + "/api/jobs/" + "9".repeat(32) + "/download");
 });

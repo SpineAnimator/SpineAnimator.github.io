@@ -224,7 +224,7 @@
       const delay = Math.max(3000, Math.min(15000, Number(job.pollAfterMs) || 5000));
       await sleep(Math.min(delay, Math.max(0, deadline - now())));
     }
-    throw failure('JOB_TIMEOUT', 'Cloud Photoshop conversion exceeded the 5-minute wait limit.');
+    throw failure('JOB_TIMEOUT', 'Cloud Photoshop conversion exceeded the 45-minute wait limit.');
   }
 
   async function downloadJob(jobId, options) {
