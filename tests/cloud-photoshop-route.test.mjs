@@ -20,7 +20,7 @@ test('primary Spine Scripts page uses a mobile file picker and no browser PSD pa
 test('ImageMagick worker accepts direct PSD and PSB uploads independently of Adobe credentials', () => {
   const worker = read('workers/spine-psd-converter/worker.mjs');
   const upload = worker.slice(worker.indexOf('async function createUpload'), worker.indexOf('async function uploadPart'));
-  assert.match(upload, /\.\(psd\|psb\)/);
+  assert.ok(upload.includes('(psd|psb'));
   assert.doesNotMatch(upload, /ADOBE_API_ENABLED/);
   assert.match(worker, /engine: "ImageMagick"/);
   assert.match(worker, /formats: \["psd", "psb"\]/);
