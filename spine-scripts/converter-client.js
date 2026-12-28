@@ -72,7 +72,7 @@
   async function requestWithTimeout(fetchImpl, url, init, options, stage, timeoutMs) {
     const opts = options || {};
     const limit = Number.isFinite(timeoutMs) ? timeoutMs :
-      (Number.isFinite(opts.requestTimeoutMs) ? Math.max(1000, opts.requestTimeoutMs) : DEFAULT_REQUEST_TIMEOUT_MS);
+      (Number.isFinite(opts.requestTimeoutMs) ? Math.max(1, opts.requestTimeoutMs) : DEFAULT_REQUEST_TIMEOUT_MS);
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const requestInit = { ...(init || {}), ...(controller ? { signal: controller.signal } : {}) };
     let timer;
@@ -130,8 +130,10 @@
     if (!Number.isSafeInteger(file.size) || file.size < 26 || file.size > 90 * 1024 * 1024)
       throw failure('SOURCE_FILE_SIZE_INVALID', 'PSD/PSB files must be between 26 bytes and 90 MiB.');
     const base = apiBase(opts.apiBase);
+    if (typeof opts.onStage === 'function') opts.onStage('Checking the upload service…');
     const health = await checkHealth({ ...opts, fetchImpl });
     if (!health.enabled) throw failure('SERVICE_DISABLED', 'The PSD/PSB extraction service is disabled.');
+    if (typeof opts.onStage === 'function') opts.onStage('Preparing secure upload…');
     const createdResponse = await requestWithTimeout(fetchImpl, base + '/api/uploads', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -145,6 +147,7 @@
       throw failure('UPLOAD_CREATE_INVALID', 'The upload service returned invalid chunk metadata.');
     const uploadedParts = [];
     for (let index = 0; index < upload.partCount; index++) {
+      if (typeof opts.onStage === 'function') opts.onStage('Uploading chunk ' + (index + 1) + ' of ' + upload.partCount + '…');
       const start = index * upload.chunkSize;
       const chunk = file.slice(start, Math.min(file.size, start + upload.chunkSize));
       const response = await requestWithTimeout(fetchImpl, base + '/api/uploads/' + upload.uploadId + '/' + index, {
@@ -158,6 +161,7 @@
       if (typeof opts.onUploadProgress === 'function')
         opts.onUploadProgress({ uploadedBytes: Math.min(file.size, start + chunk.size), totalBytes: file.size, part: index + 1, partCount: upload.partCount });
     }
+    if (typeof opts.onStage === 'function') opts.onStage('Starting automatic extraction…');
     const completedResponse = await requestWithTimeout(fetchImpl, base + '/api/uploads/' + upload.uploadId + '/complete', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -168,7 +172,9 @@
     if (!JOB_ID.test(String(createdJob.jobId || '')) || createdJob.status !== 'queued')
       throw failure('UPLOAD_COMPLETE_INVALID', 'The server accepted the file but did not create a queued conversion job.');
     if (typeof opts.onProgress === 'function') opts.onProgress(createdJob);
+    if (typeof opts.onStage === 'function') opts.onStage('File received. Extracting layers…');
     const completed = await pollJob(createdJob.jobId, { ...opts, fetchImpl });
+    if (typeof opts.onStage === 'function') opts.onStage('Preparing ZIP download…');
     const bytes = await downloadJob(createdJob.jobId, { ...opts, fetchImpl });
     return { health, upload, job: completed, bytes };
   }
