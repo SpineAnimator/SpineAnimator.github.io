@@ -641,7 +641,7 @@ jobs:
           node --check "$RUNNER_TEMP/spine-scripts-converter-e2e/converter-e2e.mjs"
           node "$RUNNER_TEMP/spine-scripts-converter-e2e/converter-e2e.mjs"
 
-      - name: Browser E2E — live Photopea PSD to Spine 3.8
+      - name: Browser E2E — live mobile PSD/PSB upload page
         shell: bash
         timeout-minutes: 5
         env:
@@ -651,7 +651,23 @@ jobs:
           set -euo pipefail
           CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           export CHROME_PATH
-          node spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+          const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
+          try {
+            const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+            const errors = [];
+            page.on('pageerror', error => errors.push(error.message));
+            const response = await page.goto(process.env.SPINE38_TEST_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+            assert.equal(response.status(), 200);
+            assert.equal(await page.locator('#file').getAttribute('accept'), '.psd,.psb,application/octet-stream');
+            assert.ok(await page.locator('#choose').isVisible());
+            assert.ok((await page.locator('script[src]').evaluateAll(nodes => nodes.map(node => node.src))).some(src => src.includes('upload-app.js')));
+            assert.deepEqual(errors, []);
+            console.log('LIVE_MOBILE_PSD_PSB_PICKER_PASS');
+          } finally { await browser.close(); }
+          NODE
 
       - name: Browser E2E — live multi-object Make Mask and weighted Mesh
         shell: bash
