@@ -33,7 +33,8 @@ test('free Ubuntu workflow claims, extracts, publishes and completes queued uplo
   assert.match(workflow, /runs-on: ubuntu-24\.04/);
   assert.match(workflow, /sudo apt-get install -y imagemagick/);
   assert.match(workflow, /tools\/imagemagick_psd_extractor\.py/);
-  assert.match(workflow, /tests\/test_imagemagick_psd_extractor\.py/);
+  assert.match(workflow, /unittest discover -s tests/);
+  assert.match(workflow, /test_imagemagick_psd_extractor\\.py/);
   assert.match(workflow, /id-token: write/);
   assert.match(workflow, /\/internal\/claim/);
   assert.match(workflow, /\/internal\/source\/\$JOB_ID/);
