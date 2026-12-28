@@ -15,8 +15,8 @@ def validate_header(path: Path) -> tuple[int, int]:
     if len(header) < 26 or header[:4] != b'8BPS':
         raise ValueError('PSD_SIGNATURE_INVALID')
     version = struct.unpack('>H', header[4:6])[0]
-    if version != 1:
-        raise ValueError('PSB_NOT_SUPPORTED_BY_IMAGEMAGICK_ROUTE' if version == 2 else 'PSD_VERSION_INVALID')
+    if version not in (1, 2):
+        raise ValueError('PSD_VERSION_INVALID')
     channels = struct.unpack('>H', header[12:14])[0]
     height, width = struct.unpack('>II', header[14:22])
     depth = struct.unpack('>H', header[22:24])[0]
