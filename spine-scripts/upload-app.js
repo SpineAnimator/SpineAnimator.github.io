@@ -36,6 +36,9 @@
     status('Preparing secure upload…');
     try {
       const result = await client.uploadFile(file, {
+        onStage(message) {
+          status(message);
+        },
         onUploadProgress(progress) {
           const percent = Math.round(progress.uploadedBytes / progress.totalBytes * 100);
           $('progress-bar').value = percent;
