@@ -8,7 +8,7 @@
 
   const DEFAULT_API = 'https://spine-psd-converter.spine-animator-f8692224.workers.dev';
   const JOB_ID = /^[a-f0-9]{32}$/;
-  const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+  const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
   const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
   const UPLOAD_REQUEST_TIMEOUT_MS = 45000;
 
