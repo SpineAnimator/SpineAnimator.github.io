@@ -31,11 +31,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v magick >/dev/null 2>&1; then
+          if ! command -v convert >/dev/null 2>&1 || ! command -v identify >/dev/null 2>&1; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends imagemagick
           fi
-          magick -size 8x8 xc:none -fill '#e43b44' -draw 'rectangle 1,1 6,6' "$RUNNER_TEMP/cloud-smoke.psb"
+          convert -size 8x8 xc:none -fill '#e43b44' -draw 'rectangle 1,1 6,6' "$RUNNER_TEMP/cloud-smoke.psb"
           identify "$RUNNER_TEMP/cloud-smoke.psb"
           python - "$RUNNER_TEMP/cloud-smoke.psb" <<'PY'
           import pathlib,sys
