@@ -93,7 +93,7 @@ jobs:
           assert r.get('canvas',{}).get('height') == 8, r
           print('LIVE_CLOUD_PSB_V2_PASS', json.dumps(r,sort_keys=True))
           PY
-              curl --fail --silent --show-error --max-time 60 \
+              curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 1 --max-time 60 \
                 "$WORKER_API/api/jobs/$JOB_ID/download" -o "$RUNNER_TEMP/cloud-smoke.zip"
               python - "$RUNNER_TEMP/cloud-smoke.zip" <<'PY'
           import json,sys,zipfile
