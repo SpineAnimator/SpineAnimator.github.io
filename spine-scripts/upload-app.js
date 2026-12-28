@@ -13,7 +13,7 @@
     $('file').disabled = value;
     $('progress').hidden = !value;
     if (value) $('progress-bar').value = 0;
-    $('choose').textContent = value ? 'Processing…' : 'Choose PSD / PSB';
+    $('choose').textContent = value ? 'Uploading / processing…' : 'Choose PSD / PSB';
   }
   function clearResult() {
     if (state.downloadUrl) URL.revokeObjectURL(state.downloadUrl);
