@@ -403,7 +403,7 @@ jobs:
           mkdir -p dist/Spine-Mask-Tool dist/spine-scripts/imac-bridge dist/cloud-psd-to-spine43
           cp index.html app.js planner-client.js psd2json-import.js psd2spine-archive.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
-          cp spine-scripts/index.html spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js dist/spine-scripts/
+          cp spine-scripts/index.html spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js dist/spine-scripts/
           cp cloud-psd-to-spine43/index.html dist/cloud-psd-to-spine43/
           cp spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js dist/spine-scripts/imac-bridge/
           test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/source-composition.js && test -s dist/psd2spine-archive.js && test -s dist/spine-scripts/converter-client.js && test -s dist/spine-scripts/upload-app.js && test -s dist/spine-scripts/sa-handoff.js && test -s dist/spine-scripts/visibility-policy.js && test -s dist/spine-scripts/imac-bridge/client.js && test -s dist/spine-scripts/imac-bridge/spine-geometry.js
