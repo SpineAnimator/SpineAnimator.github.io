@@ -125,6 +125,28 @@ test("downloads only a ZIP response with a valid local-file signature", async ()
   );
 });
 
+test("retries a transient 409 when the job is complete but its result is not yet visible", async () => {
+  let time = 0;
+  let downloads = 0;
+  const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer;
+  const result = await client.downloadJob("a".repeat(32), {
+    apiBase: API,
+    now: () => time,
+    sleep: async ms => { time += ms; },
+    timeoutMs: 5000,
+    fetchImpl: async url => {
+      assert.equal(url, API + "/api/jobs/" + "a".repeat(32) + "/download");
+      downloads++;
+      return downloads === 1
+        ? jsonResponse({ error: { code: "RESULT_NOT_READY" } }, 409)
+        : new Response(zip, { status: 200 });
+    }
+  });
+  assert.equal(downloads, 2);
+  assert.deepEqual(Array.from(new Uint8Array(result)), [0x50, 0x4b, 0x03, 0x04]);
+  assert.equal(time, 1000);
+});
+
 test("refuses to queue a conversion while Adobe API is disabled", async () => {
   let queued = false;
   await assert.rejects(
