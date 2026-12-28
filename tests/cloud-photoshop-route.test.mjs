@@ -34,7 +34,8 @@ test('free Ubuntu workflow claims, extracts, publishes and completes queued uplo
   assert.match(workflow, /sudo apt-get install -y --no-install-recommends imagemagick/);
   assert.match(workflow, /timeout-minutes: 2/);
   assert.match(workflow, /timeout-minutes: 5/);
-  assert.match(workflow, /45 \* 60 \* 1000/);
+  const worker = read('workers/spine-psd-converter/worker.mjs');
+  assert.match(worker, /const staleBefore = Date\.now\(\) - 5 \* 60 \* 1000/);
   assert.match(workflow, /event_name == 'push'/);
   assert.match(workflow, /tools\/imagemagick_psd_extractor\.py/);
   assert.doesNotMatch(workflow, /unittest discover -s tests/);
