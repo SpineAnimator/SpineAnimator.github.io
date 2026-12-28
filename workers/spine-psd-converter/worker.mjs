@@ -141,9 +141,10 @@ function safeJobView(job) {
     ...(job.status === "succeeded" ? {
       result: {
         fileName: "psd2spine-source.zip",
+        engine: job.engine || "adobe-photoshop-uxp",
         layerCount: job.layerCount,
         canvas: job.canvas,
-        compositionParity: job.compositionParity,
+        ...(Number.isFinite(job.compositionParity) ? { compositionParity: job.compositionParity } : {}),
         sha256: job.resultSha256
       }
     } : {}),
@@ -196,8 +197,6 @@ function responseEmpty(status, origin) {
 async function createUpload(request, env, origin) {
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED", message: "Use the official Spine Animator site." } }, 403, origin);
-  if (env.ADOBE_API_ENABLED !== "true")
-    return responseJson({ error: { code: "ADOBE_API_NOT_CONFIGURED", message: "Cloud Photoshop conversion is not enabled yet." } }, 503, origin);
   let body;
   try { body = await request.json(); }
   catch { return responseJson({ error: { code: "INVALID_JSON", message: "Upload metadata must be JSON." } }, 400, origin); }
@@ -427,21 +426,24 @@ async function completeJob(request, env) {
   const job = await getJob(env, jobId);
   if (!job || job.status !== "processing") return Response.json({ error: "JOB_NOT_PROCESSING" }, { status: 409 });
   const expected = ALLOWED_RESULT_PREFIX + jobId + ALLOWED_RESULT_SUFFIX;
+  const imageMagick = body.engine === "imagemagick-psd";
   if (body.resultUrl !== expected || !/^[a-f0-9]{64}$/i.test(String(body.sourceSha256 || "")) ||
       !/^[a-f0-9]{64}$/i.test(String(body.resultSha256 || "")) ||
       !Number.isInteger(body.layerCount) || body.layerCount < 1 || body.layerCount > 250 ||
       !body.canvas || !Number.isInteger(body.canvas.width) || !Number.isInteger(body.canvas.height) ||
-      !Number.isFinite(body.compositionParity) || body.compositionParity < 0.95) {
+      (imageMagick ? (body.compositionParity !== undefined && body.compositionParity !== null) :
+        (!Number.isFinite(body.compositionParity) || body.compositionParity < 0.95))) {
     return Response.json({ error: "JOB_RESULT_VALIDATION_FAILED" }, { status: 400 });
   }
   Object.assign(job, {
     status: "succeeded",
+    engine: imageMagick ? "imagemagick-psd" : "adobe-photoshop-uxp",
     resultUrl: body.resultUrl,
     sourceSha256: body.sourceSha256,
     resultSha256: body.resultSha256,
     layerCount: body.layerCount,
     canvas: body.canvas,
-    compositionParity: body.compositionParity
+    ...(Number.isFinite(body.compositionParity) ? { compositionParity: body.compositionParity } : {})
   });
   await saveJob(env, job);
   return Response.json({ jobId, status: job.status }, { status: 200 });
@@ -511,7 +513,7 @@ export default {
       }
     });
     if (request.method === "GET" && url.pathname === "/health") {
-      return responseJson({ service: "spine-psd-converter", enabled: env.ADOBE_API_ENABLED === "true", uploadMode: "chunked-kv", maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
+      return responseJson({ service: "spine-psd-converter", enabled: env.IMAGEMAGICK_PSD_ENABLED !== "false", engine: "ImageMagick", formats: ["psd", "psb"], uploadMode: "chunked-kv", maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
     }
     if (request.method === "POST" && url.pathname === "/api/uploads")
       return createUpload(request, env, origin);
