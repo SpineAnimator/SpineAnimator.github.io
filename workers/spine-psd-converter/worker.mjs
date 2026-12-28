@@ -199,7 +199,7 @@ function base64UrlEncode(value) {
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 function derLength(length) {
@@ -210,26 +210,28 @@ function derLength(length) {
 }
 
 function privateKeyPkcs8(pem) {
-  const normalized = String(pem || "").replace(/\\\\n/g, "\n").trim();
-  const match = normalized.match(/-----BEGIN (RSA )?PRIVATE KEY-----([\\s\\S]+?)-----END (RSA )?PRIVATE KEY-----/);
+  const normalized = String(pem || "").replace(/\\n/g, "\n").trim();
+  const match = normalized.match(/-----BEGIN (RSA )?PRIVATE KEY-----([\s\S]+?)-----END (RSA )?PRIVATE KEY-----/);
   if (!match) throw new Error("GITHUB_APP_PRIVATE_KEY_INVALID");
-  const raw = Uint8Array.from(atob(match[2].replace(/\\s/g, "")), char => char.charCodeAt(0));
+  const raw = Uint8Array.from(atob(match[2].replace(/\s/g, "")), char => char.charCodeAt(0));
   if (!match[1]) return raw.buffer;
+  const version = Uint8Array.of(0x02, 0x01, 0x00);
   const algorithm = Uint8Array.of(0x30,0x0d,0x06,0x09,0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01,0x05,0x00);
   const octetHeader = Uint8Array.of(0x04, ...derLength(raw.length));
-  const innerLength = algorithm.length + octetHeader.length + raw.length;
+  const innerLength = version.length + algorithm.length + octetHeader.length + raw.length;
   const sequenceHeader = Uint8Array.of(0x30, ...derLength(innerLength));
   const output = new Uint8Array(sequenceHeader.length + innerLength);
   output.set(sequenceHeader, 0);
-  output.set(algorithm, sequenceHeader.length);
-  output.set(octetHeader, sequenceHeader.length + algorithm.length);
-  output.set(raw, sequenceHeader.length + algorithm.length + octetHeader.length);
+  output.set(version, sequenceHeader.length);
+  output.set(algorithm, sequenceHeader.length + version.length);
+  output.set(octetHeader, sequenceHeader.length + version.length + algorithm.length);
+  output.set(raw, sequenceHeader.length + version.length + algorithm.length + octetHeader.length);
   return output.buffer;
 }
 
 async function createGithubAppJwt(env) {
   const appId = String(env.GITHUB_APP_ID || "");
-  if (!/^\\d+$/.test(appId) || !env.GITHUB_APP_PRIVATE_KEY)
+  if (!/^\d+$/.test(appId) || !env.GITHUB_APP_PRIVATE_KEY)
     throw new Error("GITHUB_APP_NOT_CONFIGURED");
   const now = Math.floor(Date.now() / 1000);
   const unsigned = base64UrlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." +
@@ -246,7 +248,7 @@ async function createGithubAppJwt(env) {
 
 async function dispatchRunnerWorkflow(env) {
   const installationId = String(env.GITHUB_APP_INSTALLATION_ID || "");
-  if (!/^\\d+$/.test(installationId) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY)
+  if (!/^\d+$/.test(installationId) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY)
     return { dispatched: false, reason: "github_app_not_configured" };
   try {
     const jwt = await createGithubAppJwt(env);
