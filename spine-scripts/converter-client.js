@@ -89,8 +89,10 @@
     const response = await fetchImpl(base + '/health', { method: 'GET', cache: 'no-store' });
     const health = await responseJson(response, 'SERVICE_HEALTH');
     if (health.service !== 'spine-psd-converter' || typeof health.enabled !== 'boolean')
-      throw failure('SERVICE_HEALTH_INVALID', 'Cloud Photoshop health response is incomplete.');
-  
+      throw failure('SERVICE_HEALTH_INVALID', 'PSD extraction health response is incomplete.');
+    return { service: health.service, enabled: health.enabled };
+  }
+
   async function uploadFile(file, options) {
     const opts = options || {};
     const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
@@ -141,9 +143,6 @@
     const completed = await pollJob(createdJob.jobId, { ...opts, fetchImpl });
     const bytes = await downloadJob(createdJob.jobId, { ...opts, fetchImpl });
     return { health, upload, job: completed, bytes };
-  }
-
-  return { service: health.service, enabled: health.enabled };
   }
 
   async function createJob(sourceUrl, options) {
