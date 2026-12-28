@@ -14,7 +14,7 @@ permissions:
   contents: write
   id-token: write
 
-# Push-triggered queue runs provide an immediate worker path; scheduled runs drain the queue every five minutes. This also supports the live PSB v2 smoke test.
+# Push-triggered queue runs provide an immediate worker path; scheduled runs drain the queue every five minutes. This also supports the live PSB v2 smoke test. Queue drain follow-up.
 concurrency:
   group: spine-cloud-photoshop-queue
   cancel-in-progress: false
