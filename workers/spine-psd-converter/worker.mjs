@@ -99,7 +99,7 @@ async function verifyGithubOidc(request, env) {
       claims.repository !== env.ALLOWED_REPOSITORY ||
       claims.ref !== "refs/heads/main" ||
       claims.workflow_ref !== env.ALLOWED_WORKFLOW_REF ||
-      claims.sub !== "repo:" + env.ALLOWED_REPOSITORY + ":ref:refs/heads/main" ||
+      claims.sub !== "repo:SpineAnimator@299748313/SpineAnimator.github.io@1454731973:ref:refs/heads/main" ||
       !["schedule", "workflow_dispatch"].includes(claims.event_name) ||
       Number(claims.exp) < Math.floor(Date.now() / 1000) ||
       Number(claims.nbf || 0) > Math.floor(Date.now() / 1000) + 30) {
