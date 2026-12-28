@@ -48,7 +48,15 @@ def parse_identify_records(output: str) -> list[dict]:
 
 
 def run_magick(args: list[str]) -> str:
-    result = subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    command = args
+    executable = args[0]
+    if executable == 'magick' and not shutil.which(executable):
+        operation = args[1] if len(args) > 1 else ''
+        fallback = shutil.which('identify' if operation == 'identify' else 'convert')
+        if not fallback:
+            raise ValueError('IMAGEMAGICK_EXECUTABLE_NOT_FOUND')
+        command = [fallback, *args[2:]] if operation == 'identify' else [fallback, *args[1:]]
+    result = subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     return result.stdout
 
 
@@ -122,7 +130,9 @@ def main() -> int:
     parser.add_argument('output', type=Path)
     parser.add_argument('--magick', default=os.environ.get('MAGICK_BINARY', 'magick'))
     args = parser.parse_args()
-    if not shutil.which(args.magick) and not Path(args.magick).is_file():
+    has_magick7 = shutil.which(args.magick) or Path(args.magick).is_file()
+    has_magick6 = shutil.which('identify') and shutil.which('convert')
+    if not has_magick7 and not has_magick6:
         parser.error('ImageMagick executable was not found')
     try:
         manifest = extract(args.source, args.output, args.magick)
