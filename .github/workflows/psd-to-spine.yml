@@ -26,7 +26,6 @@ jobs:
     env:
       WORKER_API: https://spine-psd-converter.spine-animator-f8692224.workers.dev
       OIDC_AUDIENCE: 2spine-psd-converter
-      RECOVERY_JOB_ID: b36fa371451f404ab6ba41bc79f81dac
     steps:
       - name: Checkout converter
         uses: actions/checkout@v4
