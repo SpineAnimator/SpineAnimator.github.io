@@ -77,5 +77,5 @@ test('Worker requests an immediate workflow_dispatch using a GitHub App installa
   assert.match(worker, /app\/installations\/.*installationId.*access_tokens/);
   assert.match(worker, /actions\/workflows\/psd-to-spine\.yml\/dispatches/);
   assert.match(worker, /GITHUB_APP_PRIVATE_KEY/);
-  assert.match(worker, /runnerDispatch: dispatch\.dispatched \? "started" : "scheduled_fallback"/);
+  assert.match(worker, /job\.runnerDispatch = dispatch\.dispatched \? "started" : "scheduled_fallback"/);
 });
