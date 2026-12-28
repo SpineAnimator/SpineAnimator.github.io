@@ -12,6 +12,7 @@
     state.busy = value;
     $('file').disabled = value;
     $('progress').hidden = !value;
+    if (value) $('progress-bar').value = 0;
     $('choose').textContent = value ? 'Processing…' : 'Choose PSD / PSB';
   }
   function clearResult() {
@@ -48,7 +49,7 @@
       const receipt = result.job.result;
       if (!receipt || receipt.engine !== 'imagemagick-psd' ||
           !/^[a-f0-9]{64}$/i.test(String(receipt.sha256 || '')) ||
-          receipt.sha256.toLowerCase() !== sha ||
+          String(receipt.sha256).toLowerCase() !== sha ||
           !Number.isInteger(receipt.layerCount) || receipt.layerCount < 1 ||
           !receipt.canvas || !Number.isInteger(receipt.canvas.width) || !Number.isInteger(receipt.canvas.height)) {
         throw new Error('Server result did not match the verified ImageMagick job receipt.');
