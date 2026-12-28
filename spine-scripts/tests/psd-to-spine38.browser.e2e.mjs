@@ -16,25 +16,26 @@ try{
  const zipSha=createHash('sha256').update(zip).digest('hex');
  const uploadId='a'.repeat(32),jobId='b'.repeat(32);
  const uploaded=[];
+ const cors={'access-control-allow-origin':new URL(url).origin,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'content-type'};
  await page.route(api+'/**',async route=>{
   const request=route.request(),u=new URL(request.url()),method=request.method();
   if(u.pathname==='/health'&&method==='GET')
-   return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({service:'spine-psd-converter',enabled:true,engine:'ImageMagick'})});
+   return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({service:'spine-psd-converter',enabled:true,engine:'ImageMagick'})});
   if(u.pathname==='/api/uploads'&&method==='POST')
-   return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({uploadId,chunkSize:32,partCount:2})});
+   return route.fulfill({status:201,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({uploadId,chunkSize:32,partCount:2})});
   if(u.pathname.startsWith('/api/uploads/'+uploadId+'/')&&method==='PUT'){
    uploaded.push(request.postDataBuffer());
-   return route.fulfill({status:204,body:''});
+   return route.fulfill({status:204,headers:cors,body:''});
   }
   if(u.pathname==='/api/uploads/'+uploadId+'/complete'&&method==='POST')
-   return route.fulfill({status:202,contentType:'application/json',body:JSON.stringify({jobId,status:'queued'})});
+   return route.fulfill({status:202,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({jobId,status:'queued'})});
   if(u.pathname==='/api/jobs/'+jobId&&method==='GET')
    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
     jobId,status:'succeeded',result:{engine:'imagemagick-psd',layerCount:2,canvas:{width:918,height:657},sha256:zipSha}
    })});
   if(u.pathname==='/api/jobs/'+jobId+'/download'&&method==='GET')
-   return route.fulfill({status:200,contentType:'application/zip',body:zip});
-  return route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:{code:'UNEXPECTED_REQUEST',message:u.pathname}})});
+   return route.fulfill({status:200,headers:{...cors,'content-type':'application/zip'},body:zip});
+  return route.fulfill({status:500,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({error:{code:'UNEXPECTED_REQUEST',message:u.pathname}})});
  });
  const response=await page.goto(url,{waitUntil:'domcontentloaded'});
  assert.equal(response.status(),200);
