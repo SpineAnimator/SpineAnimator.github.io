@@ -48,7 +48,7 @@ jobs:
           node --check workers/spine-psd-converter/worker.mjs
           node --check tests/cloud-photoshop-upload.browser.e2e.mjs
       - name: Test direct PSD/PSB upload and Cloud Photoshop route
-        run: node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/imagemagick-psd-service.test.mjs
+        run: node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/imagemagick-psd-service.test.mjs tests/github-app-dispatch.test.mjs
       - name: Check JavaScript syntax
         run: |
           node --check spine-scripts/app.js
