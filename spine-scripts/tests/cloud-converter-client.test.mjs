@@ -206,3 +206,17 @@ test("uploads PSB in chunks, queues it automatically and downloads the server ZI
   assert.equal(calls.filter(call => call.method === "PUT").length, 2);
   assert.equal(calls.at(-1).url, API + "/api/jobs/" + "9".repeat(32) + "/download");
 });
+
+
+test("fails fast when the health endpoint does not respond instead of leaving upload stuck", async () => {
+  const started = Date.now();
+  await assert.rejects(
+    client.checkHealth({
+      apiBase: API,
+      requestTimeoutMs: 20,
+      fetchImpl: () => new Promise(() => {})
+    }),
+    error => error.code === "NETWORK_TIMEOUT" && /health/i.test(error.message)
+  );
+  assert.ok(Date.now() - started < 1000, "health timeout should be bounded");
+});
