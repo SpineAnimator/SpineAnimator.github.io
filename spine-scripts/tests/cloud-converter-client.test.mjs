@@ -140,3 +140,47 @@ test("refuses to queue a conversion while Adobe API is disabled", async () => {
   );
   assert.equal(queued, false);
 });
+
+
+test("uploads PSB in chunks, queues it automatically and downloads the server ZIP", async () => {
+  const fileBytes = new Uint8Array(64);
+  fileBytes.set([0x38, 0x42, 0x50, 0x53, 0, 2]);
+  const zipBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]).buffer;
+  const calls = [];
+  let pollCount = 0;
+  const file = {
+    name: "large-art.psb",
+    size: fileBytes.byteLength,
+    slice(start, end) { return fileBytes.slice(start, end); }
+  };
+  const result = await client.uploadFile(file, {
+    apiBase: API,
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url, method: init.method || "GET" });
+      if (url === API + "/health")
+        return jsonResponse({ service: "spine-psd-converter", enabled: true, engine: "ImageMagick" });
+      if (url === API + "/api/uploads")
+        return jsonResponse({ uploadId: "f".repeat(32), chunkSize: 32, partCount: 2 }, 201);
+      if (url === API + "/api/uploads/" + "f".repeat(32) + "/0" ||
+          url === API + "/api/uploads/" + "f".repeat(32) + "/1")
+        return new Response(null, { status: 204 });
+      if (url === API + "/api/uploads/" + "f".repeat(32) + "/complete")
+        return jsonResponse({ jobId: "9".repeat(32), status: "queued" }, 202);
+      if (url === API + "/api/jobs/" + "9".repeat(32)) {
+        pollCount++;
+        return jsonResponse({
+          jobId: "9".repeat(32), status: "succeeded",
+          result: { engine: "imagemagick-psd", layerCount: 2, canvas: { width: 918, height: 657 } }
+        });
+      }
+      if (url === API + "/api/jobs/" + "9".repeat(32) + "/download")
+        return new Response(zipBytes, { status: 200 });
+      throw new Error("Unexpected request " + url);
+    }
+  });
+  assert.equal(result.job.status, "succeeded");
+  assert.equal(result.bytes.byteLength, zipBytes.byteLength);
+  assert.equal(pollCount, 1);
+  assert.equal(calls.filter(call => call.method === "PUT").length, 2);
+  assert.equal(calls.at(-1).url, API + "/api/jobs/" + "9".repeat(32) + "/download");
+});

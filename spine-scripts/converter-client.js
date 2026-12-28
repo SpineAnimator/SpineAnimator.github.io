@@ -89,8 +89,60 @@
     const response = await fetchImpl(base + '/health', { method: 'GET', cache: 'no-store' });
     const health = await responseJson(response, 'SERVICE_HEALTH');
     if (health.service !== 'spine-psd-converter' || typeof health.enabled !== 'boolean')
-      throw failure('SERVICE_HEALTH_INVALID', 'Cloud Photoshop health response is incomplete.');
+      throw failure('SERVICE_HEALTH_INVALID', 'PSD extraction health response is incomplete.');
     return { service: health.service, enabled: health.enabled };
+  }
+
+  async function uploadFile(file, options) {
+    const opts = options || {};
+    const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
+    if (!fetchImpl) throw failure('FETCH_UNAVAILABLE', 'Browser fetch is unavailable.');
+    if (!file || typeof file.name !== 'string' || !/\.(?:psd|psb)$/i.test(file.name))
+      throw failure('SOURCE_FILE_UNSUPPORTED', 'Choose a .psd or .psb file.');
+    if (!Number.isSafeInteger(file.size) || file.size < 26 || file.size > 90 * 1024 * 1024)
+      throw failure('SOURCE_FILE_SIZE_INVALID', 'PSD/PSB files must be between 26 bytes and 90 MiB.');
+    const base = apiBase(opts.apiBase);
+    const health = await checkHealth({ ...opts, fetchImpl });
+    if (!health.enabled) throw failure('SERVICE_DISABLED', 'The PSD/PSB extraction service is disabled.');
+    const createdResponse = await fetchImpl(base + '/api/uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fileName: file.name, size: file.size }),
+      cache: 'no-store'
+    });
+    const upload = await responseJson(createdResponse, 'UPLOAD_CREATE');
+    if (!/^[a-f0-9]{32}$/.test(String(upload.uploadId || '')) ||
+        !Number.isInteger(upload.chunkSize) || upload.chunkSize < 1 ||
+        !Number.isInteger(upload.partCount) || upload.partCount < 1)
+      throw failure('UPLOAD_CREATE_INVALID', 'The upload service returned invalid chunk metadata.');
+    const uploadedParts = [];
+    for (let index = 0; index < upload.partCount; index++) {
+      const start = index * upload.chunkSize;
+      const chunk = file.slice(start, Math.min(file.size, start + upload.chunkSize));
+      const response = await fetchImpl(base + '/api/uploads/' + upload.uploadId + '/' + index, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/octet-stream' },
+        body: chunk,
+        cache: 'no-store'
+      });
+      if (!response.ok) await responseJson(response, 'UPLOAD_PART_' + index);
+      uploadedParts.push(index);
+      if (typeof opts.onUploadProgress === 'function')
+        opts.onUploadProgress({ uploadedBytes: Math.min(file.size, start + chunk.size), totalBytes: file.size, part: index + 1, partCount: upload.partCount });
+    }
+    const completedResponse = await fetchImpl(base + '/api/uploads/' + upload.uploadId + '/complete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedParts }),
+      cache: 'no-store'
+    });
+    const createdJob = await responseJson(completedResponse, 'UPLOAD_COMPLETE');
+    if (!JOB_ID.test(String(createdJob.jobId || '')) || createdJob.status !== 'queued')
+      throw failure('UPLOAD_COMPLETE_INVALID', 'The server accepted the file but did not create a queued conversion job.');
+    if (typeof opts.onProgress === 'function') opts.onProgress(createdJob);
+    const completed = await pollJob(createdJob.jobId, { ...opts, fetchImpl });
+    const bytes = await downloadJob(createdJob.jobId, { ...opts, fetchImpl });
+    return { health, upload, job: completed, bytes };
   }
 
   async function createJob(sourceUrl, options) {
@@ -180,6 +232,7 @@
     createJob,
     pollJob,
     downloadJob,
-    convertSource
+    convertSource,
+    uploadFile
   };
 });

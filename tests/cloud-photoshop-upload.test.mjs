@@ -111,7 +111,7 @@ test('PSD upload rejects invalid file signatures and incomplete chunks', async (
   assert.equal((await complete.json()).error.code, 'UPLOAD_INCOMPLETE');
 });
 
-test('PSD upload enforces official origin, Adobe readiness, extension and size limit', async () => {
+test('PSD upload enforces official origin, extension and size limit', async () => {
   const originEnv = makeEnv();
   const wrongOrigin = await worker.fetch(request('/api/uploads', {
     method: 'POST', origin: 'https://attacker.example',
@@ -120,14 +120,13 @@ test('PSD upload enforces official origin, Adobe readiness, extension and size l
   }), originEnv);
   assert.equal(wrongOrigin.status, 403);
 
-  const disabledEnv = makeEnv({ ADOBE_API_ENABLED: 'false' });
-  const disabled = await worker.fetch(request('/api/uploads', {
+  const noAdobeEnv = makeEnv({ ADOBE_API_ENABLED: 'false' });
+  const acceptedWithoutAdobe = await worker.fetch(request('/api/uploads', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ fileName: 'source.psd', size: 32 })
-  }), disabledEnv);
-  assert.equal(disabled.status, 503);
-  assert.equal((await disabled.json()).error.code, 'ADOBE_API_NOT_CONFIGURED');
+  }), noAdobeEnv);
+  assert.equal(acceptedWithoutAdobe.status, 201);
 
   const env = makeEnv();
   const badExtension = await worker.fetch(request('/api/uploads', {
