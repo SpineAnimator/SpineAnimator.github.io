@@ -100,7 +100,7 @@ async function verifyGithubOidc(request, env) {
       claims.ref !== "refs/heads/main" ||
       claims.workflow_ref !== env.ALLOWED_WORKFLOW_REF ||
       claims.sub !== "repo:SpineAnimator@299748313/SpineAnimator.github.io@1454731973:ref:refs/heads/main" ||
-      !["schedule", "workflow_dispatch"].includes(claims.event_name) ||
+      !["schedule", "workflow_dispatch", "push"].includes(claims.event_name) ||
       Number(claims.exp) < Math.floor(Date.now() / 1000) ||
       Number(claims.nbf || 0) > Math.floor(Date.now() / 1000) + 30) {
     throw new Error("OIDC_CLAIMS_REJECTED");
