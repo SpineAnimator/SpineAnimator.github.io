@@ -20,6 +20,20 @@ class ExtractorContractTests(unittest.TestCase):
         self.assertEqual(safe_name('../bad:name', 'layer_1'), 'bad_name')
         self.assertEqual(safe_name('///', 'layer_1'), 'layer_1')
 
+    def test_accepts_psb_version_two_header(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'large.psb'
+            header = bytearray(26)
+            header[0:4] = b'8BPS'
+            header[4:6] = (2).to_bytes(2, 'big')
+            header[12:14] = (4).to_bytes(2, 'big')
+            header[14:18] = (657).to_bytes(4, 'big')
+            header[18:22] = (918).to_bytes(4, 'big')
+            header[22:24] = (8).to_bytes(2, 'big')
+            header[24:26] = (3).to_bytes(2, 'big')
+            path.write_bytes(header)
+            self.assertEqual(validate_header(path), (918, 657))
+
     def test_rejects_non_psd_signature(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'bad.psd'
