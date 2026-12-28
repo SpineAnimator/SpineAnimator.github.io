@@ -2,6 +2,11 @@ name: Cloud ImageMagick PSD and PSB layer extraction
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/psd-to-spine.yml"
+      - "tools/imagemagick_psd_extractor.py"
   schedule:
     - cron: "*/5 * * * *"
 
