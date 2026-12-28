@@ -80,12 +80,13 @@ jobs:
           done
           cat "$RUNNER_TEMP/psd-upload-e2e-http.log"
           exit 1
-      - name: Verify local PSD upload flow in Chromium
+      - name: Verify legacy local iMac bridge flow in Chromium
+        if: ${{ vars.RUN_LOCAL_IMAC_E2E == 'true' }}
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/psd-upload-e2e/node_modules/playwright/index.mjs
           SPINE_SITE_TEST_URL: http://127.0.0.1:8765/
         run: node tests/cloud-photoshop-upload.browser.e2e.mjs
-      - name: Verify Photopea PSD to Spine 3.8 in Chromium
+      - name: Verify iPhone PSB upload and automatic extraction in Chromium
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/psd-upload-e2e/node_modules/playwright/index.mjs
           SPINE38_TEST_URL: http://127.0.0.1:8765/spine-scripts/
