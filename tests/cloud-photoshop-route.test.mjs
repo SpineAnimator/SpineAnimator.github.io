@@ -28,6 +28,7 @@ test('ImageMagick worker accepts direct PSD and PSB uploads independently of Ado
   assert.match(worker, /formats: \["psd", "psb"\]/);
   assert.match(worker, /const UPLOAD_CHUNK_BYTES = 8 \* 1024 \* 1024/);
   assert.match(worker, /availableAt: new Date\(\)\.toISOString\(\)/);
+  assert.match(client, /const DEFAULT_TIMEOUT_MS = 10 \* 60 \* 1000/);
   assert.match(worker, /async function completeJob/);
   assert.match(worker, /body\.engine === "imagemagick-psd"/);
 });
