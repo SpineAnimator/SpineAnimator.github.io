@@ -199,9 +199,19 @@
     const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
     if (!fetchImpl) throw failure('FETCH_UNAVAILABLE', 'Browser fetch is unavailable.');
     const base = apiBase(opts.apiBase);
-    const response = await fetchImpl(base + '/api/jobs/' + encodeURIComponent(jobId) + '/download', {
-      method: 'GET', cache: 'no-store'
-    });
+    const now = opts.now || Date.now;
+    const sleep = opts.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+    const retryWindowMs = Number.isFinite(opts.downloadRetryMs)
+      ? Math.max(0, Math.min(30000, opts.downloadRetryMs)) : 30000;
+    const retryDeadline = now() + retryWindowMs;
+    let response;
+    while (true) {
+      response = await fetchImpl(base + '/api/jobs/' + encodeURIComponent(jobId) + '/download', {
+        method: 'GET', cache: 'no-store'
+      });
+      if (response.status !== 409 || now() >= retryDeadline) break;
+      await sleep(Math.min(1000, Math.max(1, retryDeadline - now())));
+    }
     if (!response.ok) throw failure('PACKAGE_DOWNLOAD_HTTP_' + response.status,
       'Could not download the PSD-to-Spine package (HTTP ' + response.status + ').');
     const bytes = await response.arrayBuffer();
