@@ -83,7 +83,7 @@ jobs:
       - name: Validate Spine Scripts canonical, social and sitemap metadata
         run: node --test spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs
       - name: Run SA handoff and Cloud converter tests
-        run: node --test spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
+        run: node --test spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs workers/spine-psd-converter/tests/zip-handoff.test.mjs
       - name: Install Playwright Chromium for direct PSD upload E2E
         run: |
           npm install --prefix "$RUNNER_TEMP/psd-upload-e2e" --no-audit --no-fund --silent playwright@1.56.1
