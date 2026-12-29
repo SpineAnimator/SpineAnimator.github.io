@@ -62,13 +62,17 @@
       }
       state.downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/zip' }));
       $('download').href = state.downloadUrl;
+      $('download').target = '_blank';
+      $('result-url').href = result.resultUrl;
+      $('result-url').textContent = 'API ZIP URL: ' + result.resultUrl;
+      $('result-url').hidden = false;
       $('download').download = file.name.replace(/\.(?:psd|psb)$/i, '') + '_spine.zip';
       $('download').hidden = false;
       $('layers').textContent = String(receipt.layerCount);
       $('canvas').textContent = receipt.canvas.width + ' × ' + receipt.canvas.height;
       $('format').textContent = file.name.toLowerCase().endsWith('.psb') ? 'PSB' : 'PSD';
       $('result').hidden = false;
-      status('Done. ' + receipt.layerCount + ' Spine layers packaged. ZIP is ready to download.', 'success');
+      status('Done. ' + receipt.layerCount + ' Spine layers packaged. ZIP URL is ready for download and SA Agent handoff.', 'success');
     } catch (error) {
       status((error.code ? error.code + ': ' : '') + (error.message || String(error)), 'error');
     } finally {
@@ -76,6 +80,40 @@
       $('file').value = '';
     }
   }
+
+  let dragDepth = 0;
+  function hasFiles(event) {
+    return Array.from(event.dataTransfer?.types || []).includes('Files');
+  }
+  document.addEventListener('dragenter', event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepth++;
+    document.body.classList.add('drag-active');
+  });
+  document.addEventListener('dragover', event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  });
+  document.addEventListener('dragleave', event => {
+    if (!hasFiles(event)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) document.body.classList.remove('drag-active');
+  });
+  document.addEventListener('drop', event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('drag-active');
+    const files = Array.from(event.dataTransfer?.files || []);
+    const psdFiles = files.filter(file => /\.(?:psd|psb)$/i.test(file.name || ''));
+    if (psdFiles.length !== 1 || files.length !== 1) {
+      status('Перетащите ровно один PSD или PSB файл.', 'error');
+      return;
+    }
+    processFile(psdFiles[0]);
+  });
 
   $('file').addEventListener('change', event => {
     const file = event.target.files?.[0];
