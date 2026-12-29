@@ -56,7 +56,7 @@ test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and stores pri
   assert.doesNotMatch(workflow, /gh release create/);
   assert.match(worker, /async function storeResultPart/);
   assert.match(worker, /resultPartCount/);
-  assert.match(worker, /result:\/\" \+ jobId/);
+  assert.match(worker, /function resultPartKey/);
   assert.doesNotMatch(worker, /job\.resultUrl/);
   assert.match(workflow, /ADOBE_CLIENT_ID/);
   assert.match(workflow, /ADOBE_CLIENT_SECRET/);
