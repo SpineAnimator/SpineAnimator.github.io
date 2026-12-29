@@ -70,3 +70,29 @@ test('converter fails closed when the private Orchestrator binding or credential
   assert.equal(response.status,503);
   assert.equal(calls.length,0);
 });
+
+test("health confirms the server-only Orchestrator binding and ZIP ingress readiness", async () => {
+  const { env } = environment();
+  env.SA_AGENT_ORCHESTRATOR = { fetch: async request => {
+    assert.equal(new URL(request.url).pathname, "/health");
+    return Response.json({ ok:true, zipIngressConfigured:true, hostBindingConfigured:true, hostCredentialConfigured:true });
+  }};
+  const response = await worker.fetch(new Request("https://converter.example/health", {
+    headers:{origin:ORIGIN}
+  }), env);
+  const health = await response.json();
+  assert.equal(health.handoffConfigured, true);
+  assert.equal(JSON.stringify(health).includes(TOKEN), false);
+});
+
+test("health fails closed when Orchestrator ZIP ingress is not configured", async () => {
+  const { env } = environment();
+  env.SA_AGENT_ORCHESTRATOR = { fetch: async () =>
+    Response.json({ ok:true, zipIngressConfigured:false, hostBindingConfigured:true, hostCredentialConfigured:true })
+  };
+  const response = await worker.fetch(new Request("https://converter.example/health", {
+    headers:{origin:ORIGIN}
+  }), env);
+  const health = await response.json();
+  assert.equal(health.handoffConfigured, false);
+});
