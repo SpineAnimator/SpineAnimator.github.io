@@ -548,7 +548,8 @@ async function completeJob(request, env) {
   if (!job || job.status !== "processing") return Response.json({ error: "JOB_NOT_PROCESSING" }, { status: 409 });
   const expected = ALLOWED_RESULT_PREFIX + jobId + ALLOWED_RESULT_SUFFIX;
   const imageMagick = body.engine === "imagemagick-psd";
-  if (body.resultUrl !== expected || !/^[a-f0-9]{64}$/i.test(String(body.sourceSha256 || "")) ||
+  const adobePhotoshop = body.engine === "adobe-photoshop-uxp";
+  if ((!imageMagick && !adobePhotoshop) || body.resultUrl !== expected || !/^[a-f0-9]{64}$/i.test(String(body.sourceSha256 || "")) ||
       !/^[a-f0-9]{64}$/i.test(String(body.resultSha256 || "")) ||
       !Number.isInteger(body.layerCount) || body.layerCount < 1 || body.layerCount > 250 ||
       !body.canvas || !Number.isInteger(body.canvas.width) || !Number.isInteger(body.canvas.height) ||
@@ -558,7 +559,7 @@ async function completeJob(request, env) {
   }
   Object.assign(job, {
     status: "succeeded",
-    engine: imageMagick ? "imagemagick-psd" : "adobe-photoshop-uxp",
+    engine: adobePhotoshop ? "adobe-photoshop-uxp" : "imagemagick-psd",
     resultUrl: body.resultUrl,
     sourceSha256: body.sourceSha256,
     resultSha256: body.resultSha256,
@@ -634,7 +635,7 @@ export default {
       }
     });
     if (request.method === "GET" && url.pathname === "/health") {
-      return responseJson({ service: "spine-psd-converter", enabled: env.IMAGEMAGICK_PSD_ENABLED !== "false", engine: "ImageMagick", formats: ["psd", "psb"], uploadMode: "chunked-kv", maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
+      return responseJson({ service: "spine-psd-converter", enabled: env.ADOBE_PHOTOSHOP_ENABLED !== "false", engine: "Adobe Photoshop UXP", formats: ["psd", "psb"], uploadMode: "chunked-kv", maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
     }
     if (request.method === "POST" && url.pathname === "/api/uploads")
       return createUpload(request, env, origin);
