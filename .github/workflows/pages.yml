@@ -266,6 +266,7 @@ jobs:
             tests/test_package_psd2spine.py
             tools/package_psd2spine.py
             tools/psd_to_layers.py
+            tools/live_worker_smoke.mjs
             tools/tests/test_psd_to_layers.py
             workers/spine-psd-converter/worker.mjs
           )
@@ -273,8 +274,8 @@ jobs:
             git cat-file -e "HEAD:$path" || { echo "::error::Missing tracked source: $path"; exit 1; }
           done
           actual_count="$(git ls-tree -r --name-only HEAD | wc -l | tr -d ' ')"
-          test "$actual_count" -eq 73 || { echo "::error::Unexpected tracked source count: $actual_count (expected 73)"; exit 1; }
-          test "$(git ls-files | wc -l)" -eq 73
+          test "$actual_count" -eq 74 || { echo "::error::Unexpected tracked source count: $actual_count (expected 74)"; exit 1; }
+          test "$(git ls-files | wc -l)" -eq 74
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
