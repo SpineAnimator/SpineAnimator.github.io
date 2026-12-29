@@ -384,6 +384,7 @@ async function completeUpload(request, env, uploadId, origin) {
     sourceUploadId: uploadId,
     sourceFileName: upload.fileName,
     sourceSize: upload.size,
+    ip: upload.ip,
     status: "queued",
     createdAt: now,
     updatedAt: now,
@@ -648,10 +649,9 @@ async function handoffJob(request, env, jobId, origin) {
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED" } }, 403, origin);
   const job = await getJob(env, jobId);
-  if (!job || job.status !== "succeeded" || !job.sourceUploadId)
+  if (!job || job.status !== "succeeded")
     return responseJson({ error: { code: "RESULT_NOT_READY" } }, 409, origin);
-  const upload = await getUpload(env, job.sourceUploadId);
-  if (!upload || !uploadOwnerMatches(request, upload, env))
+  if (!job.ip || job.ip !== (request.headers.get("cf-connecting-ip") || "unknown"))
     return responseJson({ error: { code: "UPLOAD_OWNER_MISMATCH" } }, 403, origin);
   if (!Number.isSafeInteger(job.resultSize) || job.resultSize < 22 || job.resultSize > 24 * 1024 * 1024 ||
       !Number.isInteger(job.resultPartCount) || job.resultPartCount < 1 ||
@@ -677,7 +677,7 @@ async function handoffJob(request, env, jobId, origin) {
   if (!env.SA_AGENT_ORCHESTRATOR || typeof env.SA_AGENT_ORCHESTRATOR.fetch !== "function" ||
       typeof env.SA_AGENT_ORCHESTRATOR_TOKEN !== "string" || env.SA_AGENT_ORCHESTRATOR_TOKEN.length < 32)
     return responseJson({ error: { code: "SA_AGENT_HANDOFF_NOT_CONFIGURED", message: "Private SA Agent service binding or credential is not configured." } }, 503, origin);
-  const sourceName = String(upload.fileName || "source.psd").replace(/\.(?:psd|psb)$/i, "");
+  const sourceName = String(job.sourceFileName || "source.psd").replace(/\.(?:psd|psb)$/i, "");
   const fileName = (sourceName.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "source") + "_spine.zip";
   let upstream;
   try {
