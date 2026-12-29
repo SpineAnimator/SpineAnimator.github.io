@@ -246,7 +246,7 @@ async function createGithubAppJwt(env) {
 
 async function getGithubInstallationToken(env) {
   const installationId = String(env.GITHUB_APP_INSTALLATION_ID || "");
-  if (!/^\\d+$/.test(installationId))
+  if (!/^\d+$/.test(installationId))
     throw new Error("GITHUB_APP_INSTALLATION_NOT_CONFIGURED");
   const jwt = await createGithubAppJwt(env);
   const headers = {
