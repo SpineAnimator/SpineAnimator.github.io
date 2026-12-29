@@ -43,7 +43,7 @@ try{
  assert.equal(await page.locator('#file').getAttribute('accept'),'.psd,.psb,application/octet-stream');
  await page.evaluate(bytes=>{
   const transfer=new DataTransfer();
-  transfer.items.add(new File([bytes],'large-art.psb',{type:'application/octet-stream'}));
+  transfer.items.add(new File([new Uint8Array(bytes)],'large-art.psb',{type:'application/octet-stream'}));
   for(const type of ['dragenter','dragover','drop']){
    const event=new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:transfer});
    document.dispatchEvent(event);
