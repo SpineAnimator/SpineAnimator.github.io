@@ -1,0 +1,18 @@
+name = "spine-psd-converter"
+main = "worker.mjs"
+compatibility_date = "2026-12-25"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://spineanimator.github.io"
+ALLOWED_REPOSITORY = "SpineAnimator/SpineAnimator.github.io"
+ALLOWED_WORKFLOW_REF = "SpineAnimator/SpineAnimator.github.io/.github/workflows/psd-to-spine.yml@refs/heads/main"
+OIDC_AUDIENCE = "2spine-psd-converter"
+
+[[kv_namespaces]]
+binding = "JOBS"
+id = "e0d0c37569124698a51b8d02609b662d"
+
+[[services]]
+binding = "SA_AGENT_ORCHESTRATOR"
+service = "sa-agent-orchestrator"

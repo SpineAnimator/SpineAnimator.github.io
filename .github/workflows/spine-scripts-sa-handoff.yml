@@ -46,7 +46,8 @@ jobs:
             spine-scripts/tests/seo-publication.test.mjs \
             spine-scripts/tests/cloud-converter-client.test.mjs \
             spine-scripts/tests/sa-agent-client.test.mjs \
-            workers/spine-psd-converter/tests/agent-api-auth.test.mjs
+            workers/spine-psd-converter/tests/agent-api-auth.test.mjs \
+            workers/spine-psd-converter/tests/zip-handoff.test.mjs
 
       - name: Detect PSD package changes
         id: changed-scope

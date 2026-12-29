@@ -237,10 +237,12 @@ jobs:
             spine-scripts/SA_JOB_API_V1.md
             spine-scripts/SA_SOURCE_CONTRACT.md
             spine-scripts/SA_AGENT_API_V1.md
+            spine-scripts/SA_AGENT_ZIP_HANDOFF_V1.md
             spine-scripts/api.html
             spine-scripts/sa-agent-client.js
             spine-scripts/tests/sa-agent-client.test.mjs
             workers/spine-psd-converter/tests/agent-api-auth.test.mjs
+            workers/spine-psd-converter/tests/zip-handoff.test.mjs
             spine-scripts/contract-smoke.mjs
             spine-scripts/converter-client.js
             spine-scripts/imac-bridge/README.md
@@ -275,13 +277,14 @@ jobs:
             tools/live_worker_smoke.mjs
             tools/tests/test_psd_to_layers.py
             workers/spine-psd-converter/worker.mjs
+            workers/spine-psd-converter/wrangler.toml
           )
           for path in "${expected_paths[@]}"; do
             git cat-file -e "HEAD:$path" || { echo "::error::Missing tracked source: $path"; exit 1; }
           done
           actual_count="$(git ls-tree -r --name-only HEAD | wc -l | tr -d ' ')"
-          test "$actual_count" -eq 79 || { echo "::error::Unexpected tracked source count: $actual_count (expected 79)"; exit 1; }
-          test "$(git ls-files | wc -l)" -eq 79
+          test "$actual_count" -eq 82 || { echo "::error::Unexpected tracked source count: $actual_count (expected 82)"; exit 1; }
+          test "$(git ls-files | wc -l)" -eq 82
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine

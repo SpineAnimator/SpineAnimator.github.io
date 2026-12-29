@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -46,6 +47,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
   const fileBytes = new Uint8Array(64);
   fileBytes.set([0x38, 0x42, 0x50, 0x53]);
   const zipBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]).buffer;
+  const zipSha = createHash("sha256").update(new Uint8Array(zipBytes)).digest("hex");
   const calls = [];
   const stages = [];
   let pollCount = 0;
@@ -58,7 +60,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
     apiBase: API,
     onStage: message => stages.push(message),
     fetchImpl: async (url, init = {}) => {
-      calls.push({ url, method: init.method || "GET" });
+      calls.push({ url, method: init.method || "GET", headers: new Headers(init.headers || {}) });
       if (url === API + "/health")
         return jsonResponse({ service: "spine-psd-converter", enabled: true, engine: "psd-tools", compositing: false, imageMagick: false });
       if (url === API + "/api/uploads")
@@ -77,23 +79,33 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
             engine: "psd-tools",
             layerCount: 2,
             canvas: { width: 918, height: 657 },
-            sha256: "a".repeat(64)
+            sha256: zipSha
           }
         });
       }
       if (url === API + "/api/jobs/" + "9".repeat(32) + "/download")
         return new Response(zipBytes, { status: 200 });
+      if (url === API + "/api/jobs/" + "9".repeat(32) + "/handoff")
+        return jsonResponse({ schema:"symbiotyc.sa.zip-handoff.v1", status:"accepted",
+          receiptId:"receipt-1", sourceJobId:"9".repeat(32), fileName:"large-art_spine.zip",
+          bytes:zipBytes.byteLength, sha256:zipSha });
+
       throw new Error("Unexpected request " + url);
     }
   });
   assert.equal(result.job.status, "succeeded");
   assert.equal(result.job.result.engine, "psd-tools");
   assert.equal(result.bytes.byteLength, zipBytes.byteLength);
+  assert.equal(result.handoff.status, "accepted");
+  assert.equal(result.handoff.sha256, zipSha);
   assert.equal(pollCount, 1);
   assert.ok(stages.some(message => /Checking the upload service/.test(message)));
   assert.ok(stages.some(message => /Uploading chunk 1 of 2/.test(message)));
   assert.equal(calls.filter(call => call.method === "PUT").length, 2);
-  assert.equal(calls.at(-1).url, API + "/api/jobs/" + "9".repeat(32) + "/download");
+  assert.equal(calls.at(-2).url, API + "/api/jobs/" + "9".repeat(32) + "/download");
+  assert.equal(calls.at(-1).url, API + "/api/jobs/" + "9".repeat(32) + "/handoff");
+  assert.equal(calls.at(-1).method, "POST");
+  assert.equal(calls.at(-1).headers.has("authorization"), false, "browser handoff must not carry a SA Agent token");
 });
 
 test("polls queued jobs until the server reports success", async () => {
@@ -184,4 +196,12 @@ test("fails fast when the health endpoint does not respond", async () => {
     error => error.code === "NETWORK_TIMEOUT" && /health/i.test(error.message)
   );
   assert.ok(Date.now() - started < 1000, "health timeout should be bounded");
+});
+
+test("browser-delivered converter client contains no private SA Agent credential", async () => {
+  const fs = await import("node:fs/promises");
+  const clientSource = await fs.readFile(new URL("../converter-client.js", import.meta.url), "utf8");
+  const pageSource = await fs.readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(clientSource, /SA_AGENT_ORCHESTRATOR_TOKEN|SA_ORCHESTRATOR_ZIP_INGRESS_TOKEN|SA_AGENT_HOST_TOKEN/);
+  assert.doesNotMatch(pageSource, /SA_AGENT_ORCHESTRATOR_TOKEN|SA_ORCHESTRATOR_ZIP_INGRESS_TOKEN|SA_AGENT_HOST_TOKEN/);
 });

@@ -60,8 +60,8 @@
     validatePsd(bytes, input.fileName, maxSourceBytes);
     const sourceSha256 = await sha256(bytes, options.cryptoImpl || globalThis.crypto);
     const receipt = input.conversionReceipt;
-    if (!receipt || receipt.engine !== 'imagemagick+psd-tools') {
-      fail('a server-side ImageMagick + psd-tools conversion receipt is required');
+    if (!receipt || receipt.engine !== 'psd-tools') {
+      fail('a server-side psd-tools conversion receipt is required');
     }
     if (receipt.sourceSha256 !== sourceSha256) {
       fail('conversion receipt source SHA-256 does not match the original PSD/PSB bytes');

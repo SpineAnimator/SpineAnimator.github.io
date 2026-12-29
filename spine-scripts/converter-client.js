@@ -77,6 +77,32 @@
     throw failure('UPLOAD_CHUNK_INVALID', 'Browser could not read the selected PSD/PSB chunk.');
   }
 
+  async function handoffJob(jobId, bytes, options) {
+    const opts = options || {};
+    if (!JOB_ID.test(String(jobId || ""))) throw failure("JOB_ID_INVALID", "SA Agent handoff job ID is invalid.");
+    const fetchImpl = opts.fetchImpl || (typeof fetch === "function" ? fetch : null);
+    if (!fetchImpl) throw failure("FETCH_UNAVAILABLE", "Browser fetch is unavailable.");
+    const base = apiBase(opts.apiBase);
+    const data = bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+    const sha256 = Array.from(digest, value => value.toString(16).padStart(2, "0")).join("");
+    const response = await requestWithTimeout(fetchImpl, base + "/api/jobs/" + encodeURIComponent(jobId) + "/handoff", {
+      method: "POST", cache: "no-store"
+    }, opts, "SA Agent ZIP handoff");
+    if (!response.ok) {
+      let detail = "";
+      try { const body = await response.json(); detail = body.error?.message || body.error?.code || ""; } catch {}
+      throw failure("SA_AGENT_HANDOFF_HTTP_" + response.status,
+        "SA Agent did not accept the ZIP (HTTP " + response.status + ")" + (detail ? ": " + detail : "."));
+    }
+    const receipt = await readJson(response, "SA Agent handoff");
+    if (!receipt || receipt.schema !== "symbiotyc.sa.zip-handoff.v1" || receipt.status !== "accepted" ||
+        receipt.sourceJobId !== jobId || receipt.sha256 !== sha256 || receipt.bytes !== data.byteLength ||
+        typeof receipt.receiptId !== "string" || !receipt.receiptId)
+      throw failure("SA_AGENT_RECEIPT_INVALID", "SA Agent receipt does not match the downloaded ZIP.");
+    return receipt;
+  }
+
   async function uploadFile(file, options) {
     const opts = options || {};
     if (!file || typeof file.name !== 'string' || !Number.isSafeInteger(file.size))
@@ -148,7 +174,14 @@
     if (typeof opts.onStage === 'function') opts.onStage('Downloading Spine package…');
     const resultUrl = base + '/api/jobs/' + encodeURIComponent(queued.jobId) + '/download';
     const bytes = await downloadJob(queued.jobId, { ...opts, apiBase: base, fetchImpl });
-    return { health, job, bytes, resultUrl };
+    let handoff;
+    if (typeof opts.onStage === "function") opts.onStage("Sending verified ZIP to SA Agent…");
+    try {
+      handoff = await handoffJob(queued.jobId, bytes, { ...opts, apiBase: base, fetchImpl });
+    } catch (error) {
+      handoff = { status: "failed", code: error.code || "SA_AGENT_HANDOFF_FAILED", error: error.message || String(error) };
+    }
+    return { health, job, bytes, resultUrl, handoff };
   }
 
   async function pollJob(jobId, options) {
@@ -214,5 +247,5 @@
     return bytes;
   }
 
-  return { DEFAULT_API, checkHealth, uploadFile, pollJob, downloadJob };
+  return { DEFAULT_API, checkHealth, uploadFile, pollJob, downloadJob, handoffJob };
 });
