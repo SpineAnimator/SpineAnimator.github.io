@@ -1,0 +1,55 @@
+name: Raw PSD layer export PR checks
+
+on:
+  pull_request:
+    paths:
+      - "tools/psd_to_layers.py"
+      - "tools/package_psd2spine.py"
+      - "tools/tests/**"
+      - "tests/test_package_psd2spine.py"
+      - "tests/psd-tools-layer-service.test.mjs"
+      - "workers/spine-psd-converter/worker.mjs"
+      - "spine-scripts/converter-client.js"
+      - "spine-scripts/upload-app.js"
+      - "spine-scripts/index.html"
+      - "spine-scripts/tests/**"
+      - ".github/workflows/psd-to-spine.yml"
+      - ".github/workflows/psd-layer-export-pr.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check psd-tools==1.29.0 Pillow==11.1.0
+      - name: Download pinned real PSD fixture
+        run: |
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/psd-tools-2layers.psd"
+          curl --fail --silent --show-error --retry 2 --max-time 60 \
+            "https://raw.githubusercontent.com/psd-tools/psd-tools/ded000c953c9210bb21f7d5c574e1be10e6a8287/tests/psd_files/2layers.psd" \
+            -o "$FIXTURE"
+          ACTUAL="$(git hash-object "$FIXTURE")"
+          test "$ACTUAL" = "8e5f89d87d7c74e0e4ec59b03a3c64c1938e5a28"
+          echo "REAL_PSD_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
+      - name: Test raw layer extraction against real PSD
+        run: python -m unittest discover -s tools/tests -v
+      - name: Test Spine JSON and ZIP packaging
+        run: python -m unittest tests/test_package_psd2spine.py
+      - name: Test Worker and browser upload contract
+        run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
+      - name: Check JavaScript syntax
+        run: |
+          node --check workers/spine-psd-converter/worker.mjs
+          node --check spine-scripts/converter-client.js
+          node --check spine-scripts/upload-app.js
