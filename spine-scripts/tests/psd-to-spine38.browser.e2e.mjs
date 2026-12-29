@@ -49,6 +49,7 @@ try{
    document.dispatchEvent(event);
   }
  },Array.from(source));
+ const dropState=await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,dropzone:document.querySelector('#dropzone')?.id,handlers:typeof window.SpinePSDConverterClient?.uploadFile}));
  await page.waitForFunction(()=>document.querySelector('#result')?.hidden===false&&
   document.querySelector('#layers')?.textContent==='2',{},{timeout:20000});
  assert.equal(uploaded.length,2);
