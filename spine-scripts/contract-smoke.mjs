@@ -27,4 +27,11 @@ assert.ok(client.includes('pollJob(queued.jobId'),'upload must wait for server p
 assert.ok(handoff.includes('symbiotyc.sa.source.v1'),'existing SA source handoff contract must remain intact');
 assert.doesNotMatch(html+app,/ag-psd|agPsd|readPsd|photopea\.com/i,'browser PSD parser and Photopea must not load on the primary route');
 
+
+assert.ok(html.includes('id="dropzone"'),'full-page drag-and-drop zone must exist');
+assert.ok(app.includes("addEventListener('dragover'"),'dropzone must accept dragover');
+assert.ok(app.includes("addEventListener('drop'"),'dropzone must process dropped PSD/PSB files');
+assert.ok(app.includes('window.SASpineAgentAPI'),'the public page must expose the documented SA Agent API client');
+assert.ok(app.includes('resultUrl'),'successful conversion must expose a stable ZIP result URL');
+
 console.log(JSON.stringify({ok:true,checks:14,scope:'iPhone PSD/PSB automatic upload'}));
