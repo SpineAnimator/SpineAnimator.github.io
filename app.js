@@ -723,7 +723,9 @@
           '. No technical fallback ZIP was created.');
       }
       const exportBody = JSON.stringify({ canvas: { width: source.width, height: source.height },
-        scene: plan.scene, layers: source.layers });
+        scene: plan.scene, layers: source.layers,
+        pipeline: { visionAnalysis: 'completed', motionPlanning: 'completed',
+          sourceLayerCoverage: 'validated', supplementalAssets: 'not-required' } });
       if (exportBody.length > 19 * 1024 * 1024) throw Error('Export payload is too large');
       stage = 'Spine Editor 4.3.26 native round-trip';
       message('Creating the native .spine project in Spine Editor 4.3.26 and verifying import/export…');
