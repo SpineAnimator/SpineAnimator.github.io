@@ -737,6 +737,12 @@ body.is-done #player.player-stage {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.chat-video-message { width: min(100%, 720px); max-width: min(94%, 720px); }
+.chat-video-clip { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.chat-video-label { color: var(--text); font-weight: 600; }
+.chat-video-player { display: block; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #050505; border-radius: 10px; }
+.chat-video-download { align-self: flex-start; color: var(--accent); font-size: 12px; }
+.chat-video-error { margin: 0; color: var(--muted); font-size: 12px; }
 .chat-assistant-message {
   align-self: flex-start;
   max-width: min(90%, 720px);
@@ -884,6 +890,7 @@ body.is-generating .chat-main .card-motion { position: static; }
   <script defer src="./psd2json-import.js?v=1.0.0"></script>
   <script defer src="./planner-client.js?v=1.0.0"></script>
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
+  <script defer src="./chat-video-preview.js?v=1.0.0"></script>
   <script defer src="./source-composition.js?v=1.0.0"></script>
   <script defer src="./psd2spine-archive.js?v=1.0.0"></script>
   <script defer src="./app.js?v=1.5.2"></script>
