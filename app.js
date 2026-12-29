@@ -612,11 +612,11 @@
       const exportBody = JSON.stringify({ canvas: { width: source.width, height: source.height },
         scene: plan.scene, layers: source.layers });
       if (exportBody.length > 19 * 1024 * 1024) throw Error('Export payload is too large');
-      stage = 'Spine ZIP export';
-      message('Exporting Spine ZIP…');
+      stage = 'Spine Editor 4.3.26 native round-trip';
+      message('Creating the native .spine project in Spine Editor 4.3.26 and verifying import/export…');
       const result = await fetchLimited(EXPORTER + '/api/build', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: exportBody
-      }, 200 * 1024 * 1024, 'Spine ZIP exporter', 45000);
+      }, 200 * 1024 * 1024, 'Native Spine 4.3.26 finalizer', 45 * 60 * 1000);
       const finalZipBytes = result.bytes;
       const sig = new Uint8Array(finalZipBytes, 0, 4);
       if (sig.length < 4 || sig[0] !== 80 || sig[1] !== 75 || sig[2] !== 3 || sig[3] !== 4)
