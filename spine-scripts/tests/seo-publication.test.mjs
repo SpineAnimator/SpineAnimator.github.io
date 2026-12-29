@@ -30,24 +30,10 @@ test("Spine Scripts page auto-uploads the selected file and displays the server 
  assert.ok(client.includes("async function uploadFile(file, options)"));
  assert.ok(client.includes("/api/uploads/"));
  assert.ok(client.includes("/complete"));
- assert.ok(client.includes("pollJob(createdJob.jobId"));
+ assert.ok(client.includes("pollJob(queued.jobId"));
 });
 
-test("Cloud Photoshop URL converter remains separately available",async()=>{
- const html=await read("cloud-psd-to-spine43/index.html");
- const app=await read("spine-scripts/app.js");
- const client=await read("spine-scripts/converter-client.js");
- assert.ok(html.includes("Cloud Photoshop"));
- assert.ok(html.includes("UXP .psjs"));
- assert.ok(html.includes("../spine-scripts/converter-client.js"));
- assert.ok(html.includes("../spine-scripts/app.js"));
- assert.ok(html.includes("../psd2spine-archive.js"));
- assert.ok(app.includes("client.convertSource"));
- assert.ok(client.includes("checkHealth"));
- assert.doesNotMatch(html+app+client,/ag-psd|agPsd|readPsd|parsePsd\s*\(/i);
-});
-
-test("robots and sitemap publish four canonical routes",async()=>{
+test("robots and sitemap publish three canonical routes",async()=>{
  const robots=await read("robots.txt");
  const sitemap=await read("sitemap.xml");
  assert.ok(robots.includes("Sitemap: https://spineanimator.github.io/sitemap.xml"));
@@ -55,7 +41,6 @@ test("robots and sitemap publish four canonical routes",async()=>{
   "https://spineanimator.github.io/",
   "https://spineanimator.github.io/Spine-Mask-Tool/",
   "https://spineanimator.github.io/spine-scripts/",
-  "https://spineanimator.github.io/cloud-psd-to-spine43/"
  ]) assert.ok(sitemap.includes("<loc>"+route+"</loc>"),"missing sitemap route: "+route);
- assert.equal((sitemap.match(/<loc>/g)||[]).length,4);
+ assert.equal((sitemap.match(/<loc>/g)||[]).length,3);
 });
