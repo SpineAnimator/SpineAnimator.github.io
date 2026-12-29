@@ -6,15 +6,47 @@ import argparse
 import json
 import re
 import shutil
+import struct
 import sys
+import zlib
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PIL import Image
 from psd_tools.constants import ChannelID
 
 MAX_PIXELS = 25_000_000
 MAX_LAYERS = 250
+
+
+def _png_chunk(kind: bytes, payload: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(payload)) + kind + payload +
+        struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+    )
+
+
+def _save_rgba16_png(array: np.ndarray, path: Path) -> None:
+    """Write full-precision RGBA16 PNG without routing deep pixels through PIL."""
+    pixels = np.asarray(array, dtype=np.float32)
+    if pixels.ndim != 3 or pixels.shape[2] != 4:
+        raise ValueError(f"Expected an RGBA16 layer array, got shape {pixels.shape}.")
+    if not np.isfinite(pixels).all():
+        raise ValueError("16-bit layer contains non-finite channel values.")
+    height, width, _ = pixels.shape
+    if width < 1 or height < 1:
+        raise ValueError("16-bit layer has empty pixel bounds.")
+    encoded = np.rint(np.clip(pixels, 0.0, 1.0) * 65535.0).astype(">u2", copy=False)
+    scanlines = b"".join(b"\\x00" + encoded[row].tobytes() for row in range(height))
+    header = struct.pack(">IIBBBBB", width, height, 16, 6, 0, 0, 0)
+    payload = (
+        b"\\x89PNG\\r\\n\\x1a\\n" +
+        _png_chunk(b"IHDR", header) +
+        _png_chunk(b"IDAT", zlib.compress(scanlines, level=6)) +
+        _png_chunk(b"IEND", b"")
+    )
+    path.write_bytes(payload)
 
 
 def _is_visible(layer: Any) -> bool:
@@ -30,8 +62,38 @@ def _opacity(layer: Any) -> float:
     return max(0.0, min(1.0, float(getattr(layer, "opacity", 255)) / 255.0))
 
 
-def _raw_layer_rgba(layer: Any) -> Image.Image | None:
+def _raw_layer_rgba(layer: Any, depth: int, color_mode: str) -> Image.Image | np.ndarray | None:
     """Read stored layer color and transparency channels without compositing masks/effects."""
+    if depth == 16:
+        array = layer.numpy()
+        if array is None:
+            return None
+        pixels = np.asarray(array, dtype=np.float32)
+        if pixels.ndim == 2:
+            pixels = pixels[:, :, None]
+        mode = color_mode.upper().split(".")[-1]
+        if mode == "RGB":
+            if pixels.shape[2] == 3:
+                alpha = np.ones((*pixels.shape[:2], 1), dtype=np.float32)
+                pixels = np.concatenate((pixels, alpha), axis=2)
+            elif pixels.shape[2] != 4:
+                raise ValueError(f"Unsupported 16-bit RGB channel layout: {pixels.shape[2]} channels.")
+        elif mode in {"GRAYSCALE", "GREYSCALE"}:
+            if pixels.shape[2] == 1:
+                gray = np.repeat(pixels, 3, axis=2)
+                alpha = np.ones((*pixels.shape[:2], 1), dtype=np.float32)
+                pixels = np.concatenate((gray, alpha), axis=2)
+            elif pixels.shape[2] == 2:
+                gray = np.repeat(pixels[:, :, :1], 3, axis=2)
+                pixels = np.concatenate((gray, pixels[:, :, 1:2]), axis=2)
+            else:
+                raise ValueError(f"Unsupported 16-bit grayscale channel layout: {pixels.shape[2]} channels.")
+        else:
+            raise ValueError(
+                f"16-bit {mode} PSD/PSB layers are not supported yet; "
+                "use RGB or Grayscale color mode."
+            )
+        return pixels
     image = layer.topil(apply_icc=False)
     if image is None:
         return None
@@ -77,8 +139,9 @@ def _layer_properties(layer: Any) -> dict[str, Any]:
 def export_document(document: Any, output_dir: Path, source_name: str) -> dict[str, Any]:
     width, height = int(document.width), int(document.height)
     depth = int(getattr(document, "depth", 8))
-    if depth != 8:
-        raise ValueError(f"Only 8-bit PSD/PSB layers can be exported losslessly to PNG; source depth is {depth}-bit.")
+    if depth not in (8, 16):
+        raise ValueError(f"Only 8-bit and 16-bit PSD/PSB layers can be exported losslessly to PNG; source depth is {depth}-bit.")
+    color_mode = getattr(getattr(document, "color_mode", "RGB"), "name", str(getattr(document, "color_mode", "RGB")))
     if width < 1 or height < 1 or width * height > MAX_PIXELS:
         raise ValueError("PSD canvas is invalid or exceeds 25 megapixels.")
 
@@ -130,7 +193,7 @@ def export_document(document: Any, output_dir: Path, source_name: str) -> dict[s
 
             sequence += 1
             layer_id = f"layer-{sequence:04d}"
-            image = _raw_layer_rgba(layer)
+            image = _raw_layer_rgba(layer, depth, color_mode)
             if image is None:
                 skipped.append({
                     "name": name, "path": hierarchy + [name],
@@ -138,15 +201,19 @@ def export_document(document: Any, output_dir: Path, source_name: str) -> dict[s
                 })
                 sequence -= 1
                 continue
+            actual_size = (image.shape[1], image.shape[0]) if isinstance(image, np.ndarray) else image.size
             expected_size = (right - x, bottom - y)
-            if image.size != expected_size:
+            if actual_size != expected_size:
                 raise ValueError(
                     f"Raw pixel bounds mismatch for {name!r}: "
-                    f"topil={image.size}, PSD bbox={expected_size}. Refusing to resize or composite."
+                    f"pixels={actual_size}, PSD bbox={expected_size}. Refusing to resize or composite."
                 )
 
             filename = f"{layer_id}.png"
-            image.save(layers_dir / filename, format="PNG", optimize=False)
+            if depth == 16:
+                _save_rgba16_png(image, layers_dir / filename)
+            else:
+                image.save(layers_dir / filename, format="PNG", optimize=False)
             mask = _mask_info(layer, output_dir, layer_id)
             layer_item = {
                 "id": layer_id,
