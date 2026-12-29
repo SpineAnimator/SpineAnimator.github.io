@@ -8,8 +8,8 @@ The PSD converter produces the Spine ZIP. The browser never receives or stores a
 2. The browser calls `POST /api/jobs/{jobId}/handoff` on the same converter Worker. It sends no bearer token and no archive body.
 3. The converter verifies the completed job, caller IP, ZIP signature, size and SHA-256 against the conversion receipt.
 4. The converter sends the ZIP server-to-server through the `SA_AGENT_ORCHESTRATOR` Service Binding.
-5. Orchestrator forwards it to the private Host. The Host independently checks ZIP structure and SHA-256 and returns a receipt.
-6. The browser shows successful handoff only after the receipt matches the downloaded ZIP.
+5. Orchestrator forwards it to the private Host. The Host independently checks ZIP structure and SHA-256, persists the ZIP in private KV storage, reads it back and verifies the stored SHA-256.
+6. The Host returns a receipt only after durable storage succeeds. The browser shows successful handoff only after the receipt matches the downloaded ZIP.
 
 ## Private contract
 
@@ -35,17 +35,24 @@ Successful response:
   "fileName": "source_spine.zip",
   "bytes": 12345,
   "sha256": "…",
+  "storage": "cloudflare-kv",
+  "expiresIn": 86400,
   "receivedAt": "…"
 }
 ```
 
-The Host returns `ARCHIVE_SHA256_MISMATCH` or rejects malformed metadata/ZIPs before acknowledging receipt. The converter returns a handoff failure separately from ZIP download readiness; it never reports successful transfer without a matching receipt.
+The Host returns `ARCHIVE_SHA256_MISMATCH` or rejects malformed metadata/ZIPs before acknowledging receipt. It stores the accepted archive and manifest for 24 hours under the source job ID, and verifies the stored bytes before issuing the receipt.
+
+`GET /v3/import-zip/{sourceJobId}` on the private Host returns the stored ZIP. It requires the private Host Bearer token and rechecks the manifest, ZIP structure and SHA-256 on every read. This route is intended for authenticated SA Agent consumers; it is not browser-facing.
+
+The converter returns a handoff failure separately from ZIP download readiness; it never reports successful transfer without a matching receipt.
 
 ## Deployment requirements
 
 - Bind public Worker `spine-psd-converter` to service `sa-agent-orchestrator` using binding name `SA_AGENT_ORCHESTRATOR`.
 - Set `SA_AGENT_ORCHESTRATOR_TOKEN` as a secret on the public converter Worker.
 - Set the same secret value as `SA_ORCHESTRATOR_ZIP_INGRESS_TOKEN` on the private Orchestrator Worker. The existing `SA_ORCHESTRATOR_INGRESS_TOKEN` remains reserved for the PSD/PSB conversion API.
+- Bind `SA_AGENT_ZIP_ARCHIVES` on the private Host to the dedicated private KV namespace `sa-agent-zip-handoff-production`.
 - Keep `SA_AGENT_HOST_TOKEN` configured only between Orchestrator and Host.
 - Never put any of these values in HTML, JavaScript delivered to browsers, or Git.
 
