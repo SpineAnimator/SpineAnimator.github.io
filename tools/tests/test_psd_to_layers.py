@@ -1,8 +1,12 @@
 import hashlib
 import json
 import os
+import struct
 import sys
 import tempfile
+import zlib
+
+import numpy as np
 import unittest
 import zipfile
 from pathlib import Path
@@ -65,6 +69,18 @@ class FakeGroup(list):
 class FakeDocument(list):
     width = 2
     height = 2
+    color_mode = "RGB"
+
+
+class FakeDeepLayer(FakeLayer):
+    def numpy(self, channel=None, real_mask=True):
+        return np.array([
+            [[1.0, 0.5, 0.0, 0.25], [0.0, 0.25, 0.5, 1.0]],
+            [[0.125, 0.25, 0.375, 0.5], [0.75, 0.875, 1.0, 0.0]],
+        ], dtype=np.float32)
+
+    def topil(self, channel=None, apply_icc=True):
+        raise AssertionError("16-bit layers must use psd-tools NumPy data, not 8-bit PIL conversion")
 
 
 class RawPsdExportTests(unittest.TestCase):
@@ -135,12 +151,41 @@ class RawPsdExportTests(unittest.TestCase):
                 self.assertIn("layers_manifest.json", archive.namelist())
                 self.assertNotIn("composite.png", archive.namelist())
 
-    def test_rejects_non_8_bit_document_instead_of_silently_downsampling(self):
-        document = FakeDocument([FakeLayer("Layer", (0, 0, 0, 255))])
+    def test_exports_16_bit_layer_pixels_to_lossless_rgba16_png(self):
+        document = FakeDocument([FakeDeepLayer("Deep layer", (0, 0, 0, 255))])
         document.depth = 16
         with tempfile.TemporaryDirectory() as temp:
-            with self.assertRaisesRegex(ValueError, "Only 8-bit PSD/PSB"):
-                export_document(document, Path(temp), "sixteen-bit.psd")
+            output = Path(temp)
+            metadata = export_document(document, output, "sixteen-bit.psd")
+            encoded = (output / metadata["layers"][0]["file"]).read_bytes()
+            self.assertEqual(encoded[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+            offset = 8
+            idat = bytearray()
+            bit_depth = color_type = None
+            while offset < len(encoded):
+                length = struct.unpack(">I", encoded[offset:offset + 4])[0]
+                kind = encoded[offset + 4:offset + 8]
+                payload = encoded[offset + 8:offset + 8 + length]
+                if kind == b"IHDR":
+                    bit_depth, color_type = payload[8], payload[9]
+                elif kind == b"IDAT":
+                    idat.extend(payload)
+                offset += 12 + length
+            self.assertEqual(bit_depth, 16)
+            self.assertEqual(color_type, 6)
+            scanline = zlib.decompress(bytes(idat))
+            self.assertEqual(scanline[0], 0)
+            pixels = np.frombuffer(scanline[1:], dtype=">u2").reshape((2, 2, 4))
+            self.assertEqual(pixels[0, 0].tolist(), [65535, 32768, 0, 16384])
+            self.assertEqual(metadata["sourceDepth"], 16)
+            self.assertFalse(metadata["compositing"])
+
+    def test_rejects_32_bit_document_instead_of_clipping_hdr_values(self):
+        document = FakeDocument([FakeLayer("Layer", (0, 0, 0, 255))])
+        document.depth = 32
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "32-bit PSD/PSB"):
+                export_document(document, Path(temp), "thirty-two-bit.psd")
 
     def test_rejects_documents_over_pixel_budget(self):
         document = FakeDocument([])
