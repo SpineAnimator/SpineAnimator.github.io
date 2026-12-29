@@ -21,14 +21,14 @@ test("health reports the active server conversion engine", async () => {
       return jsonResponse({
         service: "spine-psd-converter",
         enabled: true,
-        engine: "ImageMagick + psd-tools"
+        engine: "psd-tools", compositing: false, imageMagick: false
       });
     }
   });
   assert.deepEqual(health, {
     service: "spine-psd-converter",
     enabled: true,
-    engine: "ImageMagick + psd-tools"
+    engine: "psd-tools"
   });
 });
 
@@ -60,7 +60,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
     fetchImpl: async (url, init = {}) => {
       calls.push({ url, method: init.method || "GET" });
       if (url === API + "/health")
-        return jsonResponse({ service: "spine-psd-converter", enabled: true, engine: "ImageMagick + psd-tools" });
+        return jsonResponse({ service: "spine-psd-converter", enabled: true, engine: "psd-tools", compositing: false, imageMagick: false });
       if (url === API + "/api/uploads")
         return jsonResponse({ uploadId: "f".repeat(32), chunkSize: 32, partCount: 2 }, 201);
       if (url === API + "/api/uploads/" + "f".repeat(32) + "/0" ||
@@ -74,7 +74,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
           jobId: "9".repeat(32),
           status: "succeeded",
           result: {
-            engine: "imagemagick+psd-tools",
+            engine: "psd-tools",
             layerCount: 2,
             canvas: { width: 918, height: 657 },
             sha256: "a".repeat(64)
@@ -87,7 +87,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
     }
   });
   assert.equal(result.job.status, "succeeded");
-  assert.equal(result.job.result.engine, "imagemagick+psd-tools");
+  assert.equal(result.job.result.engine, "psd-tools");
   assert.equal(result.bytes.byteLength, zipBytes.byteLength);
   assert.equal(pollCount, 1);
   assert.ok(stages.some(message => /Checking the upload service/.test(message)));
@@ -125,10 +125,10 @@ test("surfaces native server conversion errors as structured failures", async ()
       apiBase: API,
       fetchImpl: async () => jsonResponse({
         jobId: "c".repeat(32), status: "failed",
-        error: { code: "PSD_RENDER_FAILED", message: "ImageMagick could not render this layer." }
+        error: { code: "PSD_LAYER_READ_FAILED", message: "psd-tools could not read this layer's raw pixels." }
       })
     }),
-    error => error.code === "PSD_RENDER_FAILED" && /ImageMagick/.test(error.message)
+    error => error.code === "PSD_LAYER_READ_FAILED" && /psd-tools/.test(error.message)
   );
 });
 

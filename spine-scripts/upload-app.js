@@ -47,18 +47,18 @@
         onProgress(job) {
           const message = job.status === 'queued'
             ? 'Файл принят. Ожидание свободного GitHub runner…'
-            : 'ImageMagick и psd-tools собирают Spine-пакет на сервере…';
+            : 'psd-tools извлекает исходные слои и собирает Spine-пакет…';
           status(message + ' · ' + job.jobId);
         }
       });
       const sha = await digest(result.bytes);
       const receipt = result.job.result;
-      if (!receipt || receipt.engine !== 'imagemagick+psd-tools' ||
+      if (!receipt || receipt.engine !== 'psd-tools' ||
           !/^[a-f0-9]{64}$/i.test(String(receipt.sha256 || '')) ||
           String(receipt.sha256).toLowerCase() !== sha ||
           !Number.isInteger(receipt.layerCount) || receipt.layerCount < 1 ||
           !receipt.canvas || !Number.isInteger(receipt.canvas.width) || !Number.isInteger(receipt.canvas.height)) {
-        throw new Error('Server result did not match the verified ImageMagick + psd-tools Spine package receipt.');
+        throw new Error('Server result did not match the verified psd-tools Spine package receipt.');
       }
       state.downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/zip' }));
       $('download').href = state.downloadUrl;

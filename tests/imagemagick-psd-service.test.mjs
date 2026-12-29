@@ -41,13 +41,16 @@ function env() {
   };
 }
 
-test('health advertises the active ImageMagick + psd-tools conversion engine', async () => {
+test('health advertises direct psd-tools layer extraction', async () => {
   const response = await worker.fetch(req('/health'), env());
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.service, 'spine-psd-converter');
   assert.equal(data.enabled, true);
-  assert.equal(data.engine, 'ImageMagick + psd-tools');
+  assert.equal(data.engine, 'psd-tools');
+  assert.equal(data.compositing, false);
+  assert.equal(data.imageMagick, false);
+  assert.equal(data.layerExport, 'raw-topil-png');
   assert.deepEqual(data.formats, ['psd', 'psb']);
   assert.equal(data.maxUploadBytes, MAX_UPLOAD_BYTES);
 });

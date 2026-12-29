@@ -10,6 +10,7 @@ on:
       - "tools/tests/**"
       - "tests/test_package_psd2spine.py"
       - "tests/imagemagick-psd-service.test.mjs"
+      - "tests/psd-tools-layer-service.test.mjs"
       - "workers/spine-psd-converter/worker.mjs"
       - "spine-scripts/converter-client.js"
       - "spine-scripts/upload-app.js"
@@ -27,7 +28,7 @@ on:
       - "tools/package_psd2spine.py"
       - "tools/tests/**"
       - "tests/test_package_psd2spine.py"
-      - "tests/imagemagick-psd-service.test.mjs"
+      - "tests/psd-tools-layer-service.test.mjs"
       - "workers/spine-psd-converter/worker.mjs"
       - "spine-scripts/converter-client.js"
       - "spine-scripts/upload-app.js"
@@ -52,12 +53,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install ImageMagick and psd-tools
+      - name: Install psd-tools and Pillow
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y imagemagick
-          python -m pip install --disable-pip-version-check 'psd-tools[composite]==1.29.0' Pillow==11.1.0
+          python -m pip install --disable-pip-version-check psd-tools==1.29.0 Pillow==11.1.0
 
       - name: Download pinned real PSD fixture
         run: |
@@ -69,7 +68,7 @@ jobs:
           ACTUAL="$(git hash-object "$FIXTURE")"
           test "$ACTUAL" = "8e5f89d87d7c74e0e4ec59b03a3c64c1938e5a28"
           echo "REAL_PSD_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
-          identify "$FIXTURE[0]"
+          python -c "from psd_tools import PSDImage; p=PSDImage.open('$FIXTURE'); print(p.width, p.height, len(list(p)))"
 
       - name: Test real PSD extraction and Spine ZIP packaging
         run: python -m unittest discover -s tools/tests -v
@@ -78,7 +77,7 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
 
       - name: Test Worker upload and browser client
-        run: node --test tests/imagemagick-psd-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
+        run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
 
       - name: Check JavaScript syntax
         run: |
