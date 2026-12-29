@@ -31,7 +31,7 @@ test('Adobe Photoshop worker accepts direct PSD and PSB uploads through the secu
   assert.match(worker, /availableAt: new Date\(\)\.toISOString\(\)/);
   assert.match(client, /const DEFAULT_TIMEOUT_MS = 45 \* 60 \* 1000/);
   assert.match(worker, /async function completeJob/);
-  assert.match(worker, /body\.engine === "adobe-photoshop-uxp"/);
+  assert.match(worker, /body\.engine !== "adobe-photoshop-uxp"/);
 });
 
 test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and stores private Spine package artifacts', () => {
