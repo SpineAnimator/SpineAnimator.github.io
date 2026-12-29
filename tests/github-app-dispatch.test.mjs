@@ -52,25 +52,18 @@ test('missing GitHub App credentials preserve the five-minute scheduled fallback
 });
 
 
-test('Worker streams completed private GitHub Actions artifact through authenticated proxy', async () => {
+test('Worker streams completed private result chunks from KV without a GitHub App token', async () => {
   const { default: worker } = await import('../workers/spine-psd-converter/worker.mjs');
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', {
-    modulusLength: 2048,
-    publicKeyEncoding: { type: 'spki', format: 'pem' },
-    privateKeyEncoding: { type: 'pkcs1', format: 'pem' }
-  });
   const values = new Map();
   const env = {
     ALLOWED_ORIGIN: 'https://spineanimator.github.io',
-    ALLOWED_REPOSITORY: 'SpineAnimator/SpineAnimator.github.io',
-    GITHUB_APP_ID: '12345',
-    GITHUB_APP_INSTALLATION_ID: '67890',
-    GITHUB_APP_PRIVATE_KEY: privateKey,
     JOBS: {
       async get(key, type) {
         const value = values.get(key);
         if (value === undefined) return null;
-        return type === 'json' ? JSON.parse(value) : value;
+        if (type === 'json') return JSON.parse(value);
+        if (type === 'arrayBuffer') return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+        return value;
       },
       async put(key, value) { values.set(key, value); },
       async delete(key) { values.delete(key); },
@@ -79,29 +72,17 @@ test('Worker streams completed private GitHub Actions artifact through authentic
   };
   const jobId = 'a'.repeat(32);
   values.set('job:' + jobId, JSON.stringify({
-    jobId, status: 'succeeded', resultArtifactId: 98765, resultSha256: 'b'.repeat(64),
-    layerCount: 2, canvas: { width: 64, height: 64 }, engine: 'adobe-photoshop-uxp'
+    jobId, status: 'succeeded', resultPartCount: 2, resultSize: 5,
+    resultSha256: 'b'.repeat(64), layerCount: 2,
+    canvas: { width: 64, height: 64 }, engine: 'adobe-photoshop-uxp'
   }));
-  const calls = [];
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    calls.push({ url: String(url), init });
-    if (String(url).endsWith('/access_tokens'))
-      return new Response(JSON.stringify({ token: 'installation-token' }), { status: 201 });
-    return new Response(Buffer.from([0x50, 0x4b, 0x03, 0x04, ...Buffer.from('private-spine-artifact')]), {
-      status: 200, headers: { 'content-type': 'application/zip' }
-    });
-  };
-  try {
-    const response = await worker.fetch(new Request('https://converter.test/api/jobs/' + jobId + '/download', {
-      headers: { origin: 'https://spineanimator.github.io' }
-    }), env);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('cache-control'), 'private, no-store');
-    assert.equal(calls[1].url, 'https://api.github.com/repos/SpineAnimator/SpineAnimator.github.io/actions/artifacts/98765/zip');
-    assert.equal(calls[1].init.headers.authorization, 'Bearer installation-token');
-    assert.deepEqual([...new Uint8Array(await response.arrayBuffer()).subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  values.set('result:' + jobId + ':part:0', Uint8Array.from([0x50, 0x4b, 0x03]));
+  values.set('result:' + jobId + ':part:1', Uint8Array.from([0x04, 0x01]));
+  const response = await worker.fetch(new Request('https://converter.test/api/jobs/' + jobId + '/download', {
+    headers: { origin: 'https://spineanimator.github.io' }
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(response.headers.get('content-length'), '5');
+  assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [0x50, 0x4b, 0x03, 0x04, 0x01]);
 });
