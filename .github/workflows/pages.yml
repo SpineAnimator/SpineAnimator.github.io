@@ -285,7 +285,7 @@ jobs:
             git cat-file -e "HEAD:$path" || { echo "::error::Missing tracked source: $path"; exit 1; }
           done
           actual_count="$(git ls-tree -r --name-only HEAD | wc -l | tr -d ' ')"
-          test "$actual_count" -eq 86 || { echo "::error::Unexpected tracked source count: $actual_count (expected 83)"; exit 1; }
+          test "$actual_count" -eq 86 || { echo "::error::Unexpected tracked source count: $actual_count (expected 86)"; exit 1; }
           test "$(git ls-files | wc -l)" -eq 86
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
