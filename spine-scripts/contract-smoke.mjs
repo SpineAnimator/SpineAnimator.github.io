@@ -7,13 +7,13 @@ const here=path.dirname(fileURLToPath(import.meta.url));
 const html=fs.readFileSync(path.join(here,'index.html'),'utf8');
 const app=fs.readFileSync(path.join(here,'upload-app.js'),'utf8');
 const client=fs.readFileSync(path.join(here,'converter-client.js'),'utf8');
-const handoff=fs.readFileSync(path.join(here,'sa-handoff.js'),'utf8');
+const handoff=fs.readFileSync(path.join(here,'sa-handoff.js'),'utf8');\nconst agentClient=fs.readFileSync(path.join(here,'sa-agent-client.js'),'utf8');\nconst worker=fs.readFileSync(path.join(here,'../workers/spine-psd-converter/worker.mjs'),'utf8');
 
 assert.ok(html.includes('PSD / PSB → Spine layers'),'mobile PSD upload page is missing');
 assert.ok(html.includes('accept=".psd,.psb,application/octet-stream"'),'file picker must accept PSD and PSB');
 assert.ok(html.includes('iPhone'),'iPhone upload guidance is missing');
 assert.ok(html.includes('upload-app.js'),'automatic upload app must be loaded');
-assert.ok(app.includes("addEventListener('change'"),'file selection must trigger processing automatically');
+assert.ok(app.includes("addEventListener('change'"),'file selection must trigger processing automatically');\nassert.ok(html.includes('id="dropzone"'),'full-page drop zone must exist');\nassert.ok(app.includes("addEventListener('dragover'"),'the page must accept dragover');\nassert.ok(app.includes("addEventListener('drop'"),'dropped PSD/PSB files must trigger conversion');
 assert.ok(app.includes('client.uploadFile(file'),'selected file must upload to the server');
 assert.ok(app.includes("receipt.engine !== 'psd-tools'"),'result must require the psd-tools raw layer export receipt');
 assert.ok(client.includes("health.engine !== 'psd-tools'"),'health check must require the psd-tools engine');
@@ -34,4 +34,4 @@ assert.ok(app.includes("addEventListener('drop'"),'dropzone must process dropped
 assert.ok(app.includes('window.SASpineAgentAPI'),'the public page must expose the documented SA Agent API client');
 assert.ok(app.includes('resultUrl'),'successful conversion must expose a stable ZIP result URL');
 
-console.log(JSON.stringify({ok:true,checks:14,scope:'iPhone PSD/PSB automatic upload'}));
+console.log(JSON.stringify({ok:true,checks:22,scope:'full-page PSD/PSB drag-and-drop plus SA Agent API'}));
