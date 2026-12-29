@@ -57,7 +57,7 @@ class NativePsdExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)
             document = PSDImage.open(source)
-            metadata = export_document(document, output, source.name)
+            metadata = export_document(document, output, source.name, source_path=source)
             self.assertEqual(metadata["engine"], "imagemagick+psd-tools")
             self.assertGreaterEqual(len(metadata["layers"]), 1)
             self.assertTrue((output / "composite.png").is_file())
