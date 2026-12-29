@@ -48,7 +48,7 @@ def _walk_visible_layers(container: Any, hierarchy: list[str] | None = None,
     hierarchy = hierarchy or []
     hierarchy_ids = hierarchy_ids or []
     children = list(container)
-    for source_index in range(len(children) - 1, -1, -1):
+    for source_index in range(len(children)):
         layer = children[source_index]
         if not _is_visible(layer):
             continue
