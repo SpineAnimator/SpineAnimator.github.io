@@ -505,7 +505,7 @@ jobs:
           cp spine-scripts/index.html spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js spine-scripts/sa-agent-client.js spine-scripts/api.html spine-scripts/SA_AGENT_API_V1.md spine-scripts/SA_AGENT_ZIP_HANDOFF_V1.md dist/spine-scripts/
           cp spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js dist/spine-scripts/imac-bridge/
           test -s dist/animation-coverage.js && test -s dist/chat-video-preview.js && test -s dist/layer-effects.js && test -s dist/source-composition.js && test -s dist/psd2spine-archive.js && test -s dist/spine-scripts/converter-client.js && test -s dist/spine-scripts/upload-app.js && test -s dist/spine-scripts/sa-handoff.js && test -s dist/spine-scripts/visibility-policy.js && test -s dist/spine-scripts/sa-agent-client.js && test -s dist/spine-scripts/api.html && test -s dist/spine-scripts/SA_AGENT_API_V1.md && test -s dist/spine-scripts/SA_AGENT_ZIP_HANDOFF_V1.md && test -s dist/spine-scripts/imac-bridge/client.js && test -s dist/spine-scripts/imac-bridge/spine-geometry.js
-          test "$(find dist -type f | wc -l)" -eq 26 || { actual="$(find dist -type f | wc -l)"; echo "::error::Unexpected Pages artifact file count: $actual (expected 26)"; exit 1; }
+          test "$(find dist -type f | wc -l)" -eq 27 || { actual="$(find dist -type f | wc -l)"; echo "::error::Unexpected Pages artifact file count: $actual (expected 27)"; exit 1; }
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.
