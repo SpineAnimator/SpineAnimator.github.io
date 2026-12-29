@@ -454,6 +454,65 @@ async function downloadUploadedSource(request, env, jobId) {
   });
 }
 
+async function createAdobeSourceUrl(request, env, jobId) {
+  await verifyGithubOidc(request, env);
+  if (!/^[a-f0-9]{32}$/.test(jobId))
+    return Response.json({ error: "JOB_ID_INVALID" }, { status: 400 });
+  const job = await getJob(env, jobId);
+  if (!job || job.status !== "processing" || !job.sourceUploadId)
+    return Response.json({ error: "SOURCE_NOT_AVAILABLE" }, { status: 404 });
+  const upload = await getUpload(env, job.sourceUploadId);
+  if (!upload || upload.status !== "queued")
+    return Response.json({ error: "UPLOAD_NOT_AVAILABLE" }, { status: 404 });
+  const token = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
+  job.adobeSourceToken = token;
+  await env.JOBS.put("adobe-source:" + token, JSON.stringify({ jobId }), { expirationTtl: 60 * 60 });
+  await saveJob(env, job);
+  return Response.json({
+    url: new URL("/internal/adobe-source/" + token, request.url).href,
+    expiresInSeconds: 3600
+  }, { status: 200, headers: { "cache-control": "no-store" } });
+}
+
+async function downloadAdobeSource(env, token) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token))
+    return new Response("Not found", { status: 404 });
+  const grant = await env.JOBS.get("adobe-source:" + token, "json");
+  if (!grant?.jobId) return new Response("Not found", { status: 404 });
+  const job = await getJob(env, grant.jobId);
+  if (!job || job.status !== "processing" || job.adobeSourceToken !== token || !job.sourceUploadId)
+    return new Response("Not found", { status: 404 });
+  const upload = await getUpload(env, job.sourceUploadId);
+  if (!upload || upload.status !== "queued")
+    return new Response("Not found", { status: 404 });
+  let index = 0;
+  const stream = new ReadableStream({
+    async pull(controller) {
+      if (index >= upload.partCount) {
+        controller.close();
+        return;
+      }
+      try {
+        const bytes = await env.JOBS.get(uploadPartKey(upload.uploadId, index), "arrayBuffer");
+        if (!bytes) throw new Error("UPLOAD_PART_MISSING_" + index);
+        controller.enqueue(new Uint8Array(bytes));
+        index++;
+      } catch (error) {
+        controller.error(error);
+      }
+    }
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "content-type": "application/octet-stream",
+      "content-length": String(upload.size),
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    }
+  });
+}
+
 async function cleanupUploadedSource(request, env) {
   await verifyGithubOidc(request, env);
   const body = await request.json();
@@ -463,6 +522,8 @@ async function cleanupUploadedSource(request, env) {
   const job = await getJob(env, jobId);
   if (!job) return Response.json({ error: "JOB_NOT_FOUND" }, { status: 404 });
   const uploadId = job.sourceUploadId;
+  if (job.adobeSourceToken) await env.JOBS.delete("adobe-source:" + job.adobeSourceToken);
+  delete job.adobeSourceToken;
   await deleteUploadData(env, uploadId);
   delete job.sourceUploadId;
   delete job.sourceFileName;
@@ -582,6 +643,8 @@ async function failJob(request, env) {
   const message = String(body.error?.message || "Photoshop conversion failed.").replace(/[\r\n\t]/g, " ").slice(0, 300);
   job.status = "failed";
   job.error = { code, message };
+  if (job.adobeSourceToken) await env.JOBS.delete("adobe-source:" + job.adobeSourceToken);
+  delete job.adobeSourceToken;
   await deleteUploadData(env, job.sourceUploadId);
   delete job.sourceUploadId;
   delete job.sourceFileName;
@@ -653,6 +716,14 @@ export default {
     const downloadMatch = url.pathname.match(/^\/api\/jobs\/([a-f0-9]{32})\/download$/);
     if (request.method === "GET" && downloadMatch)
       return downloadJob(request, env, downloadMatch[1], origin);
+    const adobeSourceUrlMatch = url.pathname.match(/^\/internal\/adobe-source-url\/([a-f0-9]{32})$/);
+    if (request.method === "POST" && adobeSourceUrlMatch) {
+      try { return await createAdobeSourceUrl(request, env, adobeSourceUrlMatch[1]); }
+      catch (error) { return Response.json({ error: String(error.message || error) }, { status: 401 }); }
+    }
+    const adobeSourceMatch = url.pathname.match(/^\/internal\/adobe-source\/([A-Za-z0-9_-]{43})$/);
+    if (request.method === "GET" && adobeSourceMatch)
+      return await downloadAdobeSource(env, adobeSourceMatch[1]);
     const internalSourceMatch = url.pathname.match(/^\/internal\/source\/([a-f0-9]{32})$/);
     if (request.method === "GET" && internalSourceMatch) {
       try { return await downloadUploadedSource(request, env, internalSourceMatch[1]); }
