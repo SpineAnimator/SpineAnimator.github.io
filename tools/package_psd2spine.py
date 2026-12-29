@@ -52,7 +52,7 @@ def compose_layers(canvas_size: tuple[int, int], layers: list[dict[str, Any]]) -
 
 def compare_composition(actual: Image.Image, expected: Image.Image) -> dict[str, float]:
     if actual.size != expected.size:
-        fail("Photoshop composite dimensions do not match the PSD canvas.")
+        fail("ImageMagick composite dimensions do not match the PSD canvas.")
     difference = ImageChops.difference(actual, expected)
     mean_error = sum(ImageStat.Stat(difference).mean) / (4 * 255)
     channels = difference.split()
@@ -157,7 +157,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
     if not metadata_path.is_file() or not composite_path.is_file():
         fail("Native PSD renderer output must include metadata.json and composite.png.")
     metadata = json.loads(metadata_path.read_text("utf-8"))
-    if metadata.get("schema") != "symbiotyc.psd-tools-export.v1":
+    if metadata.get("schema") != "symbiotyc.imagemagick-psd-tools-export.v1":
         fail("Unexpected native PSD renderer metadata schema.")
     canvas = metadata.get("canvas") or {}
     width, height = int(canvas.get("width", 0)), int(canvas.get("height", 0))
@@ -253,7 +253,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
             "sha256": digest,
             "duplicateOf": duplicate_of,
             "overlaps": overlaps,
-            "rasterizedBy": "psd-tools",
+            "rasterizedBy": "ImageMagick",
         }
         prepared.append({"file": image_path, "bounds": bounds, **item})
         manifest_layers.append(item)
@@ -289,7 +289,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
         "source": {
             "name": str(metadata.get("sourceName") or "source.psd"),
             "sha256": source_sha256 or None,
-            "engine": "psd-tools",
+            "engine": "imagemagick+psd-tools",
             "canvas": {"width": width, "height": height},
         },
         "spine": "4.3.26",
@@ -301,7 +301,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
             "minimumRequiredParity": minimum_parity,
             "passed": True,
             "sourceCompositeCompared": True,
-            "layerStylesAndMasks": "rendered by psd-tools; unsupported effects may differ",
+            "layerStylesAndMasks": "parsed by psd-tools and rasterized by ImageMagick; unsupported effects are rejected by composition parity",
         },
     }
     validation = {
