@@ -81,7 +81,8 @@ jobs:
       - name: Test psd-tools raw layer exporter client and Worker
         run: |
           node --check spine-scripts/converter-client.js
-          node --check spine-scripts/upload-app.js\n          node --check spine-scripts/sa-agent-client.js
+          node --check spine-scripts/upload-app.js
+          node --check spine-scripts/sa-agent-client.js
           node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/sa-agent-client.test.mjs workers/spine-psd-converter/tests/agent-api-auth.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs
           node --check app.js
           node --check spine-scripts/upload-app.js
@@ -467,7 +468,8 @@ jobs:
           test "$(git ls-files | wc -l)" -eq 79 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
           test -s index.html && test -s app.js
           grep -Fq '<span class="version">v.1.5.1</span>' index.html || { echo "::error::Expected authoritative public source version v1.5.1"; exit 1; }
-          grep -Fq 'src="./converter-client.js' spine-scripts/index.html || { echo "::error::Missing converter client on the dedicated PSD upload page"; exit 1; }\n          grep -Fq 'api.html' spine-scripts/index.html || { echo "::error::Missing SA Agent API documentation link"; exit 1; }
+          grep -Fq 'src="./converter-client.js' spine-scripts/index.html || { echo "::error::Missing converter client on the dedicated PSD upload page"; exit 1; }
+          grep -Fq 'api.html' spine-scripts/index.html || { echo "::error::Missing SA Agent API documentation link"; exit 1; }
           grep -Fq 'src="./app.js' index.html || { echo "::error::Missing audited app.js reference"; exit 1; }
           grep -Fq 'async function requestAIPlan(body, source)' app.js || { echo "::error::Missing strict AI planner validation"; exit 1; }
           grep -Fq 'async function parsePSD2JSON(buffer)' app.js || { echo "::error::Missing PSD2JSON source importer"; exit 1; }
@@ -551,7 +553,8 @@ jobs:
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'PSD / PSB → Spine layers' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'accept=".psd,.psb,application/octet-stream"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'upload-app.js' "$RUNNER_TEMP/published-spine-scripts.html" || return 1\n            grep -Fq 'api.html' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'upload-app.js' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'api.html' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'direct psd-tools layer extraction' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'Spine 4.3.26 JSON, atlas' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             if grep -niE 'ag-psd|photopea.com|Adobe Photoshop|Photoshop UXP' "$RUNNER_TEMP/published-spine-scripts.html"; then return 1; fi
@@ -569,7 +572,11 @@ jobs:
               grep -Fq "<loc>${route}</loc>" "$RUNNER_TEMP/published-sitemap.xml" || return 1
             done
             test "$(grep -c '<loc>' "$RUNNER_TEMP/published-sitemap.xml")" -eq 3 || return 1
-            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/api.html?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-agent-api.html" || return 1\n            grep -Fq 'SA Agent PSD/PSB API v1' "$RUNNER_TEMP/published-sa-agent-api.html" || return 1\n            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/sa-agent-client.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-agent-client.js" || return 1\n            grep -Fq 'createAgentPsdClient' "$RUNNER_TEMP/published-sa-agent-client.js" || return 1\n            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/visibility-policy.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-visibility-policy.js" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/api.html?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-agent-api.html" || return 1
+            grep -Fq 'SA Agent PSD/PSB API v1' "$RUNNER_TEMP/published-sa-agent-api.html" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/sa-agent-client.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-agent-client.js" || return 1
+            grep -Fq 'createAgentPsdClient' "$RUNNER_TEMP/published-sa-agent-client.js" || return 1
+            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/visibility-policy.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-visibility-policy.js" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/sa-handoff.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-handoff.js" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/imac-bridge/client.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-imac-bridge-client.js" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/imac-bridge/spine-geometry.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-imac-bridge-geometry.js" || return 1
