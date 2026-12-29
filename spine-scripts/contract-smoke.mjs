@@ -15,10 +15,10 @@ assert.ok(html.includes('iPhone'),'iPhone upload guidance is missing');
 assert.ok(html.includes('upload-app.js'),'automatic upload app must be loaded');
 assert.ok(app.includes("addEventListener('change'"),'file selection must trigger processing automatically');
 assert.ok(app.includes('client.uploadFile(file'),'selected file must upload to the server');
-assert.ok(app.includes("receipt.engine !== 'adobe-photoshop-uxp'"),'result must require the native Adobe Photoshop receipt');
+assert.ok(app.includes("receipt.engine !== 'imagemagick+psd-tools'"),'result must require the ImageMagick + psd-tools server receipt');
 assert.ok(client.includes('async function uploadFile(file, options)'),'chunked upload client is missing');
 assert.ok(client.includes('/api/uploads/'),'chunked upload endpoint is missing');
-assert.ok(client.includes('pollJob(createdJob.jobId'),'upload must wait for server processing');
+assert.ok(client.includes('pollJob(queued.jobId'),'upload must wait for server processing');
 assert.ok(handoff.includes('symbiotyc.sa.source.v1'),'existing SA source handoff contract must remain intact');
 assert.doesNotMatch(html+app,/ag-psd|agPsd|readPsd|photopea\.com/i,'browser PSD parser and Photopea must not load on the primary route');
 
