@@ -21,7 +21,7 @@ try{
   const request=route.request(),u=new URL(request.url()),method=request.method();
   if(method==='OPTIONS') return route.fulfill({status:204,headers:cors,body:''});
   if(u.pathname==='/health'&&method==='GET')
-   return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({service:'spine-psd-converter',enabled:true,engine:'ImageMagick'})});
+   return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({service:'spine-psd-converter',enabled:true,engine:'Adobe Photoshop UXP'})});
   if(u.pathname==='/api/uploads'&&method==='POST')
    return route.fulfill({status:201,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({uploadId,chunkSize:32,partCount:2})});
   if(u.pathname.startsWith('/api/uploads/'+uploadId+'/')&&method==='PUT'){
@@ -32,7 +32,7 @@ try{
    return route.fulfill({status:202,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({jobId,status:'queued'})});
   if(u.pathname==='/api/jobs/'+jobId&&method==='GET')
    return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({
-    jobId,status:'succeeded',result:{engine:'imagemagick-psd',layerCount:2,canvas:{width:918,height:657},sha256:zipSha}
+    jobId,status:'succeeded',result:{engine:'adobe-photoshop-uxp',layerCount:2,canvas:{width:918,height:657},sha256:zipSha}
    })});
   if(u.pathname==='/api/jobs/'+jobId+'/download'&&method==='GET')
    return route.fulfill({status:200,headers:{...cors,'content-type':'application/zip'},body:zip});
@@ -48,9 +48,9 @@ try{
  assert.equal(Buffer.concat(uploaded).length,64);
  assert.equal(Buffer.concat(uploaded).subarray(0,4).toString('ascii'),'8BPS');
  assert.equal(await page.locator('#format').textContent(),'PSB');
- assert.equal(await page.locator('#download').getAttribute('download'),'large-art_layers.zip');
+ assert.equal(await page.locator('#download').getAttribute('download'),'large-art_spine.zip');
  assert.equal(await page.locator('#download').isVisible(),true);
  assert.deepEqual(errors,[]);
- console.log('IPHONE_PSB_AUTO_UPLOAD_E2E_PASS '+JSON.stringify({chunks:uploaded.length,bytes:64,zipBytes:zip.length}));
+ console.log('IPHONE_PSB_AUTO_UPLOAD_SPINE_PACKAGE_E2E_PASS '+JSON.stringify({chunks:uploaded.length,bytes:64,zipBytes:zip.length}));
  await context.close();
 }finally{await browser.close();}
