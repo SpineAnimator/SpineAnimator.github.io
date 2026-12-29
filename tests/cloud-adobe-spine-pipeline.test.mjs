@@ -40,3 +40,13 @@ test('worker advertises the Adobe Photoshop UXP engine and requires composition 
   assert.match(worker, /internal\/adobe-source\//);
   assert.match(worker, /adobe-source:/);
 });
+
+
+test('Pages deployment rejects stale ImageMagick UI and verifies the native Photoshop Spine package route', () => {
+  const workflow = read('.github/workflows/pages.yml');
+  assert.match(workflow, /grep -Fq 'Adobe Photoshop UXP'/);
+  assert.match(workflow, /grep -Fq 'Spine 4\.3\.26 JSON, atlas/);
+  assert.match(workflow, /receipt\.engine !== 'adobe-photoshop-uxp'/);
+  assert.match(workflow, /_spine\\.zip|_spine\.zip/);
+  assert.match(workflow, /ImageMagick/);
+});
