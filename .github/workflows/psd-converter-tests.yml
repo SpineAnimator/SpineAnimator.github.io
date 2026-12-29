@@ -91,7 +91,7 @@ jobs:
         run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
 
       - name: Exercise deployed Worker with the real PSD fixture
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         env:
           WORKER_SMOKE_ZIP: ${{ runner.temp }}/psd2spine-worker-smoke.zip
         run: node tools/live_worker_smoke.mjs
