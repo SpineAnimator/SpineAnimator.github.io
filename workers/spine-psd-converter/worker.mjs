@@ -289,6 +289,8 @@ async function dispatchRunnerWorkflow(env) {
 }
 
 async function createUpload(request, env, origin) {
+  if (env.ADOBE_API_ENABLED !== "true")
+    return responseJson({ error: { code: "ADOBE_API_NOT_CONFIGURED", message: "Cloud Photoshop conversion is not enabled yet." } }, 503, origin);
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED", message: "Use the official Spine Animator site." } }, 403, origin);
   let body;
@@ -698,7 +700,7 @@ export default {
       }
     });
     if (request.method === "GET" && url.pathname === "/health") {
-      return responseJson({ service: "spine-psd-converter", enabled: env.ADOBE_PHOTOSHOP_ENABLED !== "false", engine: "Adobe Photoshop UXP", formats: ["psd", "psb"], uploadMode: "chunked-kv", maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
+      return responseJson({ service: "spine-psd-converter", enabled: env.ADOBE_API_ENABLED === "true", engine: "Adobe Photoshop UXP", formats: ["psd", "psb"], uploadMode: "chunked-kv", maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
     }
     if (request.method === "POST" && url.pathname === "/api/uploads")
       return createUpload(request, env, origin);
