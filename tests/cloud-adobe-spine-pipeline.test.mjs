@@ -31,9 +31,10 @@ test('worker advertises the Adobe Photoshop UXP engine and requires composition 
   const worker = read('workers/spine-psd-converter/worker.mjs');
   assert.match(worker, /engine: "Adobe Photoshop UXP"/);
   assert.match(worker, /body\.engine !== "adobe-photoshop-uxp"/);
-  assert.match(worker, /resultArtifactId: artifactId/);
-  assert.match(worker, /async function getGithubInstallationToken/);
-  assert.doesNotMatch(worker, /job\.resultUrl/);
+  assert.match(worker, /resultPartKey\(jobId, index\)/);
+  assert.match(worker, /async function storeResultPart/);
+  assert.match(worker, /resultPartCount/);
+  assert.doesNotMatch(worker, /resultArtifactId|job\.resultUrl/);
   assert.match(worker, /body\.compositionParity < 0\.95/);
   assert.match(worker, /async function createAdobeSourceUrl/);
   assert.match(worker, /internal\/adobe-source\//);
