@@ -405,6 +405,7 @@ jobs:
           if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js psd2json-import.js animation-coverage.js layer-effects.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js; then
             echo "::error::Potential private credentials in public Pages"; exit 1
           fi
+          mkdir -p dist/Spine-Mask-Tool dist/spine-scripts/imac-bridge
           cp index.html app.js planner-client.js psd2json-import.js psd2spine-archive.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
           cp spine-scripts/index.html spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js dist/spine-scripts/
