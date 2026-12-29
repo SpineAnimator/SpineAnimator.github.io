@@ -14,6 +14,7 @@ permissions:
   id-token: write
 
 # The Worker drains uploads every five minutes, offset from the hour to reduce GitHub schedule contention; App dispatch remains the fast path.
+# A push to this workflow is also an explicit queue-drain fallback when the GitHub App dispatch is unavailable.
 concurrency:
   group: spine-native-psd-queue
   cancel-in-progress: false
