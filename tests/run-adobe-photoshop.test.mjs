@@ -28,6 +28,13 @@ test('accepts only public HTTPS PSD source URLs', () => {
   assert.throws(() => validateSourceUrl('https://example.com/not-a-psd.png'), /unsupported/i);
 });
 
+test('accepts only one-hour tokenized private Worker URLs as a PSD source', () => {
+  const url = 'https://spine-psd-converter.spine-animator-f8692224.workers.dev/internal/adobe-source/' + 'A'.repeat(43);
+  assert.equal(validateSourceUrl(url), url);
+  assert.throws(() => validateSourceUrl('https://spine-psd-converter.spine-animator-f8692224.workers.dev/internal/adobe-source/not-a-token'), /unsupported/i);
+  assert.throws(() => validateSourceUrl('https://evil.example/internal/adobe-source/' + 'A'.repeat(43)), /unsupported/i);
+});
+
 test('only polls the official Photoshop API v2 job status endpoint', () => {
   assert.equal(validateStatusUrl('https://photoshop-api.adobe.io/v2/status/job-123'),
     'https://photoshop-api.adobe.io/v2/status/job-123');
