@@ -29,7 +29,7 @@ test('Adobe Photoshop worker accepts direct PSD and PSB uploads through the secu
   assert.match(worker, /formats: \["psd", "psb"\]/);
   assert.match(worker, /const UPLOAD_CHUNK_BYTES = 2 \* 1024 \* 1024/);
   assert.match(worker, /availableAt: new Date\(\)\.toISOString\(\)/);
-  assert.match(client, /const DEFAULT_TIMEOUT_MS = 10 \* 60 \* 1000/);
+  assert.match(client, /const DEFAULT_TIMEOUT_MS = 45 \* 60 \* 1000/);
   assert.match(worker, /async function completeJob/);
   assert.match(worker, /body\.engine === "adobe-photoshop-uxp"/);
 });
@@ -41,7 +41,7 @@ test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and publishes 
   assert.match(workflow, /timeout-minutes: 2/);
   assert.match(workflow, /timeout-minutes: 5/);
   const worker = read('workers/spine-psd-converter/worker.mjs');
-  assert.match(worker, /const staleBefore = Date\.now\(\) - 5 \* 60 \* 1000/);
+  assert.match(worker, /const staleBefore = Date\.now\(\) - 50 \* 60 \* 1000/);
   assert.match(workflow, /event_name == 'push'/);
   assert.match(workflow, /tools\/package_psd2spine\.py/);
   assert.doesNotMatch(workflow, /unittest discover -s tests/);
