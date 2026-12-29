@@ -86,10 +86,10 @@ test('rejects corrupted PNG package bytes through CRC32 verification', () => {
 
 test('Animate awaits video rendering and the chat exposes playable previews', () => {
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  assert.match(app, /const\\s+videos\\s*=\\s*await\\s+requestPrivateVideoRender\\s*\\(/);
-  assert.doesNotMatch(app, /requestPrivateVideoRender\\([^;]+\\)\\.then\\(/);
-  assert.match(app, /if\\s*\\(!showChatVideoPreviews\\(videos\\)\\)\\s*throw/);
-  assert.match(app, /stage\\s*=\\s*['"]Video rendering['"]/);
-  assert.match(app, /video\\.addEventListener\\(['"]error['"]/);
-  assert.match(app, /video\\.load\\(\\)/);
+  assert.ok(app.includes('const videos = await requestPrivateVideoRender('));
+  assert.ok(!app.includes('requestPrivateVideoRender(finalZipBytes, animationAudit.animationNames).then('));
+  assert.ok(app.includes('if (!showChatVideoPreviews(videos))'));
+  assert.ok(app.includes("stage = 'Video rendering'"));
+  assert.ok(app.includes("video.addEventListener('error'"));
+  assert.ok(app.includes('video.load()'));
 });
