@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 
 const require = createRequire(import.meta.url);
 const converter = require("../spine-scripts/converter-client.js");
@@ -80,30 +79,22 @@ assert.deepEqual(manifest.source.canvas, receipt.canvas);
 const imageEntries = entries.filter(name => /^images\/layer-\d{4}\.png$/.test(name));
 assert.equal(imageEntries.length, manifest.layerCount, "every visible layer must have one PNG");
 const layerByPath = new Map(manifest.layers.map(layer => [layer.path, layer]));
-const imageMagickTemp = mkdtempSync(join(tmpdir(), "psd-worker-imagemagick-"));
-try {
-  for (let index = 0; index < imageEntries.length; index++) {
-    const entry = imageEntries[index];
-    const layer = layerByPath.get(entry);
-    assert.ok(layer, "PNG must have a matching layer record: " + entry);
-    const bytes = execFileSync("unzip", ["-p", zipPath, entry], { encoding: "buffer" });
-    assert.equal(sha256(bytes), layer.sha256, "PNG bytes changed in the ZIP: " + entry);
-    const pngPath = join(imageMagickTemp, index + ".png");
-    writeFileSync(pngPath, bytes);
-    const dimensions = execFileSync("identify", ["-format", "%w %h", pngPath], { encoding: "utf8" })
-      .trim().split(/\s+/).map(Number);
-    assert.deepEqual(dimensions, [layer.bounds.width, layer.bounds.height],
-      "ImageMagick dimensions must match original PSD layer bounds: " + entry);
-  }
-} finally {
-  rmSync(imageMagickTemp, { recursive: true, force: true });
+for (const entry of imageEntries) {
+  const layer = layerByPath.get(entry);
+  assert.ok(layer, "PNG must have a matching layer record: " + entry);
+  const bytes = execFileSync("unzip", ["-p", zipPath, entry], { encoding: "buffer" });
+  assert.equal(sha256(bytes), layer.sha256, "PNG bytes changed in the ZIP: " + entry);
+  assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "Layer payload must be a PNG: " + entry);
+  const dimensions = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  assert.deepEqual(dimensions, [layer.bounds.width, layer.bounds.height],
+    "PNG IHDR dimensions must match original PSD layer bounds: " + entry);
 }
 
 console.log("LIVE_WORKER_REAL_PSD_TO_SPINE_PASS", JSON.stringify({
   engine: receipt.engine,
   layers: receipt.layerCount,
   canvas: receipt.canvas,
-  imageMagickVerifiedPngs: imageEntries.length,
+  pngIhdrVerifiedPngs: imageEntries.length,
   zipBytes: result.bytes.byteLength,
   sourceSha256
 }));
