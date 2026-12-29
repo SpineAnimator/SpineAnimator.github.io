@@ -675,6 +675,40 @@
   let chatStatusBubble = null;
   let chatResultBubble = null;
   let chatVideoBubble = null;
+  function chatAppend(text, kind) {
+    const value = String(text || '').trim();
+    if (!value || !chatHistory) return null;
+    // Attaching a source must not collapse the welcome block before the
+    // user's next pointer gesture; that layout shift can move Animate mid-click.
+    if (kind !== 'attachment') {
+      document.body.classList.add('has-chat-content');
+      if (chatWelcome) chatWelcome.hidden = true;
+    }
+    const node = document.createElement('div');
+    node.className = kind === 'attachment' ? 'chat-attachment-message' :
+      kind === 'assistant' ? 'chat-assistant-message' : 'chat-user-message';
+    node.textContent = value;
+    chatHistory.appendChild(node);
+    // Appending a source attachment must not smooth-scroll the viewport: that moves
+    // the composer under an in-flight pointer gesture and can drop the Animate click.
+    if (kind !== 'attachment') node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return node;
+  }
+  const chatPrompt = $('prompt');
+  const chatCreate = $('create');
+  const chatFile = $('file');
+  const chatUrl = $('url');
+  const chatStatus = $('status');
+  const chatDownload = $('download');
+  let lastChatPrompt = '';
+  let lastChatSubmittedAt = 0;
+  function clearChatResult() {
+    if (chatResultBubble) { chatResultBubble.remove(); chatResultBubble = null; }
+    if (chatVideoBubble) { chatVideoBubble.remove(); chatVideoBubble = null; }
+    const sourcePreview = $('preview');
+    if (sourcePreview) sourcePreview.hidden = false;
+    if (chatStatusBubble) { chatStatusBubble.remove(); chatStatusBubble = null; }
+  }
   function showChatVideoPreviews(detail) {
     if (!window.SpineChatVideoPreview || typeof window.SpineChatVideoPreview.render !== 'function')
       return false;
