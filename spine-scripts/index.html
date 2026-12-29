@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101114">
-<meta name="description" content="Upload PSD or PSB from iPhone, iPad or desktop. Automatic server-side ImageMagick layer extraction with transparent PNGs and a manifest ZIP.">
+<meta name="description" content="Upload PSD or PSB from iPhone, iPad or desktop. Native Adobe Photoshop UXP rendering and automatic Spine 4.3.26 JSON, atlas and images package generation.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Spine Animator">
-<meta property="og:title" content="PSD / PSB → Spine Layers — Spine Animator">
+<meta property="og:title" content="PSD / PSB → Spine Package — Spine Animator">
 <meta property="og:description" content="Upload PSD or PSB from iPhone and automatically extract transparent layers on the server.">
 <meta property="og:url" content="https://spineanimator.github.io/spine-scripts/">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="PSD / PSB → Spine Layers — Spine Animator">
-<meta name="twitter:description" content="Mobile PSD/PSB upload and automatic ImageMagick layer extraction.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Spine Animator PSD/PSB Layer Extractor","url":"https://spineanimator.github.io/spine-scripts/","description":"Mobile PSD and PSB upload with automatic server-side layer extraction.","applicationCategory":"MultimediaApplication","operatingSystem":"Web browser","browserRequirements":"Modern mobile or desktop browser","featureList":["iPhone PSD/PSB upload","Automatic ImageMagick extraction","Transparent PNG layers","layers_manifest.json"]}</script>
+<meta name="twitter:description" content="Mobile PSD/PSB upload and native Adobe Photoshop UXP to Spine conversion.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Spine Animator PSD/PSB to Spine Converter","url":"https://spineanimator.github.io/spine-scripts/","description":"Mobile PSD/PSB upload with automatic server-side Photoshop rendering and Spine package generation.","applicationCategory":"MultimediaApplication","operatingSystem":"Web browser","browserRequirements":"Modern mobile or desktop browser","featureList":["iPhone PSD/PSB upload","Native Adobe Photoshop UXP rendering","Spine 4.3.26 JSON and atlas","images/ asset package"]}</script>
 <link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">
 <title>PSD / PSB → Spine Layers — Spine Animator</title>
 <style>
@@ -45,7 +45,7 @@ progress{width:100%;height:8px;accent-color:#ff7b24}
 footer{font-size:11px;color:#858791;text-align:center;margin-top:24px}
 @media(max-width:420px){.panel{padding:15px}.upload{padding:22px 12px}}
 </style>
-<script defer src="./converter-client.js?v=20261228e"></script>
+<script defer src="./converter-client.js?v=20261229a"></script>
 <script defer src="./upload-app.js?v=20261228e"></script>
 </head>
 <body>
@@ -53,7 +53,7 @@ footer{font-size:11px;color:#858791;text-align:center;margin-top:24px}
 <nav><a href="../">← Spine Animator</a><a href="../Spine-Mask-Tool/">Spine Mask Tool</a></nav>
 <div class="eyebrow">Automatic PSD / PSB processing</div>
 <h1>PSD / PSB → Spine layers</h1>
-<p>Выберите PSD или PSB прямо из приложения «Файлы» на iPhone. После получения файл автоматически отправляется на сервер: извлечение отдельных прозрачных PNG, анализ слоёв и сборка ZIP.</p>
+<p>Выберите PSD или PSB прямо из приложения «Файлы» на iPhone. Сервер запускает Adobe Photoshop UXP, растрирует эффекты и маски и собирает Spine 4.3.26 JSON, atlas и images ZIP.</p>
 <section class="panel">
 <label class="upload" for="file">
 <strong>Выбрать PSD / PSB</strong>
@@ -65,16 +65,16 @@ footer{font-size:11px;color:#858791;text-align:center;margin-top:24px}
 <div id="status" class="status" role="status" aria-live="polite">Ожидается файл. Обработка начнётся автоматически после выбора.</div>
 <div id="result" hidden>
 <div class="metrics">
-<div class="metric"><small>Extracted layers</small><strong id="layers">—</strong></div>
+<div class="metric"><small>Spine layers</small><strong id="layers">—</strong></div>
 <div class="metric"><small>Canvas</small><strong id="canvas">—</strong></div>
 <div class="metric"><small>Source format</small><strong id="format">—</strong></div>
-<div class="metric"><small>Engine</small><strong>ImageMagick</strong></div>
+<div class="metric"><small>Engine</small><strong>Adobe Photoshop UXP</strong></div>
 </div>
-<a id="download" class="download" hidden>Download layers ZIP</a>
+<a id="download" class="download" hidden>Download Spine ZIP</a>
 </div>
 </section>
-<p class="note">Весь разбор выполняется на сервере; браузер только передаёт исходный файл. ZIP содержит отдельные PNG, composite_preview.png и layers_manifest.json. Исходник хранится во временном закрытом хранилище и удаляется после получения задания обработчиком.</p>
-<footer>Spine Animator · Free GitHub Actions runner · ImageMagick</footer>
+<p class="note">Обработка выполняется на сервере; браузер только передаёт исходный файл. ZIP содержит skeleton.json, skeleton.atlas, images/, метаданные и результат проверки композиции. Исходник хранится в закрытом временном хранилище и удаляется после обработки.</p>
+<footer>Spine Animator · Free GitHub Actions runner · Adobe Photoshop UXP</footer>
 </main>
 </body>
 </html>
