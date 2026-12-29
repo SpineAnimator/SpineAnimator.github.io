@@ -41,7 +41,14 @@ try{
  const response=await page.goto(url,{waitUntil:'domcontentloaded'});
  assert.equal(response.status(),200);
  assert.equal(await page.locator('#file').getAttribute('accept'),'.psd,.psb,application/octet-stream');
- await page.locator('#file').setInputFiles({name:'large-art.psb',mimeType:'application/octet-stream',buffer:source});
+ await page.evaluate(bytes=>{
+  const transfer=new DataTransfer();
+  transfer.items.add(new File([bytes],'large-art.psb',{type:'application/octet-stream'}));
+  for(const type of ['dragenter','dragover','drop']){
+   const event=new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:transfer});
+   document.dispatchEvent(event);
+  }
+ },Array.from(source));
  await page.waitForFunction(()=>document.querySelector('#result')?.hidden===false&&
   document.querySelector('#layers')?.textContent==='2',{},{timeout:20000});
  assert.equal(uploaded.length,2);
@@ -49,8 +56,8 @@ try{
  assert.equal(Buffer.concat(uploaded).subarray(0,4).toString('ascii'),'8BPS');
  assert.equal(await page.locator('#format').textContent(),'PSB');
  assert.equal(await page.locator('#download').getAttribute('download'),'large-art_spine.zip');
- assert.equal(await page.locator('#download').isVisible(),true);
+ assert.equal(await page.locator('#download').isVisible(),true);\n assert.equal(await page.locator('#result-url').isVisible(),true);\n assert.equal(await page.locator('#result-url').getAttribute('href'),api+'/api/jobs/'+jobId+'/download');
  assert.deepEqual(errors,[]);
- console.log('IPHONE_PSB_AUTO_UPLOAD_SPINE_PACKAGE_E2E_PASS '+JSON.stringify({chunks:uploaded.length,bytes:64,zipBytes:zip.length}));
+ console.log('IPHONE_PSB_FULL_PAGE_DROP_AUTO_UPLOAD_SPINE_PACKAGE_E2E_PASS '+JSON.stringify({chunks:uploaded.length,bytes:64,zipBytes:zip.length}));
  await context.close();
 }finally{await browser.close();}
