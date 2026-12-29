@@ -153,6 +153,43 @@ class RawPsdExportTests(unittest.TestCase):
                 self.assertIn("layers_manifest.json", archive.namelist())
                 self.assertNotIn("composite.png", archive.namelist())
 
+    @unittest.skipUnless(os.environ.get("REAL_PSD_16_FIXTURE"), "real 16-bit PSD fixture is not configured")
+    def test_exports_real_16_bit_psd_to_lossless_png16_spine_zip(self):
+        from psd_tools import PSDImage
+        source = Path(os.environ["REAL_PSD_16_FIXTURE"])
+        document = PSDImage.open(source)
+        self.assertEqual(document.depth, 16)
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            metadata = export_document(document, output, source.name)
+            self.assertEqual(metadata["sourceDepth"], 16)
+            self.assertEqual(metadata["pngBitDepth"], 16)
+            self.assertGreaterEqual(metadata["layerCount"], 1)
+            for layer in metadata["layers"]:
+                image_path = output / layer["file"]
+                self.assertTrue(image_path.is_file())
+                with Image.open(image_path) as image:
+                    self.assertEqual(image.size, (layer["width"], layer["height"]))
+                if shutil.which("identify"):
+                    image_depth = subprocess.check_output(
+                        ["identify", "-format", "%z", str(image_path)], text=True
+                    )
+                    self.assertEqual(int(image_depth), 16)
+            source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+            archive_path = output / "real-16bit-psd-spine.zip"
+            manifest = package(output, archive_path, source_hash)
+            self.assertTrue(manifest["validation"]["passed"])
+            with zipfile.ZipFile(archive_path) as archive:
+                self.assertIsNone(archive.testzip())
+                names = archive.namelist()
+                self.assertIn("skeleton.json", names)
+                self.assertIn("skeleton.atlas", names)
+                self.assertIn("layers_manifest.json", names)
+                self.assertEqual(
+                    len([name for name in names if name.startswith("images/") and name.endswith(".png")]),
+                    metadata["layerCount"],
+                )
+
     def test_exports_16_bit_layer_pixels_to_lossless_rgba16_png(self):
         document = FakeDocument([FakeDeepLayer("Deep layer", (0, 0, 0, 255))])
         document.depth = 16
