@@ -30,7 +30,10 @@ test('browser upload accepts only verified native Photoshop Spine packages', () 
 test('worker advertises the Adobe Photoshop UXP engine and requires composition parity', () => {
   const worker = read('workers/spine-psd-converter/worker.mjs');
   assert.match(worker, /engine: "Adobe Photoshop UXP"/);
-  assert.match(worker, /body\.engine === "adobe-photoshop-uxp"/);
+  assert.match(worker, /body\.engine !== "adobe-photoshop-uxp"/);
+  assert.match(worker, /resultArtifactId: artifactId/);
+  assert.match(worker, /async function getGithubInstallationToken/);
+  assert.doesNotMatch(worker, /job\.resultUrl/);
   assert.match(worker, /body\.compositionParity < 0\.95/);
   assert.match(worker, /async function createAdobeSourceUrl/);
   assert.match(worker, /internal\/adobe-source\//);
