@@ -88,8 +88,8 @@ test('Worker streams completed private GitHub Actions artifact through authentic
     calls.push({ url: String(url), init });
     if (String(url).endsWith('/access_tokens'))
       return new Response(JSON.stringify({ token: 'installation-token' }), { status: 201 });
-    return new Response(Buffer.from('PK\\u0003\\u0004private-spine-artifact'), {
-      status: 200, headers: { 'content-type': 'application/zip', 'content-length': '27' }
+    return new Response(Buffer.from([0x50, 0x4b, 0x03, 0x04, ...Buffer.from('private-spine-artifact')]), {
+      status: 200, headers: { 'content-type': 'application/zip' }
     });
   };
   try {
@@ -100,7 +100,7 @@ test('Worker streams completed private GitHub Actions artifact through authentic
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     assert.equal(calls[1].url, 'https://api.github.com/repos/SpineAnimator/SpineAnimator.github.io/actions/artifacts/98765/zip');
     assert.equal(calls[1].init.headers.authorization, 'Bearer installation-token');
-    assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0, 4).toString('binary'), 'PK\\u0003\\u0004');
+    assert.deepEqual([...new Uint8Array(await response.arrayBuffer()).subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
   } finally {
     globalThis.fetch = originalFetch;
   }
