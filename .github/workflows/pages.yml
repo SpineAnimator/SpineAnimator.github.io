@@ -579,10 +579,13 @@ jobs:
         shell: bash
         timeout-minutes: 5
         env:
-          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-live-e2e/node_modules/playwright/index.mjs
           SPINE38_TEST_URL: https://spineanimator.github.io/spine-scripts/
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mask-live-e2e"
+          npm install --prefix "$RUNNER_TEMP/mask-live-e2e" --no-audit --no-fund --silent playwright@1.56.1
+          "$RUNNER_TEMP/mask-live-e2e/node_modules/.bin/playwright" install chromium
           CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           export CHROME_PATH
           node --input-type=module <<'NODE'
