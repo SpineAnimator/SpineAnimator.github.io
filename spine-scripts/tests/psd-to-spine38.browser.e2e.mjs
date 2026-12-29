@@ -56,7 +56,9 @@ try{
  assert.equal(Buffer.concat(uploaded).subarray(0,4).toString('ascii'),'8BPS');
  assert.equal(await page.locator('#format').textContent(),'PSB');
  assert.equal(await page.locator('#download').getAttribute('download'),'large-art_spine.zip');
- assert.equal(await page.locator('#download').isVisible(),true);\n assert.equal(await page.locator('#result-url').isVisible(),true);\n assert.equal(await page.locator('#result-url').getAttribute('href'),api+'/api/jobs/'+jobId+'/download');
+ assert.equal(await page.locator('#download').isVisible(),true);
+ assert.equal(await page.locator('#result-url').isVisible(),true);
+ assert.equal(await page.locator('#result-url').getAttribute('href'),api+'/api/jobs/'+jobId+'/download');
  assert.deepEqual(errors,[]);
  console.log('IPHONE_PSB_FULL_PAGE_DROP_AUTO_UPLOAD_SPINE_PACKAGE_E2E_PASS '+JSON.stringify({chunks:uploaded.length,bytes:64,zipBytes:zip.length}));
  await context.close();
