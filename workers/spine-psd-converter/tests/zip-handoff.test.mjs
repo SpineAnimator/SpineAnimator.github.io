@@ -75,7 +75,7 @@ test("health confirms the server-only Orchestrator binding and ZIP ingress readi
   const { env } = environment();
   env.SA_AGENT_ORCHESTRATOR = { fetch: async request => {
     assert.equal(new URL(request.url).pathname, "/health");
-    return Response.json({ ok:true, zipIngressConfigured:true, hostBindingConfigured:true, hostCredentialConfigured:true });
+    return Response.json({ ok:true, zipIngressConfigured:true, hostBindingConfigured:true, hostCredentialConfigured:true, zipHostBindingConfigured:true });
   }};
   const response = await worker.fetch(new Request("https://converter.example/health", {
     headers:{origin:ORIGIN}
@@ -88,7 +88,7 @@ test("health confirms the server-only Orchestrator binding and ZIP ingress readi
 test("health fails closed when Orchestrator ZIP ingress is not configured", async () => {
   const { env } = environment();
   env.SA_AGENT_ORCHESTRATOR = { fetch: async () =>
-    Response.json({ ok:true, zipIngressConfigured:false, hostBindingConfigured:true, hostCredentialConfigured:true })
+    Response.json({ ok:true, zipIngressConfigured:false, hostBindingConfigured:true, hostCredentialConfigured:true, zipHostBindingConfigured:true })
   };
   const response = await worker.fetch(new Request("https://converter.example/health", {
     headers:{origin:ORIGIN}
