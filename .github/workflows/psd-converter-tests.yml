@@ -81,21 +81,6 @@ jobs:
           echo "REAL_PSD_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
           python -c "from psd_tools import PSDImage; p=PSDImage.open('$FIXTURE'); print(p.width, p.height, len(list(p)))"
 
-      - name: Test real PSD extraction and Spine ZIP packaging
-        run: python -m unittest discover -s tools/tests -v
-
-      - name: Test Spine package validation
-        run: python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
-
-      - name: Test Worker upload and browser client
-        run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
-
-      - name: Exercise deployed Worker with the real PSD fixture
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          WORKER_SMOKE_ZIP: ${{ runner.temp }}/psd2spine-worker-smoke.zip
-        run: node tools/live_worker_smoke.mjs
-
       - name: Download pinned real 16-bit PSD fixture
         run: |
           set -euo pipefail
@@ -112,6 +97,21 @@ jobs:
           print(f"REAL_16BIT_PSD_FIXTURE_READY depth={psd.depth} layers={len(list(psd))}")
           PY
           echo "REAL_PSD_16_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
+
+      - name: Test real PSD extraction and Spine ZIP packaging
+        run: python -m unittest discover -s tools/tests -v
+
+      - name: Test Spine package validation
+        run: python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
+
+      - name: Test Worker upload and browser client
+        run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
+
+      - name: Exercise deployed Worker with the real PSD fixture
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          WORKER_SMOKE_ZIP: ${{ runner.temp }}/psd2spine-worker-smoke.zip
+        run: node tools/live_worker_smoke.mjs
 
       - name: Check JavaScript syntax
         run: |
