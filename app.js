@@ -62,6 +62,105 @@
       throw error;
     } finally { clearTimeout(timeout); }
   }
+  function createIdempotencyKey() {
+    if (!globalThis.crypto || typeof globalThis.crypto.getRandomValues !== 'function')
+      throw Error('Secure random job IDs are unavailable in this browser.');
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+    return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' +
+      hex.slice(16, 20) + '-' + hex.slice(20);
+  }
+  const waitFor = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function requestNativeFinalZip(exportBody) {
+    const jobId = createIdempotencyKey();
+    const startUrl = EXPORTER + '/api/build';
+    const startInit = { method: 'POST', headers: {
+      'content-type': 'application/json', 'idempotency-key': jobId
+    }, body: exportBody };
+    let started;
+    try {
+      started = await fetchLimited(startUrl, startInit, 200 * 1024 * 1024,
+        'Native Spine 4.3.26 job submission', 5 * 60 * 1000);
+    } catch (error) {
+      if (error?.code !== 'NETWORK_ERROR' && error?.code !== 'NETWORK_TIMEOUT' && !(error?.status >= 500))
+        throw error;
+      await waitFor(2000);
+      started = await fetchLimited(startUrl, startInit, 200 * 1024 * 1024,
+        'Native Spine 4.3.26 job submission retry', 5 * 60 * 1000);
+    }
+    if (started.response.status === 200 &&
+        /^application\\/zip/i.test(started.response.headers.get('content-type') || ''))
+      return started.bytes;
+    if (started.response.status !== 202) throw Error('Native Spine finalizer did not return an asynchronous job.');
+    const job = JSON.parse(new TextDecoder().decode(started.bytes));
+    if (job.jobId !== jobId || typeof job.statusUrl !== 'string')
+      throw Error('Native Spine finalizer returned an invalid job receipt.');
+    const statusUrl = new URL(job.statusUrl, EXPORTER).href;
+    const deadline = Date.now() + 40 * 60 * 1000;
+    let pollDelay = Math.max(5000, Math.min(30000, Number(job.pollAfterMs) || 10000));
+    let lastStatus = '';
+    while (Date.now() < deadline) {
+      await waitFor(pollDelay);
+      let polled;
+      try {
+        polled = await fetchLimited(statusUrl, { method: 'GET' }, 1024 * 1024,
+          'Native Spine 4.3.26 queue status', 60000);
+      } catch (error) {
+        if (error?.code === 'NETWORK_ERROR' || error?.code === 'NETWORK_TIMEOUT' ||
+            error?.status >= 500 || error?.status === 429) {
+          pollDelay = Math.max(5000, Math.min(30000, error?.retryAfterMs || pollDelay * 1.5));
+          message('Native Spine Editor 4.3.26: reconnecting to the private queue…');
+          continue;
+        }
+        throw error;
+      }
+      const status = JSON.parse(new TextDecoder().decode(polled.bytes));
+      if (polled.response.status === 202) {
+        if (status.status === 'failed') throw Error('Native Spine Editor failed: ' + (status.error || 'unknown error'));
+        const label = String(status.status || 'queued');
+        if (label !== lastStatus) {
+          message('Native Spine Editor 4.3.26: ' + label + '.');
+          lastStatus = label;
+        }
+        pollDelay = Math.max(5000, Math.min(30000, Number(status.pollAfterMs) || pollDelay));
+        continue;
+      }
+      if (status.status !== 'ready' || typeof status.resultUrl !== 'string')
+        throw Error('Native Spine finalizer returned an invalid ready receipt.');
+      const resultUrl = new URL(status.resultUrl, EXPORTER).href;
+      let result;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          result = await fetchLimited(resultUrl, { method: 'GET' }, 200 * 1024 * 1024,
+            'Native Spine verified final ZIP', 2 * 60 * 1000);
+          break;
+        } catch (error) {
+          if (attempt === 2 || !(error?.code === 'NETWORK_ERROR' || error?.code === 'NETWORK_TIMEOUT' || error?.status >= 500))
+            throw error;
+          await waitFor(2000 * (attempt + 1));
+        }
+      }
+      if (!/^application\\/zip/i.test(result.response.headers.get('content-type') || ''))
+        throw Error('Native Spine result endpoint returned a non-ZIP response.');
+      const signature = new Uint8Array(result.bytes, 0, 4);
+      if (signature.length < 4 || signature[0] !== 80 || signature[1] !== 75 ||
+          signature[2] !== 3 || signature[3] !== 4)
+        throw Error('Native Spine result ZIP signature is invalid.');
+      try {
+        await fetchLimited(new URL('/api/build-ack', EXPORTER).href, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jobId })
+        }, 1024 * 1024, 'Native Spine job acknowledgement', 15000);
+      } catch (cleanupError) {
+        console.warn('Native Spine job cleanup will expire automatically:', cleanupError?.message || cleanupError);
+      }
+      message('Spine Editor 4.3.26 verified the native project. Final ZIP is ready.');
+      return result.bytes;
+    }
+    throw Error('Native Spine Editor 4.3.26 job exceeded the 40-minute processing window.');
+  }
   const PLAN_API = 'https://spine-plan-api.spine-animator-f8692224.workers.dev';
   async function fetchPlannerWithRetry(body) {
     const client = globalThis.SpinePlannerClient;
@@ -628,10 +727,7 @@
       if (exportBody.length > 19 * 1024 * 1024) throw Error('Export payload is too large');
       stage = 'Spine Editor 4.3.26 native round-trip';
       message('Creating the native .spine project in Spine Editor 4.3.26 and verifying import/export…');
-      const result = await fetchLimited(EXPORTER + '/api/build', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: exportBody
-      }, 200 * 1024 * 1024, 'Native Spine 4.3.26 finalizer', 45 * 60 * 1000);
-      const finalZipBytes = result.bytes;
+      const finalZipBytes = await requestNativeFinalZip(exportBody);
       const sig = new Uint8Array(finalZipBytes, 0, 4);
       if (sig.length < 4 || sig[0] !== 80 || sig[1] !== 75 || sig[2] !== 3 || sig[3] !== 4)
         throw Error('Server did not return a valid ZIP header');
