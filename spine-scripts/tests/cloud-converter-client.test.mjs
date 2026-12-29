@@ -60,7 +60,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
     apiBase: API,
     onStage: message => stages.push(message),
     fetchImpl: async (url, init = {}) => {
-      calls.push({ url, method: init.method || "GET" });
+      calls.push({ url, method: init.method || "GET", headers: new Headers(init.headers || {}) });
       if (url === API + "/health")
         return jsonResponse({ service: "spine-psd-converter", enabled: true, engine: "psd-tools", compositing: false, imageMagick: false });
       if (url === API + "/api/uploads")
@@ -105,6 +105,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
   assert.equal(calls.at(-2).url, API + "/api/jobs/" + "9".repeat(32) + "/download");
   assert.equal(calls.at(-1).url, API + "/api/jobs/" + "9".repeat(32) + "/handoff");
   assert.equal(calls.at(-1).method, "POST");
+  assert.equal(calls.at(-1).headers.has("authorization"), false, "browser handoff must not carry a SA Agent token");
 });
 
 test("polls queued jobs until the server reports success", async () => {
@@ -195,4 +196,12 @@ test("fails fast when the health endpoint does not respond", async () => {
     error => error.code === "NETWORK_TIMEOUT" && /health/i.test(error.message)
   );
   assert.ok(Date.now() - started < 1000, "health timeout should be bounded");
+});
+
+test("browser-delivered converter client contains no private SA Agent credential", async () => {
+  const fs = await import("node:fs/promises");
+  const clientSource = await fs.readFile(new URL("../converter-client.js", import.meta.url), "utf8");
+  const pageSource = await fs.readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(clientSource, /SA_AGENT_ORCHESTRATOR_TOKEN|SA_ORCHESTRATOR_ZIP_INGRESS_TOKEN|SA_AGENT_HOST_TOKEN/);
+  assert.doesNotMatch(pageSource, /SA_AGENT_ORCHESTRATOR_TOKEN|SA_ORCHESTRATOR_ZIP_INGRESS_TOKEN|SA_AGENT_HOST_TOKEN/);
 });
