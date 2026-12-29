@@ -30,8 +30,17 @@ const file = {
 };
 
 console.log("Submitting pinned real PSD fixture to the production Worker.");
+const fetchWithSiteOrigin = (url, init = {}) => fetch(url, {
+  ...init,
+  headers: {
+    ...(init.headers || {}),
+    origin: "https://spineanimator.github.io"
+  }
+});
+
 const result = await converter.uploadFile(file, {
   apiBase,
+  fetchImpl: fetchWithSiteOrigin,
   timeoutMs: 12 * 60 * 1000,
   requestTimeoutMs: 30000,
   onStage: message => console.log("PSD_WORKER_STAGE", message)
