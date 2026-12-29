@@ -463,9 +463,13 @@ jobs:
             grep -Fq 'PSD / PSB → Spine layers' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'accept=".psd,.psb,application/octet-stream"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'upload-app.js' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            if grep -niE 'ag-psd|photopea.com' "$RUNNER_TEMP/published-spine-scripts.html"; then return 1; fi
+            grep -Fq 'Adobe Photoshop UXP' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'Spine 4.3.26 JSON, atlas' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            if grep -niE 'ag-psd|photopea.com|ImageMagick' "$RUNNER_TEMP/published-spine-scripts.html"; then return 1; fi
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/upload-app.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-upload-app.js" || return 1
             grep -Fq 'client.uploadFile(file' "$RUNNER_TEMP/published-upload-app.js" || return 1
+            grep -Fq "receipt.engine !== 'adobe-photoshop-uxp'" "$RUNNER_TEMP/published-upload-app.js" || return 1
+            grep -Fq "'_spine.zip'" "$RUNNER_TEMP/published-upload-app.js" || return 1
             grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/cloud-psd-to-spine43/?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-cloud-converter.html" || return 1
             grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
