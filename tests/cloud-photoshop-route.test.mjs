@@ -19,40 +19,40 @@ test('primary Spine Scripts page uses a mobile file picker and no browser PSD pa
   assert.doesNotMatch(html + app, /ag-psd|agPsd|readPsd|photopea\.com/i);
 });
 
-test('ImageMagick worker accepts direct PSD and PSB uploads independently of Adobe credentials', () => {
+test('Adobe Photoshop worker accepts direct PSD and PSB uploads through the secure queue', () => {
   const client = read('spine-scripts/converter-client.js');
   const worker = read('workers/spine-psd-converter/worker.mjs');
   const upload = worker.slice(worker.indexOf('async function createUpload'), worker.indexOf('async function uploadPart'));
   assert.ok(upload.includes('(psd|psb'));
   assert.doesNotMatch(upload, /ADOBE_API_ENABLED/);
-  assert.match(worker, /engine: "ImageMagick"/);
+  assert.match(worker, /engine: "Adobe Photoshop UXP"/);
   assert.match(worker, /formats: \["psd", "psb"\]/);
   assert.match(worker, /const UPLOAD_CHUNK_BYTES = 2 \* 1024 \* 1024/);
   assert.match(worker, /availableAt: new Date\(\)\.toISOString\(\)/);
   assert.match(client, /const DEFAULT_TIMEOUT_MS = 10 \* 60 \* 1000/);
   assert.match(worker, /async function completeJob/);
-  assert.match(worker, /body\.engine === "imagemagick-psd"/);
+  assert.match(worker, /body\.engine === "adobe-photoshop-uxp"/);
 });
 
-test('free Ubuntu workflow claims, extracts, publishes and completes queued uploads', () => {
+test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and publishes validated Spine packages', () => {
   const workflow = read('.github/workflows/psd-to-spine.yml');
   assert.match(workflow, /runs-on: ubuntu-24\.04/);
-  assert.match(workflow, /sudo apt-get install -y --no-install-recommends imagemagick/);
+  assert.match(workflow, /scripts\/run-adobe-photoshop\.mjs/);
   assert.match(workflow, /timeout-minutes: 2/);
   assert.match(workflow, /timeout-minutes: 5/);
   const worker = read('workers/spine-psd-converter/worker.mjs');
   assert.match(worker, /const staleBefore = Date\.now\(\) - 5 \* 60 \* 1000/);
   assert.match(workflow, /event_name == 'push'/);
-  assert.match(workflow, /tools\/imagemagick_psd_extractor\.py/);
+  assert.match(workflow, /tools\/package_psd2spine\.py/);
   assert.doesNotMatch(workflow, /unittest discover -s tests/);
   assert.match(workflow, /id-token: write/);
   assert.match(workflow, /\/internal\/claim/);
   assert.match(workflow, /\/internal\/source\/\$JOB_ID/);
   assert.match(workflow, /\/internal\/cleanup/);
   assert.match(workflow, /\/internal\/complete/);
-  assert.match(workflow, /engine:'imagemagick-psd'/);
+  assert.match(workflow, /engine:'adobe-photoshop-uxp'/);
   assert.match(workflow, /gh release create/);
-  assert.doesNotMatch(workflow, /ADOBE_CLIENT_ID|ADOBE_CLIENT_SECRET|run-adobe-photoshop/);
+  assert.match(workflow, /ADOBE_CLIENT_ID/);\n  assert.match(workflow, /ADOBE_CLIENT_SECRET/);
 });
 
 test('extractor supports both PSD and PSB and records layer alpha statistics', () => {
