@@ -44,7 +44,7 @@ class NativePsdExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)
             metadata = export_document(
-                FakeDocument([top, hidden, bottom]), output, "sample.psd"
+                FakeDocument([bottom, hidden, top]), output, "sample.psd"
             )
             self.assertEqual([item["name"] for item in metadata["layers"]], ["Bottom", "Top"])
             self.assertEqual(metadata["schema"], "symbiotyc.imagemagick-psd-tools-export.v1")
