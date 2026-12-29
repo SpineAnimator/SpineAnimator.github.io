@@ -11,7 +11,7 @@ const SHA=createHash('sha256').update(ZIP).digest('hex');
 
 function environment({expectedSha=SHA,token=TOKEN,orchestratorStatus=200}={}) {
   const job={
-    jobId:JOB_ID,status:'succeeded',sourceFileName:'source.psd',
+    jobId:JOB_ID,status:'succeeded',sourceUploadId:'b'.repeat(32),sourceFileName:'source.psd',
     resultPartCount:1,resultSize:ZIP.byteLength,resultSha256:expectedSha,
     ip:'203.0.113.7'
   };
@@ -29,6 +29,7 @@ function environment({expectedSha=SHA,token=TOKEN,orchestratorStatus=200}={}) {
     JOBS:{
       get:async(key,type)=>{
         if(key==='job:'+JOB_ID)return type==='json'?job:null;
+        if(key==='upload:'+'b'.repeat(32))return type==='json'?{uploadId:'b'.repeat(32),ip:'203.0.113.7',fileName:'source.psd'}:null;
         if(key==='result:'+JOB_ID+':part:0')return type==='arrayBuffer'?ZIP.buffer.slice(0):null;
         return null;
       },
