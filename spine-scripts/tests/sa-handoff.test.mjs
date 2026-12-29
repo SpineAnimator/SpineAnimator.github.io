@@ -54,9 +54,9 @@ test('SA source envelope rejects a hidden attachment even if it is selected',asy
 
 test('SA source envelope requires a matching psd-tools conversion receipt',async()=>{
  const missing=input();delete missing.conversionReceipt;
- await assert.rejects(createSourceEnvelope(missing),/server-side ImageMagick \+ psd-tools conversion receipt/);
+ await assert.rejects(createSourceEnvelope(missing),/server-side psd-tools conversion receipt/);
  const wrongEngine=input();wrongEngine.conversionReceipt.engine='legacy-engine';
- await assert.rejects(createSourceEnvelope(wrongEngine),/server-side ImageMagick \+ psd-tools conversion receipt/);
+ await assert.rejects(createSourceEnvelope(wrongEngine),/server-side psd-tools conversion receipt/);
  const wrongHash=input();wrongHash.conversionReceipt.sourceSha256='0'.repeat(64);
  await assert.rejects(createSourceEnvelope(wrongHash),/source SHA-256/);
  const lowParity=input();lowParity.conversionReceipt.compositionParity=0.8;
