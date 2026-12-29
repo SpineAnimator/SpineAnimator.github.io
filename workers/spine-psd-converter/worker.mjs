@@ -3,8 +3,6 @@ const RATE_WINDOW_SECONDS = 60 * 60;
 const MAX_JOBS_PER_IP = 5;
 const MAX_UPLOAD_BYTES = 90 * 1024 * 1024;
 const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
-const ALLOWED_RESULT_PREFIX = "https://github.com/SpineAnimator/SpineAnimator.github.io/releases/download/psd2spine-";
-const ALLOWED_RESULT_SUFFIX = "/psd2spine-source.zip";
 let jwksCache = { expiresAt: 0, keys: [] };
 
 function responseJson(data, status, origin) {
@@ -246,27 +244,33 @@ async function createGithubAppJwt(env) {
   return unsigned + "." + base64UrlEncode(signature);
 }
 
-async function dispatchRunnerWorkflow(env) {
+async function getGithubInstallationToken(env) {
   const installationId = String(env.GITHUB_APP_INSTALLATION_ID || "");
-  if (!/^\d+$/.test(installationId) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY)
+  if (!/^\\d+$/.test(installationId))
+    throw new Error("GITHUB_APP_INSTALLATION_NOT_CONFIGURED");
+  const jwt = await createGithubAppJwt(env);
+  const headers = {
+    accept: "application/vnd.github+json",
+    "content-type": "application/json",
+    "x-github-api-version": "2022-11-28",
+    "user-agent": "SpineAnimator-PSD-Runner"
+  };
+  const response = await fetch(
+    "https://api.github.com/app/installations/" + installationId + "/access_tokens",
+    { method: "POST", headers: { ...headers, authorization: "Bearer " + jwt }, body: "{}", signal: AbortSignal.timeout(5000) }
+  );
+  if (!response.ok) throw new Error("GITHUB_APP_TOKEN_HTTP_" + response.status);
+  const body = await response.json();
+  if (typeof body.token !== "string" || !body.token)
+    throw new Error("GITHUB_APP_TOKEN_INVALID");
+  return body.token;
+}
+
+async function dispatchRunnerWorkflow(env) {
+  if (!env.GITHUB_APP_INSTALLATION_ID || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY)
     return { dispatched: false, reason: "github_app_not_configured" };
   try {
-    const jwt = await createGithubAppJwt(env);
-    const headers = {
-      accept: "application/vnd.github+json",
-      "content-type": "application/json",
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "SpineAnimator-PSD-Runner"
-    };
-    const tokenResponse = await fetch(
-      "https://api.github.com/app/installations/" + installationId + "/access_tokens",
-      { method: "POST", headers: { ...headers, authorization: "Bearer " + jwt }, body: "{}", signal: AbortSignal.timeout(5000) }
-    );
-    if (!tokenResponse.ok)
-      return { dispatched: false, reason: "github_app_token_http_" + tokenResponse.status };
-    const tokenBody = await tokenResponse.json();
-    if (typeof tokenBody.token !== "string" || !tokenBody.token)
-      return { dispatched: false, reason: "github_app_token_invalid" };
+    const token = await getGithubInstallationToken(env);
     const repository = String(env.ALLOWED_REPOSITORY || "");
     if (repository !== "SpineAnimator/SpineAnimator.github.io")
       return { dispatched: false, reason: "github_repository_not_allowed" };
@@ -274,7 +278,13 @@ async function dispatchRunnerWorkflow(env) {
       "https://api.github.com/repos/" + repository + "/actions/workflows/psd-to-spine.yml/dispatches",
       {
         method: "POST",
-        headers: { ...headers, authorization: "Bearer " + tokenBody.token },
+        headers: {
+          accept: "application/vnd.github+json",
+          "content-type": "application/json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "SpineAnimator-PSD-Runner",
+          authorization: "Bearer " + token
+        },
         body: JSON.stringify({ ref: "main" }),
         signal: AbortSignal.timeout(5000)
       }
@@ -609,26 +619,24 @@ async function completeJob(request, env) {
   if (!/^[a-f0-9]{32}$/.test(jobId)) return Response.json({ error: "JOB_ID_INVALID" }, { status: 400 });
   const job = await getJob(env, jobId);
   if (!job || job.status !== "processing") return Response.json({ error: "JOB_NOT_PROCESSING" }, { status: 409 });
-  const expected = ALLOWED_RESULT_PREFIX + jobId + ALLOWED_RESULT_SUFFIX;
-  const imageMagick = body.engine === "imagemagick-psd";
-  const adobePhotoshop = body.engine === "adobe-photoshop-uxp";
-  if ((!imageMagick && !adobePhotoshop) || body.resultUrl !== expected || !/^[a-f0-9]{64}$/i.test(String(body.sourceSha256 || "")) ||
+  const artifactId = Number(body.artifactId);
+  if (body.engine !== "adobe-photoshop-uxp" || !Number.isSafeInteger(artifactId) || artifactId < 1 ||
+      !/^[a-f0-9]{64}$/i.test(String(body.sourceSha256 || "")) ||
       !/^[a-f0-9]{64}$/i.test(String(body.resultSha256 || "")) ||
       !Number.isInteger(body.layerCount) || body.layerCount < 1 || body.layerCount > 250 ||
       !body.canvas || !Number.isInteger(body.canvas.width) || !Number.isInteger(body.canvas.height) ||
-      (imageMagick ? (body.compositionParity !== undefined && body.compositionParity !== null) :
-        (!Number.isFinite(body.compositionParity) || body.compositionParity < 0.95))) {
+      !Number.isFinite(body.compositionParity) || body.compositionParity < 0.95) {
     return Response.json({ error: "JOB_RESULT_VALIDATION_FAILED" }, { status: 400 });
   }
   Object.assign(job, {
     status: "succeeded",
-    engine: adobePhotoshop ? "adobe-photoshop-uxp" : "imagemagick-psd",
-    resultUrl: body.resultUrl,
+    engine: "adobe-photoshop-uxp",
+    resultArtifactId: artifactId,
     sourceSha256: body.sourceSha256,
     resultSha256: body.resultSha256,
     layerCount: body.layerCount,
     canvas: body.canvas,
-    ...(Number.isFinite(body.compositionParity) ? { compositionParity: body.compositionParity } : {})
+    compositionParity: body.compositionParity
   });
   await saveJob(env, job);
   return Response.json({ jobId, status: job.status }, { status: 200 });
@@ -666,9 +674,27 @@ async function downloadJob(request, env, jobId, origin) {
   if (!/^[a-f0-9]{32}$/.test(jobId)) return responseJson({ error: { code: "JOB_ID_INVALID" } }, 400, origin);
   const job = await getJob(env, jobId);
   if (!job) return responseJson({ error: { code: "JOB_NOT_FOUND" } }, 404, origin);
-  if (job.status !== "succeeded" || !job.resultUrl)
+  if (job.status !== "succeeded" || !Number.isSafeInteger(job.resultArtifactId))
     return responseJson({ error: { code: "RESULT_NOT_READY" } }, 409, origin);
-  const result = await fetch(job.resultUrl, { method: "GET", redirect: "follow" });
+  let token;
+  try { token = await getGithubInstallationToken(env); }
+  catch { return responseJson({ error: { code: "RESULT_AUTH_FAILED" } }, 502, origin); }
+  const repository = String(env.ALLOWED_REPOSITORY || "");
+  if (repository !== "SpineAnimator/SpineAnimator.github.io")
+    return responseJson({ error: { code: "RESULT_REPOSITORY_REJECTED" } }, 502, origin);
+  const result = await fetch(
+    "https://api.github.com/repos/" + repository + "/actions/artifacts/" + job.resultArtifactId + "/zip",
+    {
+      method: "GET",
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: "Bearer " + token,
+        "x-github-api-version": "2022-11-28",
+        "user-agent": "SpineAnimator-PSD-Runner"
+      },
+      redirect: "follow"
+    }
+  );
   if (!result.ok) return responseJson({ error: { code: "RESULT_DOWNLOAD_FAILED" } }, 502, origin);
   const headers = new Headers({
     "content-type": "application/zip",
