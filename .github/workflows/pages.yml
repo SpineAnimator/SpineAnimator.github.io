@@ -579,7 +579,7 @@ jobs:
         shell: bash
         timeout-minutes: 5
         env:
-          PLAYWRIGHT_MODULE: ${{ runner.temp }}/spine-scripts-converter-e2e/node_modules/playwright/index.mjs
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-tool-e2e/node_modules/playwright/index.mjs
           SPINE38_TEST_URL: https://spineanimator.github.io/spine-scripts/
         run: |
           set -euo pipefail
