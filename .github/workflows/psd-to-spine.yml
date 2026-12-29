@@ -185,7 +185,7 @@ jobs:
           import { createHash } from 'node:crypto';
           const file = process.env.RESULT_FILE;
           const size = (await stat(file)).size;
-          const chunkSize = 2 * 1024 * 1024;
+          const chunkSize = 20 * 1024 * 1024;
           if (!Number.isSafeInteger(size) || size < 1 || size > 250 * 1024 * 1024) throw new Error('RESULT_SIZE_LIMIT');
           const handle = await open(file, 'r');
           const hash = createHash('sha256');
