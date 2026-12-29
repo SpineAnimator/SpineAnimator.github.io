@@ -1,12 +1,18 @@
+import hashlib
 import json
 import os
+import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PIL import Image
 
 from psd_to_layers import export_document
+from package_psd2spine import package
 
 
 class FakeLayer:
@@ -64,6 +70,17 @@ class NativePsdExportTests(unittest.TestCase):
             self.assertTrue((output / "metadata.json").is_file())
             for layer in metadata["layers"]:
                 self.assertTrue((output / layer["file"]).is_file())
+
+            source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
+            archive_path = output / "real-psd-spine.zip"
+            manifest = package(output, archive_path, source_sha256)
+            self.assertTrue(manifest["validation"]["passed"])
+            self.assertGreaterEqual(manifest["validation"]["compositionParity"], 0.95)
+            with zipfile.ZipFile(archive_path) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertIn("skeleton.json", archive.namelist())
+                self.assertIn("skeleton.atlas", archive.namelist())
+                self.assertIn("layers_manifest.json", archive.namelist())
 
     def test_rejects_documents_over_pixel_budget(self):
         document = FakeDocument([])
