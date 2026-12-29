@@ -73,7 +73,7 @@ footer{font-size:11px;color:#858791;text-align:center;margin-top:24px}
 <a id="download" class="download" hidden>Download Spine ZIP</a>
 </div>
 </section>
-<p class="note">Обработка выполняется на сервере; браузер только передаёт исходный файл. ZIP содержит skeleton.json, skeleton.atlas, images/, метаданные и исходные PNG-слои, маски и полные метаданные. Исходник хранится в закрытом временном хранилище и удаляется после обработки.</p>
+<p class="note">Браузер только загружает файл. Сервер сохраняет отдельные исходные PNG-слои без композитинга, обрезки и эффектов; исходная альфа сохраняется, opacity и расположение записываются в Spine JSON, маски идут отдельными PNG. Ограничения: 8-bit PSD/PSB, до 90 MiB, 25 Мп и 250 видимых растровых слоёв. Скрытые слои пропускаются. 16/32-bit файлы отклоняются, чтобы не терять точность.</p>
 <footer>Spine Animator · Free GitHub Actions runner · psd-tools</footer>
 </main>
 </body>
