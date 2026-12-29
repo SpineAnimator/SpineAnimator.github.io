@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/psb-cloud-smoke.yml"
+      - ".github/workflows/psd-to-spine.yml"
+      - "tools/psd_to_layers.py"
+      - "tools/package_psd2spine.py"
 
 permissions:
   contents: read
@@ -87,7 +90,7 @@ jobs:
           import json,sys
           j=json.loads(sys.argv[1])
           r=j.get('result') or {}
-          assert r.get('engine') == 'imagemagick-psd', r
+          assert r.get('engine') == 'imagemagick+psd-tools', r
           assert isinstance(r.get('layerCount'), int) and r['layerCount'] >= 1, r
           assert r.get('canvas',{}).get('width') == 8, r
           assert r.get('canvas',{}).get('height') == 8, r
@@ -103,9 +106,9 @@ jobs:
               names=z.namelist()
               assert 'layers_manifest.json' in names, names
               m=json.loads(z.read('layers_manifest.json'))
-              assert m['source']['fileName'].lower().endswith('.psb'), m['source']
-              assert m['layer_count'] >= 1, m
-              print('LIVE_CLOUD_PSB_ARCHIVE_PASS', m['layer_count'], 'layers')
+              assert m['source']['name'].lower().endswith('.psb'), m['source']
+              assert m['layerCount'] >= 1, m
+              print('LIVE_CLOUD_PSB_ARCHIVE_PASS', m['layerCount'], 'layers')
           PY
               exit 0
             fi
