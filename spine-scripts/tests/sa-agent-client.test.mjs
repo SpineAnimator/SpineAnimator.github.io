@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { createAgentPsdClient } from '../sa-agent-client.js';
 
 const API='https://spine-psd-converter.spine-animator-f8692224.workers.dev';
-const zip=new Uint8Array([0x50,0x4b,0x03,0x04,0,0,0,0]).buffer;\nconst psd=new Uint8Array(26);psd.set([0x38,0x42,0x50,0x53,0,1]);
+const zip=new Uint8Array([0x50,0x4b,0x03,0x04,0,0,0,0]).buffer;
+const psd=new Uint8Array(26);
+psd.set([0x38,0x42,0x50,0x53,0,1]);
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 
 test('SA Agent client uploads PSD chunks with server token and returns a stable ZIP URL',async()=>{
@@ -27,10 +29,9 @@ test('SA Agent client uploads PSD chunks with server token and returns a stable 
  assert.equal(calls.filter(x=>x.init.method==='PUT').length,2);
 });
 
-test('SA Agent client rejects missing server credentials before network access',async()=>{
+test('SA Agent client rejects missing server credentials before network access',()=>{
  let requests=0;
- const client=createAgentPsdClient({apiBase:API,fetchImpl:async()=>{requests++;}});
- await assert.rejects(client.convert({fileName:'hero.psd',bytes:new Uint8Array([0x38,0x42,0x50,0x53,0,1,0,0])}),/service token/);
+ assert.throws(()=>createAgentPsdClient({apiBase:API,fetchImpl:async()=>{requests++;}}),/service token/);
  assert.equal(requests,0);
 });
 
