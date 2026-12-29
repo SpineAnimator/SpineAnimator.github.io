@@ -644,6 +644,69 @@ async function downloadJob(request, env, jobId, origin) {
   });
 }
 
+async function handoffJob(request, env, jobId, origin) {
+  if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
+    return responseJson({ error: { code: "ORIGIN_REJECTED" } }, 403, origin);
+  const job = await getJob(env, jobId);
+  if (!job || job.status !== "succeeded" || !job.sourceUploadId)
+    return responseJson({ error: { code: "RESULT_NOT_READY" } }, 409, origin);
+  const upload = await getUpload(env, job.sourceUploadId);
+  if (!upload || !uploadOwnerMatches(request, upload, env))
+    return responseJson({ error: { code: "UPLOAD_OWNER_MISMATCH" } }, 403, origin);
+  if (!Number.isSafeInteger(job.resultSize) || job.resultSize < 22 || job.resultSize > 24 * 1024 * 1024 ||
+      !Number.isInteger(job.resultPartCount) || job.resultPartCount < 1 ||
+      !/^[a-f0-9]{64}$/i.test(String(job.resultSha256 || "")))
+    return responseJson({ error: { code: "HANDOFF_SIZE_OR_RECEIPT_INVALID", message: "SA Agent handoff accepts verified ZIPs up to 24 MiB." } }, 413, origin);
+  const archive = new Uint8Array(job.resultSize);
+  let offset = 0;
+  for (let index = 0; index < job.resultPartCount; index++) {
+    const part = await env.JOBS.get(resultPartKey(jobId, index), "arrayBuffer");
+    if (!part) return responseJson({ error: { code: "RESULT_PART_MISSING" } }, 502, origin);
+    const bytes = new Uint8Array(part);
+    if (offset + bytes.byteLength > archive.byteLength)
+      return responseJson({ error: { code: "RESULT_SIZE_MISMATCH" } }, 502, origin);
+    archive.set(bytes, offset);
+    offset += bytes.byteLength;
+  }
+  if (offset !== archive.byteLength || archive[0] !== 0x50 || archive[1] !== 0x4b)
+    return responseJson({ error: { code: "INVALID_RESULT_ZIP" } }, 502, origin);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", archive));
+  const sha256 = [...digest].map(value => value.toString(16).padStart(2, "0")).join("");
+  if (sha256 !== String(job.resultSha256).toLowerCase())
+    return responseJson({ error: { code: "RESULT_SHA256_MISMATCH" } }, 502, origin);
+  if (!env.SA_AGENT_ORCHESTRATOR || typeof env.SA_AGENT_ORCHESTRATOR.fetch !== "function" ||
+      typeof env.SA_AGENT_ORCHESTRATOR_TOKEN !== "string" || env.SA_AGENT_ORCHESTRATOR_TOKEN.length < 32)
+    return responseJson({ error: { code: "SA_AGENT_HANDOFF_NOT_CONFIGURED", message: "Private SA Agent service binding or credential is not configured." } }, 503, origin);
+  const sourceName = String(upload.fileName || "source.psd").replace(/\.(?:psd|psb)$/i, "");
+  const fileName = (sourceName.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "source") + "_spine.zip";
+  let upstream;
+  try {
+    upstream = await env.SA_AGENT_ORCHESTRATOR.fetch(new Request("https://sa-agent.internal/v3/import-zip", {
+      method: "POST",
+      headers: {
+        "authorization": "Bearer " + env.SA_AGENT_ORCHESTRATOR_TOKEN,
+        "content-type": "application/zip",
+        "x-archive-filename": fileName,
+        "x-archive-sha256": sha256,
+        "x-source-job-id": jobId,
+        "cache-control": "no-store"
+      },
+      body: archive,
+      signal: request.signal
+    }));
+  } catch (_) {
+    return responseJson({ error: { code: "SA_AGENT_UNAVAILABLE", message: "The private SA Agent could not be reached." } }, 502, origin);
+  }
+  let receipt;
+  try { receipt = await upstream.json(); } catch (_) { receipt = null; }
+  if (!upstream.ok)
+    return responseJson({ error: receipt?.error || { code: "SA_AGENT_HANDOFF_FAILED" } }, upstream.status, origin);
+  if (!receipt || receipt.schema !== "symbiotyc.sa.zip-handoff.v1" || receipt.status !== "accepted" ||
+      receipt.sha256 !== sha256 || receipt.bytes !== archive.byteLength || receipt.sourceJobId !== jobId)
+    return responseJson({ error: { code: "SA_AGENT_RECEIPT_INVALID", message: "SA Agent receipt does not match the submitted ZIP." } }, 502, origin);
+  return responseJson(receipt, 200, origin);
+}
+
 export default {
   async fetch(request, env) {
     const origin = requestOrigin(request, env);
@@ -672,6 +735,9 @@ export default {
     const statusMatch = url.pathname.match(/^\/api\/jobs\/([a-f0-9]{32})$/);
     if (request.method === "GET" && statusMatch)
       return jobStatus(request, env, statusMatch[1], origin);
+    const handoffMatch = url.pathname.match(/^\\/api\\/jobs\\/([a-f0-9]{32})\\/handoff$/);
+    if (request.method === "POST" && handoffMatch)
+      return handoffJob(request, env, handoffMatch[1], origin);
     const downloadMatch = url.pathname.match(/^\/api\/jobs\/([a-f0-9]{32})\/download$/);
     if (request.method === "GET" && downloadMatch)
       return downloadJob(request, env, downloadMatch[1], origin);
