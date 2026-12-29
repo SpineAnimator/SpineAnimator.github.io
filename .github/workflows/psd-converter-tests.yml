@@ -7,6 +7,7 @@ on:
       - ".github/workflows/psd-to-spine.yml"
       - "tools/psd_to_layers.py"
       - "tools/package_psd2spine.py"
+      - "tools/live_worker_smoke.mjs"
       - "tools/tests/**"
       - "tests/test_package_psd2spine.py"
       - "tests/imagemagick-psd-service.test.mjs"
@@ -26,6 +27,7 @@ on:
       - ".github/workflows/psd-to-spine.yml"
       - "tools/psd_to_layers.py"
       - "tools/package_psd2spine.py"
+      - "tools/live_worker_smoke.mjs"
       - "tools/tests/**"
       - "tests/test_package_psd2spine.py"
       - "tests/psd-tools-layer-service.test.mjs"
@@ -43,7 +45,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,6 +59,15 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --disable-pip-version-check psd-tools==1.29.0 Pillow==11.1.0
+
+      - name: Install ImageMagick for read-only PNG validation
+        run: |
+          set -euo pipefail
+          if ! command -v identify >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
+          identify -version | head -n 1
 
       - name: Download pinned real PSD fixture
         run: |
@@ -78,6 +89,12 @@ jobs:
 
       - name: Test Worker upload and browser client
         run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
+
+      - name: Exercise deployed Worker with the real PSD fixture
+        if: github.event_name != 'pull_request'
+        env:
+          WORKER_SMOKE_ZIP: ${{ runner.temp }}/psd2spine-worker-smoke.zip
+        run: node tools/live_worker_smoke.mjs
 
       - name: Check JavaScript syntax
         run: |
