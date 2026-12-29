@@ -9,7 +9,7 @@ from PIL import Image
 from tools.package_psd2spine import package
 
 
-class PackagePhotoshopToSpineTests(unittest.TestCase):
+class PackagePsdToSpineTests(unittest.TestCase):
     def make_fixture(self, root: Path, mismatch: bool = False) -> None:
         width, height = 8, 8
         base = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -65,7 +65,7 @@ class PackagePhotoshopToSpineTests(unittest.TestCase):
                 self.assertGreater(layer_manifest["layers"][1]["alphaStats"]["partialAlphaPixels"], 0)
                 self.assertTrue(layer_manifest["layers"][1]["overlaps"])
 
-    def test_fails_closed_when_layers_do_not_reproduce_photoshop_composite(self):
+    def test_fails_closed_when_layers_do_not_reproduce_source_composite(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.make_fixture(root, mismatch=True)
