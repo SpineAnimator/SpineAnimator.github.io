@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import handoff from '../sa-handoff.js';
 import layerEffects from '../../layer-effects.js';
 const { createSourceEnvelope } = handoff;
@@ -9,6 +10,13 @@ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
 const input=()=>({
   fileName:'hero.psd',
   fileBytes:new Uint8Array([0x38,0x42,0x50,0x53,0,1,0,0]),
+  conversionReceipt:{
+    engine:'imagemagick+psd-tools',
+    sourceSha256:createHash('sha256').update(Buffer.from([0x38,0x42,0x50,0x53,0,1,0,0])).digest('hex'),
+    layerCount:2,
+    canvas:{width:1024,height:768},
+    compositionParity:0.99
+  },
   canvas:{width:1024,height:768},
   composite:png,
   layers:[
@@ -27,9 +35,11 @@ test('SA source envelope preserves original PSD identity, duplicate names, hidde
  const envelope=await createSourceEnvelope(input());
  assert.equal(envelope.schema,'symbiotyc.sa.source.v1');
  assert.equal(envelope.source.fileName,'hero.psd');
+ assert.equal(envelope.conversion.engine,'imagemagick+psd-tools');
+ assert.equal(envelope.conversion.compositionParity,0.99);
  assert.match(envelope.source.sha256,/^[a-f0-9]{64}$/);
  assert.equal(envelope.layers.length,2);
- assert.equal(envelope.layers[0].opacity,255,'source opacity must remain in the original ag-psd 0–255 scale');
+ assert.equal(envelope.layers[0].opacity,255,'source opacity must remain in the PSD 0–255 scale');
  assert.deepEqual(envelope.layers.map(x=>x.sourceName),['Arm','Arm']);
  assert.deepEqual(envelope.sourceLayers.map(x=>x.sourceName),['Arm','Arm','Hidden detail']);
  assert.equal(envelope.sourceLayers[2].visible,false);
@@ -40,6 +50,17 @@ test('SA source envelope preserves original PSD identity, duplicate names, hidde
 test('SA source envelope rejects a hidden attachment even if it is selected',async()=>{
  const hidden=input();hidden.layers[0].visible=false;
  await assert.rejects(createSourceEnvelope(hidden),/only visible layers may be raster attachments/);
+});
+
+test('SA source envelope requires a matching ImageMagick + psd-tools conversion receipt',async()=>{
+ const missing=input();delete missing.conversionReceipt;
+ await assert.rejects(createSourceEnvelope(missing),/server-side ImageMagick \+ psd-tools conversion receipt/);
+ const wrongEngine=input();wrongEngine.conversionReceipt.engine='adobe-photoshop-uxp';
+ await assert.rejects(createSourceEnvelope(wrongEngine),/server-side ImageMagick \+ psd-tools conversion receipt/);
+ const wrongHash=input();wrongHash.conversionReceipt.sourceSha256='0'.repeat(64);
+ await assert.rejects(createSourceEnvelope(wrongHash),/source SHA-256/);
+ const lowParity=input();lowParity.conversionReceipt.compositionParity=0.8;
+ await assert.rejects(createSourceEnvelope(lowParity),/95% composition gate/);
 });
 
 test('SA source envelope rejects invalid PSD signature and unsupported/mismatched sources',async()=>{
@@ -102,7 +123,7 @@ test('drop shadow rasterization expands attachment bounds and retains source pix
  assert.ok(result.data[leftShadow+3]>0&&result.data[rightShadow+3]>0,'blur must extend on both sides of the shadow offset');
  assert.equal(result.data[leftShadow+3],result.data[rightShadow+3],'blur kernel must be symmetric around the offset shadow');
 });
-test('real PSD fixture drop-shadow scale is interpreted as a normalized ag-psd fraction',()=>{
+test('real PSD fixture drop-shadow scale is interpreted as a normalized PSD fraction',()=>{
  const data=shadowFixture(1,1,[[0,0,[255,255,255,255]]]);
  const result=rasterizeLayerEffects({width:1,height:1,data,effects:{
   scale:1,
@@ -244,7 +265,7 @@ test('layer opacity scales alpha without changing source RGB or dimensions',()=>
  const result=layerEffects.applyLayerOpacity(data,2,1,128);
  assert.deepEqual(Array.from(result),[120,80,40,128,20,40,60,64]);
 });
-test('layer opacity rejects values outside the ag-psd 0..255 contract',()=>{
+test('layer opacity rejects values outside the PSD 0..255 contract',()=>{
  const data=shadowFixture(1,1,[[0,0,[1,2,3,255]]]);
  assert.throws(()=>layerEffects.applyLayerOpacity(data,1,1,256),/0..255/);
 });
