@@ -46,7 +46,9 @@ const result = await converter.uploadFile(file, {
 });
 
 assert.equal(result.job.status, "succeeded", "Worker conversion must succeed");
-assert.equal(result.handoff?.status, "accepted", "SA Agent must durably accept the generated ZIP");
+console.log("SA_AGENT_HANDOFF_RESULT", JSON.stringify(result.handoff));
+assert.equal(result.handoff?.status, "accepted",
+  "SA Agent must durably accept the generated ZIP: " + JSON.stringify(result.handoff));
 assert.equal(result.handoff.sha256, sha256(result.bytes), "SA Agent receipt must match the exact ZIP bytes");
 assert.equal(result.handoff.bytes, result.bytes.byteLength, "SA Agent receipt must match the ZIP byte count");
 assert.ok(typeof result.handoff.receiptId === "string" && result.handoff.receiptId.length > 0,
