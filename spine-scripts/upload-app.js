@@ -107,7 +107,7 @@
     dragDepth = 0;
     document.body.classList.remove('drag-active');
     const files = Array.from(event.dataTransfer?.files || []);
-    const psdFiles = files.filter(file => /\\.(?:psd|psb)$/i.test(file.name || ''));
+    const psdFiles = files.filter(file => /\.(?:psd|psb)$/i.test(file.name || ''));
     if (psdFiles.length !== 1 || files.length !== 1) {
       status('Перетащите ровно один PSD или PSB файл.', 'error');
       return;
