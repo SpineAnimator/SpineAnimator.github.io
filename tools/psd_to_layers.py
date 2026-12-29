@@ -38,10 +38,10 @@ def _save_rgba16_png(array: np.ndarray, path: Path) -> None:
     if width < 1 or height < 1:
         raise ValueError("16-bit layer has empty pixel bounds.")
     encoded = np.rint(np.clip(pixels, 0.0, 1.0) * 65535.0).astype(">u2", copy=False)
-    scanlines = b"".join(b"\\x00" + encoded[row].tobytes() for row in range(height))
+    scanlines = b"".join(b"\x00" + encoded[row].tobytes() for row in range(height))
     header = struct.pack(">IIBBBBB", width, height, 16, 6, 0, 0, 0)
     payload = (
-        b"\\x89PNG\\r\\n\\x1a\\n" +
+        b"\x89PNG\r\n\x1a\n" +
         _png_chunk(b"IHDR", header) +
         _png_chunk(b"IDAT", zlib.compress(scanlines, level=6)) +
         _png_chunk(b"IEND", b"")
