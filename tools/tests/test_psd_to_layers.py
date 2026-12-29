@@ -3,6 +3,7 @@ import json
 import os
 import struct
 import sys
+import subprocess
 import tempfile
 import zlib
 
@@ -189,6 +190,11 @@ class RawPsdExportTests(unittest.TestCase):
             with Image.open(output / metadata["layers"][0]["file"]) as png:
                 self.assertEqual(png.format, "PNG")
                 self.assertEqual(png.size, (2, 2))
+            image_depth = subprocess.check_output(
+                ["identify", "-format", "%z", str(output / metadata["layers"][0]["file"])],
+                text=True,
+            )
+            self.assertEqual(int(image_depth), 16)
             self.assertFalse(metadata["compositing"])
 
     def test_rejects_32_bit_document_instead_of_clipping_hdr_values(self):
