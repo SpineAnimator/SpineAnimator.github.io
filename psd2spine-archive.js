@@ -110,7 +110,7 @@
     return new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('Photoshop UXP PNG could not be decoded: ' + label));
+      image.onerror = () => reject(new Error('PSD layer PNG could not be decoded: ' + label));
       image.src = url;
     });
   }
@@ -131,34 +131,34 @@
     const compositeBytes = entries.get('composite.png');
     const manifestBytes = entries.get('layers_manifest.json');
     if (!metadataBytes || !compositeBytes || !manifestBytes)
-      throw new Error('Photoshop package must include psd2json.json, layers_manifest.json and composite.png.');
+      throw new Error('PSD package must include psd2json.json, layers_manifest.json and composite.png.');
     let metadata, manifest;
     try {
       metadata = JSON.parse(decoder.decode(metadataBytes));
       manifest = JSON.parse(decoder.decode(manifestBytes));
     } catch (_) {
-      throw new Error('Photoshop package metadata is not valid UTF-8 JSON.');
+      throw new Error('PSD package metadata is not valid UTF-8 JSON.');
     }
     const width = Number(metadata.canvas?.width);
     const height = Number(metadata.canvas?.height);
     if (metadata.schema !== 'symbiotyc.psd2spine.v1' || !Number.isInteger(width) ||
         !Number.isInteger(height) || width < 1 || height < 1 || width * height > 25000000 ||
         !Array.isArray(metadata.layers) || metadata.layers.length < 1 || metadata.layers.length > 250) {
-      throw new Error('Photoshop package schema, canvas or visible layer count is invalid.');
+      throw new Error('PSD package schema, canvas or visible layer count is invalid.');
     }
     if (manifest.validation?.passed !== true || !Number.isFinite(manifest.validation?.compositionParity) || manifest.validation.compositionParity < 0.95)
-      throw new Error('Photoshop package did not pass the 95% composition parity gate.');
+      throw new Error('PSD package did not pass the 95% composition parity gate.');
     const compositeUrl = URL.createObjectURL(new Blob([compositeBytes], { type: 'image/png' }));
     let composite;
     try {
       const compositeImage = await loadImage(compositeUrl, 'composite.png');
       if (compositeImage.naturalWidth !== width || compositeImage.naturalHeight !== height)
-        throw new Error('Photoshop composite dimensions do not match the source canvas.');
+        throw new Error('PSD composite dimensions do not match the source canvas.');
       composite = document.createElement('canvas');
       composite.width = width;
       composite.height = height;
       const context = composite.getContext('2d', { alpha: true });
-      if (!context) throw new Error('Browser could not create the Photoshop composite preview.');
+      if (!context) throw new Error('Browser could not create the PSD composite preview.');
       context.drawImage(compositeImage, 0, 0);
     } finally {
       URL.revokeObjectURL(compositeUrl);
@@ -169,21 +169,21 @@
     for (const item of metadata.layers) {
       const id = String(item.id || '');
       if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(id) || ids.has(id))
-        throw new Error('Photoshop package has an invalid or duplicate layer ID.');
+        throw new Error('PSD package has an invalid or duplicate layer ID.');
       ids.add(id);
       const bounds = item.bounds;
       if (!bounds || !Number.isInteger(bounds.x) || !Number.isInteger(bounds.y) ||
           !Number.isInteger(bounds.width) || !Number.isInteger(bounds.height) ||
           bounds.width < 1 || bounds.height < 1 || Math.abs(bounds.x) > 50000 || Math.abs(bounds.y) > 50000)
-        throw new Error('Photoshop package has invalid pixel bounds for layer: ' + id);
+        throw new Error('PSD package has invalid pixel bounds for layer: ' + id);
       const path = 'images/' + id + '.png';
       const png = entries.get(path);
       if (!png || png.length < 24 || [137,80,78,71,13,10,26,10].some((n, i) => png[i] !== n))
-        throw new Error('Photoshop package is missing a valid PNG for layer: ' + id);
+        throw new Error('PSD package is missing a valid PNG for layer: ' + id);
       const pngView = new DataView(png.buffer, png.byteOffset, png.byteLength);
       if (String.fromCharCode(...png.slice(12, 16)) !== 'IHDR' ||
           pngView.getUint32(16, false) !== bounds.width || pngView.getUint32(20, false) !== bounds.height)
-        throw new Error('Photoshop PNG dimensions do not match manifest bounds for layer: ' + id);
+        throw new Error('PSD PNG dimensions do not match manifest bounds for layer: ' + id);
       const imageUrl = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
       try {
         const image = await loadImage(imageUrl, id);
@@ -195,18 +195,18 @@
           alphaStats: item.alphaStats || null
         });
         if (image.naturalWidth !== bounds.width || image.naturalHeight !== bounds.height)
-          throw new Error('Decoded Photoshop PNG dimensions changed for layer: ' + id);
+          throw new Error('Decoded PSD PNG dimensions changed for layer: ' + id);
       } finally {
         URL.revokeObjectURL(imageUrl);
       }
     }
     return {
       width, height, composite, layers,
-      sourceName: String(metadata.sourceName || 'Photoshop PSD'),
-      sourceFormat: 'Adobe Photoshop API v2 / UXP',
+      sourceName: String(metadata.sourceName || 'PSD source'),
+      sourceFormat: 'ImageMagick + psd-tools',
       mode: 'RGB',
       layerCount: layers.length,
-      sourceOrigin: 'Adobe Photoshop API v2',
+      sourceOrigin: 'server ImageMagick + psd-tools',
       compositionVerified: true,
       loadedBytes: buffer.byteLength,
       manifest
