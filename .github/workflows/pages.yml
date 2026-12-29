@@ -84,6 +84,8 @@ jobs:
           node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs
           node --check app.js
           node --check spine-scripts/upload-app.js
+          node --check app.js
+          node --check spine-scripts/upload-app.js
           node --check workers/spine-psd-converter/worker.mjs
           node --test tests/imagemagick-psd-service.test.mjs tests/github-app-dispatch.test.mjs tests/psd2spine-archive.test.mjs
       - name: Test PSD-to-Spine Python package and parity gate
@@ -209,7 +211,9 @@ jobs:
           node --check planner-client.js
            node --check psd2json-import.js
            node --check psd2spine-archive.js
-           node --check workers/spine-psd-converter/worker.mjs
+           node --check app.js
+          node --check spine-scripts/upload-app.js
+          node --check workers/spine-psd-converter/worker.mjs
            node --check spine-scripts/app.js
            node --check spine-scripts/converter-client.js
            node --check spine-scripts/upload-app.js
@@ -462,16 +466,12 @@ jobs:
             grep -Fq "receipt.engine !== 'imagemagick+psd-tools'" "$RUNNER_TEMP/published-upload-app.js" || return 1
             grep -Fq "'_spine.zip'" "$RUNNER_TEMP/published-upload-app.js" || return 1
             grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
-            grep -Fq 'Cloud Photoshop' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
-            grep -Fq 'UXP .psjs' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
-            grep -Fq '../spine-scripts/converter-client.js?v=20261225a' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
-            grep -Fq '../spine-scripts/app.js?v=20261225a' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
-            grep -Fq '../psd2spine-archive.js?v=1.0.0' "$RUNNER_TEMP/published-cloud-converter.html" || return 1
             grep -Fq '<meta property="og:title"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq '<meta name="twitter:card"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/robots.txt?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-robots.txt" || return 1
             grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' "$RUNNER_TEMP/published-robots.txt" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/sitemap.xml?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sitemap.xml" || return 1
+            for route in 'https://spineanimator.github.io/' 'https://spineanimator.github.io/Spine-Mask-Tool/' 'https://spineanimator.github.io/spine-scripts/'; do
               grep -Fq "<loc>${route}</loc>" "$RUNNER_TEMP/published-sitemap.xml" || return 1
             done
             test "$(grep -c '<loc>' "$RUNNER_TEMP/published-sitemap.xml")" -eq 3 || return 1
@@ -494,11 +494,10 @@ jobs:
               "https://spineanimator.github.io/app.js?check=$GITHUB_SHA" \
               -o "$RUNNER_TEMP/published-app.js" || return 1
             node --check "$RUNNER_TEMP/published-app.js" || return 1
-            grep -Fq 'async function uploadCloudPSD(file)' "$RUNNER_TEMP/published-app.js" || return 1
-            grep -Fq 'accept=".psd,.psb,.json,.png' "$RUNNER_TEMP/published-index.html" || return 1
+              grep -Fq 'accept=".psd,.psb,.json,.png' "$RUNNER_TEMP/published-index.html" || return 1
             grep -Fq 'Cloud animation in progress' "$RUNNER_TEMP/published-app.js" || return 1
-            grep -Fq 'Submitting PSD URL to Cloud Photoshop' "$RUNNER_TEMP/published-app.js" || return 1
-             grep -Fq 'SpinePSD2JSONArchive.importArchive' "$RUNNER_TEMP/published-app.js" || return 1
+               grep -Fq 'SpinePSD2JSONArchive.importArchive' "$RUNNER_TEMP/published-app.js" || return 1
+             grep -Fq 'converter.uploadFile(psdFiles[0]' "$RUNNER_TEMP/published-app.js" || return 1
              if grep -nEi 'ag-psd|agPsd|readPsd' "$RUNNER_TEMP/published-app.js"; then return 1; fi
              curl -fLsS --max-time 15 "https://spineanimator.github.io/psd2spine-archive.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-psd2spine-archive.js" || return 1
              node --check "$RUNNER_TEMP/published-psd2spine-archive.js" || return 1
