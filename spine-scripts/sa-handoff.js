@@ -58,6 +58,14 @@
     const bytes = bytesOf(input.fileBytes);
     const maxSourceBytes = options.maxSourceBytes || DEFAULT_MAX_SOURCE_BYTES;
     validatePsd(bytes, input.fileName, maxSourceBytes);
+    const sourceSha256 = await sha256(bytes, options.cryptoImpl || globalThis.crypto);
+    const receipt = input.conversionReceipt;
+    if (!receipt || receipt.engine !== 'imagemagick+psd-tools') {
+      fail('a server-side ImageMagick + psd-tools conversion receipt is required');
+    }
+    if (receipt.sourceSha256 !== sourceSha256) {
+      fail('conversion receipt source SHA-256 does not match the original PSD/PSB bytes');
+    }
     if (Array.isArray(input.unsupported) && input.unsupported.length) {
       fail('unsupported PSD features must be resolved before SA handoff');
     }
@@ -74,6 +82,11 @@
     }
     if (!Array.isArray(input.sourceLayers) || input.sourceLayers.length > 1000) {
       fail('source layer map exceeds the 1000-record SA contract limit');
+    }
+    if (!Number.isInteger(receipt.layerCount) || receipt.layerCount !== input.layers.length ||
+        !receipt.canvas || receipt.canvas.width !== canvas.width || receipt.canvas.height !== canvas.height ||
+        !Number.isFinite(receipt.compositionParity) || receipt.compositionParity < 0.95) {
+      fail('conversion receipt does not match the verified canvas, layer count or 95% composition gate');
     }
     const ids = new Set();
     const layers = input.layers.map((layer, index) => {
@@ -129,9 +142,16 @@
       source:{
         fileName:input.fileName,
         format:input.fileName.toLowerCase().endsWith('.psb')?'psb':'psd',
-        sha256:await sha256(bytes,options.cryptoImpl || globalThis.crypto),
+        sha256:sourceSha256,
         bytes:bytes.byteLength,
         canvas:{width:canvas.width,height:canvas.height}
+      },
+      conversion:{
+        engine:receipt.engine,
+        sourceSha256,
+        layerCount:receipt.layerCount,
+        canvas:{width:receipt.canvas.width,height:receipt.canvas.height},
+        compositionParity:receipt.compositionParity
       },
       fileName:input.fileName,
       image:composite,
