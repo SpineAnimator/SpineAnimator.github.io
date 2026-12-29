@@ -45,7 +45,7 @@ The Host returns `ARCHIVE_SHA256_MISMATCH` or rejects malformed metadata/ZIPs be
 
 - Bind public Worker `spine-psd-converter` to service `sa-agent-orchestrator` using binding name `SA_AGENT_ORCHESTRATOR`.
 - Set `SA_AGENT_ORCHESTRATOR_TOKEN` as a secret on the public converter Worker.
-- Set the same secret value as `SA_ORCHESTRATOR_INGRESS_TOKEN` on the private Orchestrator Worker.
+- Set the same secret value as `SA_ORCHESTRATOR_ZIP_INGRESS_TOKEN` on the private Orchestrator Worker. The existing `SA_ORCHESTRATOR_INGRESS_TOKEN` remains reserved for the PSD/PSB conversion API.
 - Keep `SA_AGENT_HOST_TOKEN` configured only between Orchestrator and Host.
 - Never put any of these values in HTML, JavaScript delivered to browsers, or Git.
 
