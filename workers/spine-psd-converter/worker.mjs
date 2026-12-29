@@ -735,7 +735,7 @@ export default {
     const statusMatch = url.pathname.match(/^\/api\/jobs\/([a-f0-9]{32})$/);
     if (request.method === "GET" && statusMatch)
       return jobStatus(request, env, statusMatch[1], origin);
-    const handoffMatch = url.pathname.match(/^\\/api\\/jobs\\/([a-f0-9]{32})\\/handoff$/);
+    const handoffMatch = url.pathname.match(/^\/api\/jobs\/([a-f0-9]{32})\/handoff$/);
     if (request.method === "POST" && handoffMatch)
       return handoffJob(request, env, handoffMatch[1], origin);
     const downloadMatch = url.pathname.match(/^\/api\/jobs\/([a-f0-9]{32})\/download$/);
