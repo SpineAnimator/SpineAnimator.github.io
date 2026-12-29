@@ -88,6 +88,7 @@ jobs:
           node --check scripts/run-adobe-photoshop.mjs
           node --check scripts/download-psd-source.mjs
           node --test tests/run-adobe-photoshop.test.mjs
+          node --test tests/native-photoshop-pages-publication.test.mjs
           node --check workers/spine-psd-converter/worker.mjs
            node --check tests/cloud-photoshop-upload.browser.e2e.mjs
           node --test tests/cloud-adobe-spine-pipeline.test.mjs tests/github-app-dispatch.test.mjs tests/cloud-adobe-spine-pipeline.test.mjs tests/github-app-dispatch.test.mjs tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs
