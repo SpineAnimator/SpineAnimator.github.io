@@ -1,0 +1,19 @@
+{
+  "name": "@spineanimator/browser-automation-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local stdio MCP server for controlled Playwright browser automation in Spine Animator workflows",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.2",
+    "playwright": "^1.58.2"
+  },
+  "devDependencies": {}
+}
