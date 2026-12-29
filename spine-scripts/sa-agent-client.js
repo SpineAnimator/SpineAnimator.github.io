@@ -52,7 +52,8 @@ function createAgentPsdClient(options={}){
    fail('converter is not ready for psd-tools layer extraction');
   const created=await readJson(await request(base+'/api/uploads',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fileName,size:source.byteLength})},'create upload'),'create upload');
   if(!/^[a-f0-9]{32}$/.test(String(created.uploadId||''))||!Number.isSafeInteger(created.chunkSize)||created.chunkSize<1||
-    !Number.isSafeInteger(created.partCount)||created.partCount<1)fail('server returned invalid upload parameters');
+    !Number.isSafeInteger(created.partCount)||created.partCount<1||created.partCount!==Math.ceil(source.byteLength/created.chunkSize))
+   fail('server returned invalid upload parameters');
   const uploadedParts=[];
   for(let index=0;index<created.partCount;index++){
    const start=index*created.chunkSize,end=Math.min(source.byteLength,start+created.chunkSize);
@@ -82,7 +83,12 @@ function createAgentPsdClient(options={}){
   const signature=new Uint8Array(resultBytes,0,Math.min(4,resultBytes.byteLength));
   if(signature.length!==4||signature[0]!==0x50||signature[1]!==0x4b||signature[2]!==0x03||signature[3]!==0x04)
    fail('conversion result is not a ZIP archive');
-  return {job,resultUrl,bytes:resultBytes,health};
+  if(!/^[a-f0-9]{64}$/i.test(String(job.result?.sha256||''))||!globalThis.crypto?.subtle)
+   fail('server result hash or WebCrypto is unavailable');
+  const digest=new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',resultBytes));
+  const resultSha256=Array.from(digest,value=>value.toString(16).padStart(2,'0')).join('');
+  if(resultSha256!==String(job.result.sha256).toLowerCase())fail('downloaded ZIP SHA-256 does not match the server receipt');
+  return {job,resultUrl,bytes:resultBytes,health,resultSha256};
  }
  return Object.freeze({convert});
 }
