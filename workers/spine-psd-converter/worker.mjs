@@ -722,7 +722,7 @@ export default {
       }
     });
     if (request.method === "GET" && url.pathname === "/health") {
-      return responseJson({ service: "spine-psd-converter", enabled: true, engine: "psd-tools", formats: ["psd", "psb"], uploadMode: "chunked-kv", layerExport: "raw-topil-png", compositing: false, imageMagick: false, maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
+      return responseJson({ service: "spine-psd-converter", enabled: true, engine: "psd-tools", formats: ["psd", "psb"], uploadMode: "chunked-kv", layerExport: "raw-topil-png", compositing: false, imageMagick: false, handoffConfigured: !!env.SA_AGENT_ORCHESTRATOR && typeof env.SA_AGENT_ORCHESTRATOR.fetch === "function" && typeof env.SA_AGENT_ORCHESTRATOR_TOKEN === "string" && env.SA_AGENT_ORCHESTRATOR_TOKEN.length >= 32, maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
     }
     if (request.method === "POST" && url.pathname === "/api/uploads")
       return createUpload(request, env, origin);
