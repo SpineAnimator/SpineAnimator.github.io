@@ -41,17 +41,21 @@ try{
  const response=await page.goto(url,{waitUntil:'domcontentloaded'});
  assert.equal(response.status(),200);
  assert.equal(await page.locator('#file').getAttribute('accept'),'.psd,.psb,application/octet-stream');
- await page.evaluate(bytes=>{
-  const transfer=new DataTransfer();
-  transfer.items.add(new File([new Uint8Array(bytes)],'large-art.psb',{type:'application/octet-stream'}));
+ const dropState=await page.evaluate(bytes=>{
+  const file=new File([new Uint8Array(bytes)],'large-art.psb',{type:'application/octet-stream'});
+  const transfer={types:['Files'],files:[file],dropEffect:'none'};
+  const dispatched=[];
   for(const type of ['dragenter','dragover','drop']){
-   const event=new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:transfer});
-   document.dispatchEvent(event);
+   const event=new Event(type,{bubbles:true,cancelable:true});
+   Object.defineProperty(event,'dataTransfer',{value:transfer});
+   dispatched.push(document.dispatchEvent(event));
   }
+  return {types:transfer.types,files:transfer.files.length,dispatched};
  },Array.from(source));
- const dropState=await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,dropzone:document.querySelector('#dropzone')?.id,handlers:typeof window.SpinePSDConverterClient?.uploadFile}));
  await page.waitForFunction(()=>document.querySelector('#result')?.hidden===false&&
-  document.querySelector('#layers')?.textContent==='2',{},{timeout:20000});
+  document.querySelector('#layers')?.textContent==='2',{},{timeout:20000}).catch(async error=>{
+   throw new Error(error.message+'; dropState='+JSON.stringify(dropState)+'; status='+await page.locator('#status').textContent()+'; errors='+JSON.stringify(errors));
+  });
  assert.equal(uploaded.length,2);
  assert.equal(Buffer.concat(uploaded).length,64);
  assert.equal(Buffer.concat(uploaded).subarray(0,4).toString('ascii'),'8BPS');
