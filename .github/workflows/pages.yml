@@ -623,7 +623,9 @@ jobs:
             node --check "$RUNNER_TEMP/published-planner-client.js" || return 1
             grep -Fq "baseUrl+'/api/plan-async'" "$RUNNER_TEMP/published-planner-client.js" || return 1
             grep -Fq "baseUrl+'/api/plan-status?id='" "$RUNNER_TEMP/published-planner-client.js" || return 1
-            grep -Fq "fetchLimited(EXPORTER + '/api/build'" "$RUNNER_TEMP/published-app.js" || return 1
+            grep -Fq "const startUrl = EXPORTER + '/api/build'" "$RUNNER_TEMP/published-app.js" || return 1
+            grep -Fq "'idempotency-key': jobId" "$RUNNER_TEMP/published-app.js" || return 1
+            grep -Fq "'/api/build-ack'" "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'Static Spine animation rejected:' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'ZIP ready. Check animations in Spine Editor 4.3 before production.' "$RUNNER_TEMP/published-app.js" || return 1
             grep -Fq 'No technical fallback ZIP was created.' "$RUNNER_TEMP/published-app.js" || return 1
