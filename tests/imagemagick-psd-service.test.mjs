@@ -5,7 +5,7 @@ import worker from '../workers/spine-psd-converter/worker.mjs';
 const ORIGIN = 'https://spineanimator.github.io';
 class MemoryKV {
   constructor(){this.values=new Map();}
-  async get(key,type){const value=this.values.get(key);if(value===undefined)return null;if(type==='json')return JSON.parse(String(value));return String(value);}
+  async get(key,type){const value=this.values.get(key);if(value===undefined)return null;if(type==='json')return typeof value==='string'?JSON.parse(value):value;if(type==='arrayBuffer'){const bytes=value instanceof Uint8Array?value:Buffer.from(String(value));return bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);}return String(value);}
   async put(key,value){this.values.set(key,value);}
   async delete(key){this.values.delete(key);}
   async list({prefix}){return{keys:[...this.values.keys()].filter(name=>name.startsWith(prefix)).map(name=>({name}))};}
@@ -38,4 +38,20 @@ test('iPhone upload rejects wrong origin, invalid extension and files above 90 M
  assert.equal(ext.status,400);
  const big=await worker.fetch(req('/api/uploads',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fileName:'a.psb',size:90*1024*1024+1})}),e);
  assert.equal(big.status,413);
+});
+
+test('Adobe can read a PSD through a random expiring Worker URL without exposing KV upload keys',async()=>{
+ const e=env(), token='A'.repeat(43), jobId='b'.repeat(32), uploadId='c'.repeat(32);
+ await e.JOBS.put('job:'+jobId,JSON.stringify({jobId,status:'processing',sourceUploadId:uploadId,adobeSourceToken:token}));
+ await e.JOBS.put('upload:'+uploadId,JSON.stringify({uploadId,status:'queued',partCount:2,size:4,fileName:'source.psd'}));
+ await e.JOBS.put('upload:'+uploadId+':part:0',Uint8Array.from([56,66]));
+ await e.JOBS.put('upload:'+uploadId+':part:1',Uint8Array.from([80,83]));
+ await e.JOBS.put('adobe-source:'+token,JSON.stringify({jobId}));
+ const response=await worker.fetch(req('/internal/adobe-source/'+token),e);
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('cache-control'),'private, no-store');
+ assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[56,66,80,83]);
+ await e.JOBS.delete('adobe-source:'+token);
+ const revoked=await worker.fetch(req('/internal/adobe-source/'+token),e);
+ assert.equal(revoked.status,404);
 });
