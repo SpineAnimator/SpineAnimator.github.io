@@ -47,6 +47,11 @@ const result = await converter.uploadFile(file, {
 });
 
 assert.equal(result.job.status, "succeeded", "Worker conversion must succeed");
+assert.equal(result.handoff?.status, "accepted", "SA Agent must durably accept the generated ZIP");
+assert.equal(result.handoff.sha256, sha256(result.bytes), "SA Agent receipt must match the exact ZIP bytes");
+assert.equal(result.handoff.bytes, result.bytes.byteLength, "SA Agent receipt must match the ZIP byte count");
+assert.ok(typeof result.handoff.receiptId === "string" && result.handoff.receiptId.length > 0,
+  "SA Agent must return a durable acceptance receipt");
 const receipt = result.job.result;
 assert.equal(receipt.engine, "psd-tools", "Worker must use direct psd-tools layer export");
 assert.ok(Number.isInteger(receipt.layerCount) && receipt.layerCount > 0);
