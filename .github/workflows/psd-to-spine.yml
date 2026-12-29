@@ -8,7 +8,9 @@ on:
       - ".github/workflows/psd-to-spine.yml"
       - "tools/package_psd2spine.py"
       - "tools/psd_to_layers.py"
+      - "tools/package_psd2spine.py"
       - "tools/tests/**"
+      - "tests/test_package_psd2spine.py"
   schedule:
     - cron: "2-59/5 * * * *"
 
@@ -38,11 +40,26 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Prepare Python package dependency
-        timeout-minutes: 2
+      - name: Install ImageMagick and Python dependencies
+        timeout-minutes: 5
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
           python -m pip install --disable-pip-version-check 'psd-tools[composite]==1.29.0' Pillow==11.1.0
+
+      - name: Download pinned real PSD fixture
+        run: |
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/psd-tools-2layers.psd"
+          curl --fail --silent --show-error --retry 2 --max-time 60 \
+            "https://raw.githubusercontent.com/psd-tools/psd-tools/ded000c953c9210bb21f7d5c574e1be10e6a8287/tests/psd_files/2layers.psd" \
+            -o "$FIXTURE"
+          ACTUAL="$(git hash-object "$FIXTURE")"
+          test "$ACTUAL" = "8e5f89d87d7c74e0e4ec59b03a3c64c1938e5a28"
+          echo "REAL_PSD_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
+          identify "$FIXTURE[0]"
+
       - name: Test native PSD renderer
         run: python -m unittest discover -s tools/tests -v
 
@@ -116,6 +133,8 @@ jobs:
 
       - name: Render PSD/PSB layers on the server
         if: steps.claim.outputs.has_job == 'true'
+        env:
+          FILE_NAME: ${{ steps.claim.outputs.file_name }}
         timeout-minutes: 35
         run: |
           set -euo pipefail
@@ -210,7 +229,7 @@ jobs:
           print(json.dumps({'layerCount':m['layerCount'],'canvas':m['source']['canvas'],'compositionParity':m['validation']['compositionParity']}))
           PY
           )"
-          BODY="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,engine:'psd-tools',sourceSha256:process.env.SOURCE_SHA256,resultSha256:process.env.RESULT_SHA256,resultSize:Number(process.env.RESULT_SIZE),resultPartCount:Number(process.env.RESULT_PART_COUNT),layerCount:x.layerCount,canvas:x.canvas,compositionParity:x.compositionParity}))" "$SUMMARY")"
+          BODY="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,engine:'imagemagick+psd-tools',sourceSha256:process.env.SOURCE_SHA256,resultSha256:process.env.RESULT_SHA256,resultSize:Number(process.env.RESULT_SIZE),resultPartCount:Number(process.env.RESULT_PART_COUNT),layerCount:x.layerCount,canvas:x.canvas,compositionParity:x.compositionParity}))" "$SUMMARY")"
           curl --fail --silent --show-error -X POST -H "Authorization: Bearer $OIDC_TOKEN" -H "Content-Type: application/json" --data "$BODY" "$WORKER_API/internal/complete"
       - name: Mark failed upload job
         if: failure() && steps.claim.outputs.has_job == 'true'
