@@ -494,7 +494,9 @@ jobs:
           grep -Fq 'client.fetchPlannerWithRetry(body' app.js || { echo "::error::Missing async planner client binding"; exit 1; }
           grep -Fq "baseUrl+'/api/plan-async'" planner-client.js || { echo "::error::Missing async planner submit route"; exit 1; }
           grep -Fq "baseUrl+'/api/plan-status?id='" planner-client.js || { echo "::error::Missing async planner status route"; exit 1; }
-          grep -Fq "fetchLimited(EXPORTER + '/api/build'" app.js || { echo "::error::Missing Spine ZIP exporter"; exit 1; }
+          grep -Fq "const startUrl = EXPORTER + '/api/build'" app.js || { echo "::error::Missing asynchronous Spine ZIP exporter"; exit 1; }
+grep -Fq "'idempotency-key': jobId" app.js || { echo "::error::Missing native export idempotency key"; exit 1; }
+grep -Fq "'/api/build-ack'" app.js || { echo "::error::Missing native result acknowledgement"; exit 1; }
           grep -Fq 'ZIP ready. Check animations in Spine Editor 4.3 before production.' app.js || { echo "::error::Missing post-export user message"; exit 1; }
           if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js psd2json-import.js animation-coverage.js chat-video-preview.js layer-effects.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-agent-client.js spine-scripts/api.html spine-scripts/SA_AGENT_API_V1.md spine-scripts/SA_AGENT_ZIP_HANDOFF_V1.md spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js spine-scripts/sa-agent-client.js spine-scripts/api.html spine-scripts/SA_AGENT_API_V1.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js; then
             echo "::error::Potential private credentials in public Pages"; exit 1
