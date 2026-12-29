@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://spineanimator.github.io/spine-scripts/api.html">
+<title>SA Agent PSD API v1 — Spine Animator</title>
+<style>
+:root{color-scheme:dark;background:#101114;color:#f3f3f4;font:15px/1.65 system-ui,sans-serif}
+body{margin:0;padding:24px 16px}main{max-width:860px;margin:auto}
+a{color:#ff9a50}h1,h2{line-height:1.2}pre,code{background:#191b20;border:1px solid #373940;border-radius:8px}
+pre{padding:16px;overflow:auto}code{padding:2px 5px}li{margin:8px 0}.warning{color:#ffbd82}
+</style>
+</head>
+<body><main>
+<p><a href="./">← PSD / PSB converter</a></p>
+<h1>SA Agent PSD/PSB API v1</h1>
+<p>API для серверного SA 2Spine Agent. Агент передаёт PSD/PSB конвертеру, получает ZIP с Spine JSON, atlas и PNG слоями, затем передаёт ZIP в animation planner.</p>
+<h2>Base URL</h2>
+<pre>https://spine-psd-converter.spine-animator-f8692224.workers.dev</pre>
+<h2>Авторизация</h2>
+<p>Серверные запросы SA Agent используют <code>Authorization: Bearer &lt;SA_AGENT_API_TOKEN&gt;</code>. Токен хранится только в секретах Worker и окружении SA Agent. Никогда не помещайте его в HTML или браузерный JavaScript.</p>
+<h2>Маршруты</h2>
+<ol>
+<li><code>GET /health</code> — состояние конвертера.</li>
+<li><code>POST /api/uploads</code> — JSON <code>{fileName,size}</code>, создание загрузки.</li>
+<li><code>PUT /api/uploads/{uploadId}/{partIndex}</code> — бинарный фрагмент PSD/PSB.</li>
+<li><code>POST /api/uploads/{uploadId}/complete</code> — JSON <code>{uploadedParts:[...]}</code>, постановка в очередь.</li>
+<li><code>GET /api/jobs/{jobId}</code> — статус обработки.</li>
+<li><code>GET /api/jobs/{jobId}/download</code> — ZIP с Spine source package.</li>
+</ol>
+<h2>SDK для Node.js / SA Agent</h2>
+<pre><code>const { createAgentPsdClient } = require('./sa-agent-client.js');
+const converter = createAgentPsdClient({
+  token: process.env.SA_AGENT_API_TOKEN
+});
+const result = await converter.convert({
+  fileName: source.fileName,
+  bytes: source.bytes,
+  onProgress: ({ stage, job }) => reportProgress(stage, job)
+});
+return {
+  jobId: result.job.jobId,
+  resultUrl: result.resultUrl,
+  zipBytes: result.bytes
+};</code></pre>
+<h2>Передача на анимацию</h2>
+<p>ZIP — это исходный пакет, а не готовая анимация. SA 2Spine Agent должен принять <code>zipBytes</code> или <code>resultUrl</code> как source package, запустить animation planner, экспорт Spine проекта и отдельный рендер превью.</p>
+<p class="warning">Production API для Agent активируется после настройки Worker secret <code>SA_AGENT_API_TOKEN</code> (не менее 32 случайных символов) и публикации обновлённого Worker. Изменения исходного кода сами по себе не включают секрет в production.</p>
+<p><a href="./SA_AGENT_API_V1.md">Полный API контракт и ограничения</a></p>
+</main></body></html>

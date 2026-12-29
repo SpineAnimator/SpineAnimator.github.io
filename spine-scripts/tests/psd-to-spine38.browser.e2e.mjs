@@ -41,16 +41,30 @@ try{
  const response=await page.goto(url,{waitUntil:'domcontentloaded'});
  assert.equal(response.status(),200);
  assert.equal(await page.locator('#file').getAttribute('accept'),'.psd,.psb,application/octet-stream');
- await page.locator('#file').setInputFiles({name:'large-art.psb',mimeType:'application/octet-stream',buffer:source});
+ const dropState=await page.evaluate(bytes=>{
+  const file=new File([new Uint8Array(bytes)],'large-art.psb',{type:'application/octet-stream'});
+  const transfer={types:['Files'],files:[file],dropEffect:'none'};
+  const dispatched=[];
+  for(const type of ['dragenter','dragover','drop']){
+   const event=new Event(type,{bubbles:true,cancelable:true});
+   Object.defineProperty(event,'dataTransfer',{value:transfer});
+   dispatched.push(document.dispatchEvent(event));
+  }
+  return {types:transfer.types,files:transfer.files.length,dispatched};
+ },Array.from(source));
  await page.waitForFunction(()=>document.querySelector('#result')?.hidden===false&&
-  document.querySelector('#layers')?.textContent==='2',{},{timeout:20000});
+  document.querySelector('#layers')?.textContent==='2',{},{timeout:20000}).catch(async error=>{
+   throw new Error(error.message+'; dropState='+JSON.stringify(dropState)+'; status='+await page.locator('#status').textContent()+'; errors='+JSON.stringify(errors));
+  });
  assert.equal(uploaded.length,2);
  assert.equal(Buffer.concat(uploaded).length,64);
  assert.equal(Buffer.concat(uploaded).subarray(0,4).toString('ascii'),'8BPS');
  assert.equal(await page.locator('#format').textContent(),'PSB');
  assert.equal(await page.locator('#download').getAttribute('download'),'large-art_spine.zip');
  assert.equal(await page.locator('#download').isVisible(),true);
+ assert.equal(await page.locator('#result-url').isVisible(),true);
+ assert.equal(await page.locator('#result-url').getAttribute('href'),api+'/api/jobs/'+jobId+'/download');
  assert.deepEqual(errors,[]);
- console.log('IPHONE_PSB_AUTO_UPLOAD_SPINE_PACKAGE_E2E_PASS '+JSON.stringify({chunks:uploaded.length,bytes:64,zipBytes:zip.length}));
+ console.log('IPHONE_PSB_FULL_PAGE_DROP_AUTO_UPLOAD_SPINE_PACKAGE_E2E_PASS '+JSON.stringify({chunks:uploaded.length,bytes:64,zipBytes:zip.length}));
  await context.close();
 }finally{await browser.close();}
