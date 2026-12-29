@@ -29,12 +29,15 @@ export function validateSourceUrl(value) {
       host.includes(':') || invalidIpv4 || privateIpv4)
     throw new Error('SOURCE_URL_PRIVATE_HOST: private network addresses are not allowed.');
   const directPsd = /\.(?:psd|psb)$/i.test(url.pathname);
+  const workerSource = host === 'spine-psd-converter.spine-animator-f8692224.workers.dev' &&
+    /^\/internal\/adobe-source\/[A-Za-z0-9_-]{43}$/.test(url.pathname) &&
+    url.search === '';
   const googleDrive = host === 'drive.google.com' &&
     (/^\/file\/d\/[A-Za-z0-9_-]{10,128}(?:\/(?:view|preview|edit))?\/?$/.test(url.pathname) ||
      ['/uc', '/open', '/download'].includes(url.pathname));
   const storageTo = host === 'storage.to' && /^\/[A-Za-z0-9]{4,64}$/.test(url.pathname);
-  if (!directPsd && !googleDrive && !storageTo)
-    throw new Error('SOURCE_URL_UNSUPPORTED: use a direct .psd/.psb, Google Drive file or storage.to file link.');
+  if (!directPsd && !workerSource && !googleDrive && !storageTo)
+    throw new Error('SOURCE_URL_UNSUPPORTED: use a direct .psd/.psb, signed private Worker URL, Google Drive file or storage.to file link.');
   return url.href;
 }
 
