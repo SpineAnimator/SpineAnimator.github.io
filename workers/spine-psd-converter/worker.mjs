@@ -581,7 +581,7 @@ async function claimJob(request, env) {
   }
   const listed = await env.JOBS.list({ prefix: "job:", limit: 100 });
   const queued = [];
-  const staleBefore = Date.now() - 5 * 60 * 1000;
+  const staleBefore = Date.now() - 50 * 60 * 1000;
   for (const item of listed.keys || []) {
     const job = await getJob(env, item.name.slice(4));
     if (job?.status === "processing" && Date.parse(job.processingAt || job.updatedAt || 0) < staleBefore) {
