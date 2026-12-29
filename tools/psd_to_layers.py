@@ -54,7 +54,7 @@ def _walk_visible_layers(container: Any, hierarchy: list[str] | None = None,
             continue
         name = str(getattr(layer, "name", "") or f"Layer {source_index + 1}")
         if _is_group(layer) and len(layer):
-            group_id = f"group-{id(layer):x}"
+            group_id = f"group-{source_index:04d}"
             yield from _walk_visible_layers(
                 layer, hierarchy + [name], hierarchy_ids + [group_id]
             )
