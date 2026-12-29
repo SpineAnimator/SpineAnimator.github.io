@@ -15,6 +15,6 @@ test("primary converter accepts PSD and PSB from a mobile file picker and auto-p
  assert.ok(client.includes("file.slice(start"));
  assert.ok(client.includes("/api/uploads/"));
  assert.ok(client.includes("/complete"));
- assert.ok(client.includes("pollJob(createdJob.jobId"));
+ assert.ok(client.includes("pollJob(queued.jobId"));
  assert.doesNotMatch(html+app,/ag-psd|photopea\.com/i);
 });
