@@ -13,7 +13,7 @@ on:
     - cron: "*/5 * * * *"
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
 
 # The Worker drains uploads on the five-minute schedule unless its optional GitHub App dispatch credentials are configured.
