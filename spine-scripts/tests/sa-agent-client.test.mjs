@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAgentPsdClient } from '../sa-agent-client.js';
+import agentClient from '../sa-agent-client.js';
+const { createAgentPsdClient } = agentClient;
 
 const API='https://spine-psd-converter.spine-animator-f8692224.workers.dev';
 const zip=new Uint8Array([0x50,0x4b,0x03,0x04,0,0,0,0]).buffer;
