@@ -1,6 +1,7 @@
 name: Live PSD to SA Agent ZIP handoff smoke
 # One-shot production acceptance run for the ZIP handoff contract.
 # Emit the exact sanitized handoff receipt on failure for server-side diagnosis.
+# Normalize downloaded ZIP ArrayBuffer before checking its digest.
 
 on:
   push:
