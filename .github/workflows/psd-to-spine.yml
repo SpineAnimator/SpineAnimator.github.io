@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/psd-to-spine.yml"
+      - "tools/psd_to_layers.py"
+      - "tools/package_psd2spine.py"
 
 permissions:
   contents: read
