@@ -158,7 +158,7 @@ class RawPsdExportTests(unittest.TestCase):
             output = Path(temp)
             metadata = export_document(document, output, "sixteen-bit.psd")
             encoded = (output / metadata["layers"][0]["file"]).read_bytes()
-            self.assertEqual(encoded[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+            self.assertEqual(encoded[:8], b"\x89PNG\r\n\x1a\n")
             offset = 8
             idat = bytearray()
             bit_depth = color_type = None
