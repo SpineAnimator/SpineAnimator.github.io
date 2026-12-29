@@ -675,105 +675,15 @@
   let chatStatusBubble = null;
   let chatResultBubble = null;
   let chatVideoBubble = null;
-  const chatVideoObjectUrls = new Set();
-  function chatAppend(text, kind) {
-    const value = String(text || '').trim();
-    if (!value || !chatHistory) return null;
-    // Attaching a source must not collapse the welcome block before the
-    // user's next pointer gesture; that layout shift can move Animate mid-click.
-    if (kind !== 'attachment') {
-      document.body.classList.add('has-chat-content');
-      if (chatWelcome) chatWelcome.hidden = true;
-    }
-    const node = document.createElement('div');
-    node.className = kind === 'attachment' ? 'chat-attachment-message' :
-      kind === 'assistant' ? 'chat-assistant-message' : 'chat-user-message';
-    node.textContent = value;
-    chatHistory.appendChild(node);
-    // Appending a source attachment must not smooth-scroll the viewport: that moves
-    // the composer under an in-flight pointer gesture and can drop the Animate click.
-    if (kind !== 'attachment') node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    return node;
-  }
-  const chatPrompt = $('prompt');
-  const chatCreate = $('create');
-  const chatFile = $('file');
-  const chatUrl = $('url');
-  const chatStatus = $('status');
-  const chatDownload = $('download');
-  let lastChatPrompt = '';
-  let lastChatSubmittedAt = 0;
-  function clearChatResult() {
-    if (chatResultBubble) { chatResultBubble.remove(); chatResultBubble = null; }
-    if (chatVideoBubble) { chatVideoBubble.remove(); chatVideoBubble = null; }
-    for (const url of chatVideoObjectUrls) URL.revokeObjectURL(url);
-    chatVideoObjectUrls.clear();
-    const sourcePreview = $('preview');
-    if (sourcePreview) sourcePreview.hidden = false;
-    if (chatStatusBubble) { chatStatusBubble.remove(); chatStatusBubble = null; }
-  }
-  function safeVideoSource(item) {
-    if (!item || typeof item !== 'object') return null;
-    let src = [item.url, item.src, item.webmUrl, item.mp4Url, item.webmPreview, item.mp4Preview]
-      .find(value => typeof value === 'string' && value.trim()) || '';
-    const path = (() => { try { return new URL(src).pathname.toLowerCase(); } catch (_) { return ''; } })();
-    const format = String(item.format || (path.endsWith('.webm') ? 'webm' : path.endsWith('.mp4') ? 'mp4' : '')).toLowerCase();
-    const mime = format === 'webm' ? 'video/webm' : format === 'mp4' ? 'video/mp4' : '';
-    if (!mime) return null;
-    if (!src && item.blob instanceof Blob) {
-      src = URL.createObjectURL(item.blob); chatVideoObjectUrls.add(src);
-    }
-    if (!src && (item.bytes instanceof ArrayBuffer || ArrayBuffer.isView(item.bytes))) {
-      const blob = new Blob([item.bytes], { type: mime });
-      src = URL.createObjectURL(blob); chatVideoObjectUrls.add(src);
-    }
-    if (!src || !(src.startsWith('blob:') || /^https:\/\//i.test(src))) return null;
-    return { animation: String(item.animation || 'animation').slice(0, 120), format, mime, src };
-  }
   function showChatVideoPreviews(detail) {
-    const values = Array.isArray(detail) ? detail : Array.isArray(detail?.videos) ? detail.videos : [];
-    const groups = new Map();
-    for (const raw of values) {
-      const item = safeVideoSource(raw); if (!item) continue;
-      if (!groups.has(item.animation)) groups.set(item.animation, []);
-      groups.get(item.animation).push(item);
-    }
-    if (!groups.size || !chatHistory) return false;
+    if (!window.SpineChatVideoPreview || typeof window.SpineChatVideoPreview.render !== 'function')
+      return false;
     if (chatVideoBubble) chatVideoBubble.remove();
-    chatVideoBubble = document.createElement('div');
-    chatVideoBubble.className = 'chat-assistant-message chat-video-message';
-    const heading = document.createElement('strong'); heading.textContent = 'Animation previews';
-    chatVideoBubble.appendChild(heading);
-    for (const [animation, sources] of groups) {
-      const card = document.createElement('section'); card.className = 'chat-video-clip';
-      const label = document.createElement('div'); label.className = 'chat-video-label'; label.textContent = animation;
-      const video = document.createElement('video');
-      video.className = 'chat-video-player'; video.controls = true; video.playsInline = true;
-      video.loop = true; video.muted = true; video.preload = 'metadata';
-      const ordered = sources.slice().sort((a, b) => (a.format === 'webm' ? 0 : 1) - (b.format === 'webm' ? 0 : 1));
-      for (const source of ordered) {
-        const tag = document.createElement('source'); tag.src = source.src; tag.type = source.mime; video.appendChild(tag);
-        const link = document.createElement('a');
-        link.href = source.src; link.target = '_blank'; link.rel = 'noopener noreferrer';
-        link.className = 'chat-video-download'; link.textContent = 'Open ' + source.format.toUpperCase() + ' video';
-        card.appendChild(link);
-      }
-      video.addEventListener('error', () => {
-        const note = document.createElement('p');
-        note.className = 'chat-video-error';
-        note.textContent = 'Inline playback failed. Use the video link below to open the file.';
-        if (!card.querySelector('.chat-video-error')) card.appendChild(note);
-      });
-      video.load();
-      card.prepend(label, video); chatVideoBubble.appendChild(card);
-    }
-    chatHistory.appendChild(chatVideoBubble);
-    document.body.classList.add('has-chat-content');
-    if (chatWelcome) chatWelcome.hidden = true;
-    const sourcePreview = $('preview');
-    if (sourcePreview) sourcePreview.hidden = true;
-    chatVideoBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    return true;
+    const rendered = window.SpineChatVideoPreview.render(detail, {
+      document, history: chatHistory, welcome: chatWelcome, sourcePreview: $('preview')
+    });
+    chatVideoBubble = rendered;
+    return Boolean(rendered);
   }
   // Private video-render integration posts ready URLs here after CI artifacts
   // have been moved to the authenticated result store. Static posters are not accepted.
