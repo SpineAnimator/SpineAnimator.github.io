@@ -1,0 +1,46 @@
+name: Live PSD to SA Agent ZIP handoff smoke
+
+on:
+  push:
+    branches:
+      - smoke/live-psd-handoff-20261229
+    paths:
+      - '.github/workflows/live-psd-handoff-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-psd-handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download pinned real layered PSD
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/psd-tools-2layers.psd"
+          curl --fail --silent --show-error --retry 2 --max-time 60 \
+            'https://raw.githubusercontent.com/psd-tools/psd-tools/ded000c953c9210bb21f7d5c574e1be10e6a8287/tests/psd_files/2layers.psd' \
+            -o "$fixture"
+          actual="$(git hash-object "$fixture")"
+          test "$actual" = "8e5f89d87d7c74e0e4ec59b03a3c64c1938e5a28"
+          echo "REAL_PSD_FIXTURE=$fixture" >> "$GITHUB_ENV"
+
+      - name: Upload real PSD and verify durable SA Agent ZIP receipt
+        shell: bash
+        env:
+          PSD_WORKER_API: https://spine-psd-converter.spine-animator-f8692224.workers.dev
+          WORKER_SMOKE_ZIP: ${{ runner.temp }}/sa-agent-real-psd.zip
+        run: |
+          set -euo pipefail
+          node tools/live_worker_smoke.mjs
