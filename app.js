@@ -3,13 +3,9 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', url: 'source-url', preview: 'source-preview' })[id] || id);
-  const sourceUrlInput = $('url');
-  const CLOUD_PSD_API = 'https://spine-psd-converter.spine-animator-f8692224.workers.dev';
-  const MAX_CLOUD_PSD_BYTES = 90 * 1024 * 1024;
   const EXPORTER = 'https://spine-generator.spine-animator-f8692224.workers.dev';
   let downloadURL = null;
   let sourceDownloadURL = null;
-  let imacToken = null;
   const LIMIT = 180 * 1024 * 1024;
   function message(text) { $('status').textContent = text; }
   function clearDownload() {
@@ -384,120 +380,7 @@
     throw Error('AI planner could not produce a valid scene after one schema repair');
   }
 
-  function sourceURL(text) {
-    const value = typeof text === 'string' ? text.trim() : '';
-    if (!value) throw Error('Upload a PSD/PSB file or paste a public HTTPS PSD/PSB URL.');
-    let u;
-    try { u = new URL(value); }
-    catch (_) { throw Error('The PSD link is not a valid absolute URL. Paste a complete HTTPS link.'); }
-    const host = u.hostname.toLowerCase();
-    if (u.protocol !== 'https:' || u.username || u.password || u.port || u.hash ||
-        host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-        host === '::1' || /^127\./.test(host) || /^10\./.test(host) ||
-        /^192\.168\./.test(host) || /^169\.254\./.test(host))
-      throw Error('Provide a public HTTPS PSD/PSB URL; private network addresses are not allowed.');
-    if (host === 'drive.google.com') {
-      const fileLink = u.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]{10,128})(?:\/(?:view|preview|edit))?\/?$/);
-      const id = fileLink?.[1] || u.searchParams.get('id');
-      if (!id || !/^[A-Za-z0-9_-]{10,128}$/.test(id))
-        throw Error('Provide a public Google Drive file link, not a folder.');
-      return new URL('https://drive.google.com/uc?export=download&id=' + encodeURIComponent(id));
-    }
-    if (host === 'storage.to') {
-      if (!/^\/[A-Za-z0-9]{4,64}$/.test(u.pathname) || u.search)
-        throw Error('Provide a public storage.to file-share link.');
-      return u;
-    }
-    if (!/\.(?:psd|psb)$/i.test(u.pathname))
-      throw Error('Provide a direct public .psd/.psb URL, Google Drive file link or storage.to link.');
-    return u;
-  }
-  async function uploadCloudPSD(file) {
-    if (!file || typeof file.slice !== 'function' || !/\.(?:psd|psb)$/i.test(file.name || ''))
-      throw Error('Select one .psd or .psb file.');
-    if (file.size < 26) throw Error('The selected PSD/PSB file is empty or truncated.');
-    if (file.size > MAX_CLOUD_PSD_BYTES)
-      throw Error('PSD/PSB files must be 90 MiB or smaller.');
-    message('Preparing ' + file.name + ' for Cloud Photoshop…');
-    const created = await fetchLimited(CLOUD_PSD_API + '/api/uploads', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ fileName: file.name, size: file.size })
-    }, 1024 * 1024, 'Cloud Photoshop upload session', 30000);
-    let upload;
-    try { upload = JSON.parse(new TextDecoder().decode(created.bytes)); }
-    catch (_) { throw Error('Cloud Photoshop returned an invalid upload session.'); }
-    if (!/^[a-f0-9]{32}$/.test(upload.uploadId || '') ||
-        !Number.isInteger(upload.chunkSize) || upload.chunkSize < 1 ||
-        !Number.isInteger(upload.partCount) || upload.partCount < 1 ||
-        upload.partCount !== Math.ceil(file.size / upload.chunkSize))
-      throw Error(upload.error?.message || 'Cloud Photoshop could not initialize the PSD/PSB upload.');
-    const uploadedParts = [];
-    for (let index = 0; index < upload.partCount; index++) {
-      const start = index * upload.chunkSize;
-      const chunk = file.slice(start, Math.min(file.size, start + upload.chunkSize));
-      await fetchLimited(CLOUD_PSD_API + '/api/uploads/' + encodeURIComponent(upload.uploadId) + '/' + index, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/octet-stream' },
-        body: chunk
-      }, 1024 * 1024, 'Cloud Photoshop file upload', 120000);
-      uploadedParts.push(index);
-      const percent = Math.round(Math.min(file.size, start + chunk.size) / file.size * 100);
-      message('Uploading ' + file.name + ' to Cloud Photoshop (' + percent + '%)…');
-    }
-    const completed = await fetchLimited(CLOUD_PSD_API + '/api/uploads/' + encodeURIComponent(upload.uploadId) + '/complete', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ uploadedParts })
-    }, 1024 * 1024, 'Cloud Photoshop upload completion', 30000);
-    try { return JSON.parse(new TextDecoder().decode(completed.bytes)); }
-    catch (_) { throw Error('Cloud Photoshop returned an invalid queued-job response.'); }
-  }
-
-  async function requestCloudPSD2JSONArchive(file) {
-    let job;
-    if (file) {
-      job = await uploadCloudPSD(file);
-    } else {
-      const source = sourceURL(sourceUrlInput?.value || '');
-      message('Submitting PSD URL to Cloud Photoshop…');
-      const created = await fetchLimited(CLOUD_PSD_API + '/api/jobs', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sourceUrl: source.href })
-      }, 1024 * 1024, 'Cloud Photoshop queue', 30000);
-      try { job = JSON.parse(new TextDecoder().decode(created.bytes)); }
-      catch (_) { throw Error('Cloud Photoshop returned an invalid job response.'); }
-    }
-    if (!job.jobId || !/^[a-f0-9]{32}$/.test(job.jobId))
-      throw Error(job.error?.message || 'Cloud Photoshop did not create a conversion job.');
-    const deadline = Date.now() + 45 * 60 * 1000;
-    while (Date.now() < deadline) {
-      const polled = await fetchLimited(CLOUD_PSD_API + '/api/jobs/' + encodeURIComponent(job.jobId), {
-        method: 'GET', cache: 'no-store'
-      }, 1024 * 1024, 'Cloud Photoshop status', 30000);
-      try { job = JSON.parse(new TextDecoder().decode(polled.bytes)); }
-      catch (_) { throw Error('Cloud Photoshop returned an invalid job status.'); }
-      if (job.status === 'failed')
-        throw Error('Cloud Photoshop conversion failed: ' + (job.error?.message || job.error?.code || 'unknown error'));
-      if (job.status === 'succeeded') break;
-      if (!['queued', 'processing'].includes(job.status))
-        throw Error('Cloud Photoshop returned an unexpected job state: ' + String(job.status));
-      message('Cloud Photoshop is rendering PSD layers (' + job.status + ')…');
-      await new Promise(resolve => setTimeout(resolve, Math.max(3000, Math.min(15000, Number(job.pollAfterMs) || 5000))));
-    }
-    if (job.status !== 'succeeded') throw Error('Cloud Photoshop conversion exceeded the 45-minute wait limit.');
-    message('Downloading validated Spine JSON + images…');
-    const result = await fetchLimited(CLOUD_PSD_API + '/api/jobs/' + encodeURIComponent(job.jobId) + '/download', {
-      method: 'GET', cache: 'no-store'
-    }, 220 * 1024 * 1024, 'Cloud Photoshop package download', 120000);
-    const signature = new Uint8Array(result.bytes, 0, 4);
-    if (signature.length !== 4 || signature[0] !== 0x50 || signature[1] !== 0x4b ||
-        signature[2] !== 0x03 || signature[3] !== 0x04)
-      throw Error('Cloud Photoshop did not return a valid ZIP package.');
-    return result.bytes;
-  }
-    function loadEmbeddedPNG(dataURL, layerId) {
+  function loadEmbeddedPNG(dataURL, layerId) {
     return new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
@@ -583,7 +466,6 @@
       sourceOrigin: documentData.sourceOrigin || documentData.PhotoshopToSpine?.sourceOrigin || null,
       sourceLayers: Array.isArray(documentData.sourceLayers) ? documentData.sourceLayers : null,
       compositeAudit: documentData.compositeAudit || null,
-      imacConversion: documentData.imacConversion || null,
       sourceFileName: documentData.sourceFileName || null,
       compositionVerified: documentData.compositionVerified === true
     };
@@ -598,195 +480,6 @@
     return canvas;
   }
 
-  function transformedAttachmentCanvas(sourceCanvas, slot, attachment, bones, meta) {
-    const geometry = window.SASpineGeometry;
-    const transform = geometry.attachmentTransform(slot, attachment, bones, meta);
-    const rawBounds = geometry.attachmentBounds(slot, attachment, bones, meta);
-    const left = Math.floor(rawBounds.x + 1e-7), top = Math.floor(rawBounds.y + 1e-7);
-    const right = Math.ceil(rawBounds.x + rawBounds.width - 1e-7);
-    const bottom = Math.ceil(rawBounds.y + rawBounds.height - 1e-7);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, right - left); canvas.height = Math.max(1, bottom - top);
-    const context = canvas.getContext('2d');
-    context.translate(transform.center.x - left, transform.center.y - top);
-    context.transform(transform.matrix.a, -transform.matrix.b, -transform.matrix.c, transform.matrix.d, 0, 0);
-    context.drawImage(sourceCanvas, -transform.width / 2, -transform.height / 2);
-    return { canvas, bounds: { x: left, y: top, width: canvas.width, height: canvas.height } };
-  }
-
-  function auditAttachmentAlpha(attachments, template) {
-    const rebuilt = document.createElement('canvas');
-    rebuilt.width = template.width; rebuilt.height = template.height;
-    const context = rebuilt.getContext('2d', { willReadFrequently: true });
-    for (const item of attachments) context.drawImage(item.canvas, item.bounds.x, item.bounds.y);
-    const a = context.getImageData(0, 0, rebuilt.width, rebuilt.height).data;
-    const b = template.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, template.width, template.height).data;
-    let mismatchPixels = 0, maxAlphaDelta = 0;
-    for (let p = 3; p < a.length; p += 4) {
-      const delta = Math.abs(a[p] - b[p]);
-      if (delta > 2) mismatchPixels++;
-      maxAlphaDelta = Math.max(maxAlphaDelta, delta);
-    }
-    const ratio = mismatchPixels / (template.width * template.height);
-    return {
-      status: mismatchPixels === 0 ? 'exact' : ratio <= 0.01 && maxAlphaDelta <= 8 ? 'equivalent' : 'mismatch',
-      alphaMismatchPixels: mismatchPixels, alphaMismatchRatio: ratio, maxAlphaDelta,
-      width: template.width, height: template.height,
-      comparison: 'Photoshop template PNG vs transformed alpha coverage of all default-skin attachments',
-      rgbComposite: 'Photoshop template is authoritative; Photoshop blend modes remain represented in the template.'
-    };
-  }
-
-  async function pairLocalImac() {
-    if (!window.SAImacBridge?.pair) throw Error('The local iMac bridge client did not load.');
-    try { imacToken = await window.SAImacBridge.pair(); return imacToken; }
-    catch (error) {
-      imacToken = null;
-      throw Error('Local iMac Photoshop is unavailable. Start the SA 2Spine LaunchAgent and allow Chrome local-network access. ' + error.message);
-    }
-  }
-
-  async function convertPsdOnImac(file) {
-    if (!imacToken) { message('Connecting to local iMac Photoshop…'); await pairLocalImac(); }
-    let result;
-    try { result = await window.SAImacBridge.convert(file, { token: imacToken }); }
-    catch (error) {
-      if (/unauthori[sz]ed|invalid token/i.test(String(error.message))) {
-        imacToken = null; await pairLocalImac();
-        result = await window.SAImacBridge.convert(file, { token: imacToken });
-      } else throw error;
-    }
-    if (!window.fflate?.unzipSync) throw Error('ZIP decoder did not load.');
-    const archive = window.fflate.unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
-    const readJson = name => {
-      if (!archive[name]) throw Error('iMac Photoshop archive is missing ' + name);
-      return JSON.parse(new TextDecoder().decode(archive[name]));
-    };
-    const conversion = {
-      spine: readJson('source.json'), meta: readJson('bridge-meta.json'),
-      manifest: readJson('conversion-manifest.json'), files: archive,
-      jobId: result.jobId, sourceSha256: result.sourceSha256, sourceFileName: file.name,
-      archiveBlob: result.blob
-    };
-    if (conversion.manifest.sourceSha256 !== conversion.sourceSha256 ||
-        conversion.manifest.sourceFileName !== file.name)
-      throw Error('iMac conversion provenance does not match the uploaded PSD/PSB.');
-    return conversion;
-  }
-
-  async function prepareLocalImacSource(file) {
-    const conversion = await convertPsdOnImac(file);
-    const { spine, meta, manifest, files } = conversion;
-    if (!(meta.canvasWidth > 0 && meta.canvasHeight > 0 &&
-        meta.canvasWidth <= 16384 && meta.canvasHeight <= 16384 &&
-        meta.canvasWidth * meta.canvasHeight <= 25000000))
-      throw Error('iMac Photoshop returned invalid canvas dimensions.');
-    if (spine.skeleton?.width && Number(spine.skeleton.width) !== meta.canvasWidth)
-      throw Error('PhotoshopToSpine skeleton width does not match the Photoshop canvas.');
-    if (spine.skeleton?.height && Number(spine.skeleton.height) !== meta.canvasHeight)
-      throw Error('PhotoshopToSpine skeleton height does not match the Photoshop canvas.');
-    const skin = spine.skins?.default;
-    if (!skin || !Array.isArray(spine.slots) || !Array.isArray(spine.bones))
-      throw Error('PhotoshopToSpine did not return a complete Spine skeleton.');
-    const boneByName = new Map(spine.bones.map(bone => [bone.name, bone]));
-    function getBonePath(name) {
-      const path = [], seen = new Set();
-      let current = boneByName.get(name);
-      while (current) {
-        if (seen.has(current.name)) throw Error('PhotoshopToSpine bone hierarchy contains a cycle.');
-        seen.add(current.name); path.unshift(current.name);
-        if (!current.parent) break;
-        current = boneByName.get(current.parent);
-        if (!current) throw Error('PhotoshopToSpine references a missing parent bone.');
-      }
-      return path;
-    }
-    const allAttachments = [], layers = [], sourceLayers = [];
-    for (const slot of spine.slots) {
-      const skinSlot = skin[slot.name];
-      if (!skinSlot) continue;
-      for (const [attachmentName, attachment] of Object.entries(skinSlot)) {
-        const rawPath = String(attachment.path || attachmentName).replace(/\.png$/i, '');
-        const archivePath = (rawPath.startsWith('images/') ? rawPath : 'images/' + rawPath) + '.png';
-        const png = files[archivePath] || files['images/' + attachmentName + '.png'];
-        if (!png) throw Error('iMac PNG attachment is missing: ' + archivePath);
-        const rawCanvas = await canvasFromPngBytes(png);
-        if (rawCanvas.width !== Number(attachment.width) || rawCanvas.height !== Number(attachment.height))
-          throw Error('Photoshop PNG dimensions do not match Spine JSON for ' + slot.name + '/' + attachmentName);
-        const transformed = transformedAttachmentCanvas(rawCanvas, slot, attachment, spine.bones, meta);
-        const sourceIndex = sourceLayers.length;
-        const id = 'psd-layer-' + sourceIndex;
-        const bonePath = getBonePath(slot.bone);
-        const slotColor = String(slot.color || 'ffffffff');
-        const opacity = /^[0-9a-f]{8}$/i.test(slotColor) ? parseInt(slotColor.slice(6, 8), 16) : 255;
-        const sourceRecord = {
-          id, sourceRecordId: 'psd-attachment-' + sourceIndex,
-          sourceName: String(attachment.sourceName || attachmentName).replace(/\.png$/i, ''),
-          sourceIndex, visible: slot.attachment === attachmentName, opacity,
-          depth: bonePath.length, groupPath: bonePath, bounds: transformed.bounds,
-          kind: 'raster', blendMode: String(slot.blend || slot.blendMode || 'normal'),
-          slotName: slot.name, attachmentName, attachmentPath: rawPath
-        };
-        sourceLayers.push(sourceRecord);
-        allAttachments.push({ sourceRecord, canvas: transformed.canvas, bounds: transformed.bounds });
-        if (sourceRecord.visible) {
-          layers.push({
-            ...sourceRecord, image: transformed.canvas.toDataURL('image/png')
-          });
-        }
-      }
-    }
-    if (!layers.length || layers.length > 250)
-      throw Error('iMac produced an unsupported visible layer count (expected 1..250).');
-    const expectedDefault = manifest.defaultAttachmentCount ?? manifest.attachmentCount;
-    if (allAttachments.length !== expectedDefault)
-      throw Error('Default-skin Photoshop attachments do not match the conversion manifest.');
-    const activeCount = manifest.activeAttachmentCount ?? spine.slots.filter(slot => !!slot.attachment).length;
-    if (layers.length !== activeCount)
-      throw Error('Active Photoshop attachments do not match the conversion manifest.');
-    const templateBytes = files['images/template.png'];
-    if (!templateBytes) throw Error('Photoshop merged template composite is missing.');
-    const composite = await canvasFromPngBytes(templateBytes);
-    const compositeAudit = auditAttachmentAlpha(allAttachments, composite);
-    if (compositeAudit.status === 'mismatch')
-      throw Error('Photoshop template failed the attachment alpha/geometry audit (' + compositeAudit.alphaMismatchPixels + ' pixels differ).');
-    const packageData = {
-      canvas: { width: meta.canvasWidth, height: meta.canvasHeight },
-      layers, compositeImage: composite.toDataURL('image/png'),
-      sourceLayers, sourceFormat: 'PSD/PSB via local Adobe Photoshop',
-      sourceOrigin: 'local-iMac-Photoshop', sourceFileName: file.name,
-      compositionVerified: true, compositeAudit,
-      imacConversion: {
-        jobId: conversion.jobId, sourceSha256: conversion.sourceSha256,
-        editor: 'Adobe Photoshop on paired iMac', attachmentCount: allAttachments.length,
-        activeAttachmentCount: layers.length, canvas: { width: meta.canvasWidth, height: meta.canvasHeight }
-      }
-    };
-    const source = await parsePSD2JSON(new TextEncoder().encode(JSON.stringify(packageData)).buffer);
-    source.loadedBytes = file.size;
-    return { source, archiveBlob: conversion.archiveBlob };
-  }
-
-  async function appendSourceProvenance(zipBytes, source) {
-    if (!source.imacConversion || !window.fflate?.unzipSync || !window.fflate?.zipSync) return zipBytes;
-    const files = window.fflate.unzipSync(new Uint8Array(zipBytes));
-    for (const name of Object.keys(files)) if (name.endsWith('/')) delete files[name];
-    const provenance = {
-      schemaVersion: 1, sourceFormat: source.sourceFormat, sourceFileName: source.sourceFileName,
-      sourceSha256: source.imacConversion.sourceSha256, conversion: source.imacConversion,
-      canvas: { width: source.width, height: source.height },
-      compositeAudit: source.compositeAudit, sourceLayers: source.sourceLayers
-    };
-    files['source-map.json'] = new TextEncoder().encode(JSON.stringify(provenance));
-    const blob = await new Promise(resolve => source.composite.toBlob(resolve, 'image/png'));
-    if (!blob) throw Error('Could not package the Photoshop source composite.');
-    files['source-composite.png'] = new Uint8Array(await blob.arrayBuffer());
-    const packed = window.fflate.zipSync(files, { level: 6 });
-    return packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength);
-  }
-
-  // Submit the exported Spine ZIP to the private renderer. Credentials remain
-  // short-lived session tokens; the browser never receives a GitHub credential.
   async function requestPrivateVideoRender(zipBytes, animationNames) {
     const archive = 'https://spine-archive.vladyslavchaplygin.workers.dev';
     const healthResponse = await fetch(archive + '/api/health', { cache: 'no-store' });
@@ -847,15 +540,28 @@
       if (psdFiles.length) {
         if (psdFiles.length !== 1 || selectedFiles.length !== 1)
           throw Error('Select one PSD/PSB file at a time, without additional files.');
-        stage = 'iMac Photoshop conversion';
-        message('Converting ' + psdFiles[0].name + ' with Adobe Photoshop on the paired iMac…');
-        const localResult = await prepareLocalImacSource(psdFiles[0]);
-        source = localResult.source;
-        sourceDownloadURL = URL.createObjectURL(localResult.archiveBlob);
+        stage = 'server PSD conversion';
+        const converter = window.SpinePSDConverterClient;
+        if (!converter || typeof converter.uploadFile !== 'function')
+          throw Error('Server PSD converter client did not load. Refresh the page.');
+        const converted = await converter.uploadFile(psdFiles[0], { onStage: message });
+        const receipt = converted.job?.result;
+        if (!receipt || receipt.engine !== 'imagemagick+psd-tools' ||
+            !Number.isInteger(receipt.layerCount) || receipt.layerCount < 1 ||
+            !receipt.canvas || !Number.isInteger(receipt.canvas.width) ||
+            !Number.isInteger(receipt.canvas.height))
+          throw Error('Server did not return a verified ImageMagick + psd-tools conversion receipt.');
+        if (!window.SpinePSD2JSONArchive || typeof window.SpinePSD2JSONArchive.importArchive !== 'function')
+          throw Error('Spine PSD package importer did not load. Refresh the page.');
+        source = await window.SpinePSD2JSONArchive.importArchive(converted.bytes);
+        source.loadedBytes = psdFiles[0].size;
+        source.sourceFormat = 'PSD/PSB via ImageMagick + psd-tools';
+        source.sourceOrigin = 'server-imagemagick-psd-tools';
+        sourceDownloadURL = URL.createObjectURL(new Blob([converted.bytes], { type: 'application/zip' }));
         const sourceDownload = $('source-download');
         if (sourceDownload) {
           sourceDownload.href = sourceDownloadURL;
-          sourceDownload.download = 'imac-photoshop-source.zip';
+          sourceDownload.download = psdFiles[0].name.replace(/\.(?:psd|psb)$/i, '') + '_spine-source.zip';
           sourceDownload.hidden = false;
         }
       } else if (metadataFiles.length && pngFiles.length) {
@@ -865,28 +571,10 @@
       } else if (selectedFiles.length) {
         throw Error('Select one PSD/PSB file, or a PSD2JSON JSON file together with its PNG layers.');
       } else {
-        stage = 'Cloud Photoshop conversion';
-        const archiveBytes = await requestCloudPSD2JSONArchive();
-        stage = 'Photoshop package validation';
-        if (!window.SpinePSD2JSONArchive || typeof window.SpinePSD2JSONArchive.importArchive !== 'function')
-          throw Error('Photoshop UXP ZIP importer failed to load. Refresh the page.');
-        source = await window.SpinePSD2JSONArchive.importArchive(archiveBytes);
-        source.loadedBytes = archiveBytes.byteLength;
-        sourceDownloadURL = URL.createObjectURL(new Blob([archiveBytes], { type: 'application/zip' }));
-        const sourceDownload = $('source-download');
-        if (sourceDownload) {
-          sourceDownload.href = sourceDownloadURL;
-          sourceDownload.download = 'psd2spine-source.zip';
-          sourceDownload.hidden = false;
-        }
+        throw Error('Upload one PSD/PSB file or a PSD2JSON JSON file with its exported PNG layers.');
       }
-      if (source.imacConversion) {
-        $('source-notes').textContent = 'Converted by Adobe Photoshop on the paired iMac. ' + source.layers.length +
-          ' active layers; all default-skin attachment alpha bounds audited: ' + source.compositeAudit.status +
-          '. The Photoshop template is the authoritative RGB/blend-mode composite.';
-        $('source-notes').hidden = false;
-      } else if (source.compositionVerified === true) {
-        $('source-notes').textContent = 'Rendered by Adobe Photoshop API v2 / UXP. Layer styles, bitmap/vector masks and Smart Objects are baked into separate PNGs. Photoshop composite parity passed at ' + (Number(source.manifest?.validation?.compositionParity || 0) * 100).toFixed(2) + '%.';
+      if (source.compositionVerified === true) {
+        $('source-notes').textContent = 'Rendered by ImageMagick + psd-tools. The server verified the extracted layers against the merged PSD composite at ' + (Number(source.manifest?.validation?.compositionParity || 0) * 100).toFixed(2) + '%.';
         $('source-notes').hidden = false;
       } else if (source.sourceFormat === 'PSD2JSON') {
         $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. The source package does not include an independent Photoshop composite, so pixel-for-pixel parity is not verified.';
@@ -897,7 +585,7 @@
       $('layer-count').textContent = String(source.layers.length);
       $('source-size').textContent = source.width + ' × ' + source.height;
       $('source-mode').textContent = source.sourceFormat || 'PSD';
-      $('source-name').textContent = source.sourceName || selectedSourceFile?.name || sourceUrlInput?.value?.trim().split('/').pop().split('?')[0] || 'PSD';
+      $('source-name').textContent = source.sourceName || selectedSourceFile?.name || 'PSD';
       $('source-bytes').textContent = (source.loadedBytes || 0).toLocaleString('en-US');
       const preview = $('preview');
       preview.width = source.width; preview.height = source.height;
@@ -906,8 +594,7 @@
       const request = JSON.stringify({ canvas: { width: source.width, height: source.height },
         image: source.composite.toDataURL('image/png'),
         layers: source.layers, sourceLayers: source.sourceLayers || undefined,
-        sourceFormat: source.sourceFormat, imacConversion: source.imacConversion || undefined,
-        compositeAudit: source.compositeAudit || undefined, description: motion,
+        sourceFormat: source.sourceFormat, description: motion,
         instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the source. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Every part MUST include motionRole: primary|secondary|effects|ui|static. Assign every visible source layer exactly once; classify only unrelated background as static. Every non-static part layer MUST have a changing numeric track. Opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. For WIN/reward/success/celebration, include an animated primary reveal, animated effects, and at least three distinct moving source layers. Never return subject as a plain string. The sourceLayers field is the complete Photoshop PSD map including hidden layers and groups; animate only visible layers supplied in layers. Preserve sourceName, sourceIndex, sourceRecordId, groupPath, opacity and blendMode. The Photoshop template image is the authoritative frame-zero RGB composite.' });
       if (request.length > 19 * 1024 * 1024) throw Error('PSD exceeds cloud planning limit');
       stage = 'AI planning';
@@ -930,7 +617,7 @@
       const result = await fetchLimited(EXPORTER + '/api/build', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: exportBody
       }, 200 * 1024 * 1024, 'Spine ZIP exporter', 45000);
-      const finalZipBytes = source.imacConversion ? await appendSourceProvenance(result.bytes, source) : result.bytes;
+      const finalZipBytes = result.bytes;
       const sig = new Uint8Array(finalZipBytes, 0, 4);
       if (sig.length < 4 || sig[0] !== 80 || sig[1] !== 75 || sig[2] !== 3 || sig[3] !== 4)
         throw Error('Server did not return a valid ZIP header');
@@ -962,14 +649,12 @@
   $('create').addEventListener('click', create);
   $('prompt').addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); create(); } });
   $('file')?.addEventListener('change', () => {
-    if (sourceUrlInput) sourceUrlInput.value = '';
     clearDownload();
     const files = Array.from($('file')?.files || []);
     const label = $('file-drop')?.querySelector('span:first-child');
     const psd = files.find(file => /\.(?:psd|psb)$/i.test(file.name || ''));
     if (label) label.textContent = psd ? 'PSD/PSB selected' : 'Upload PSD/PSB';
   });
-  sourceUrlInput?.addEventListener('change', () => { const fileInput = $('file'); if (fileInput) fileInput.value = ''; clearDownload(); });
   $('prompt').addEventListener('input', clearDownload);
 
   // Conversation layer: preserves the existing PSD/Spine execution path.
