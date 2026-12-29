@@ -209,13 +209,13 @@
         expectedAnimations.some((name, index) => name !== actualAnimations[index]))
       throw Error('ZIP animation names do not match the AI-authored clips.');
     const atlasText = decoder.decode(files.get('skeleton.atlas'));
-    const textureNames = Array.from(files.keys()).filter(name => /^images\/.+\.png$/i.test(name)).sort();
-    const expectedTextures = source.layers.map(layer => 'images/' + layer.id + '.png').sort();
+    const textureNames = Array.from(files.keys()).filter(name => /^[^/]+\.png$/i.test(name)).sort();
+    const expectedTextures = source.layers.map(layer => layer.id + '.png').sort();
     if (textureNames.length !== expectedTextures.length ||
         expectedTextures.some((name, index) => name !== textureNames[index]))
       throw Error('ZIP texture inventory does not match the original PSD layers.');
     for (const layer of source.layers) {
-      const name = 'images/' + layer.id + '.png';
+      const name = layer.id + '.png';
       const png = files.get(name);
       if (!png || png.length < 24 ||
           [137, 80, 78, 71, 13, 10, 26, 10].some((value, index) => png[index] !== value))
