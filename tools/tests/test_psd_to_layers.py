@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import sys
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -63,6 +64,22 @@ class NativePsdExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)
             document = PSDImage.open(source)
+            layer_diagnostics = [{
+                "name": str(getattr(layer, "name", "")),
+                "visible": bool(getattr(layer, "visible", True)),
+                "kind": str(getattr(layer, "kind", "")),
+                "blend_mode": str(getattr(layer, "blend_mode", "")),
+                "opacity": getattr(layer, "opacity", None),
+                "clipping": str(getattr(layer, "clipping", "")),
+                "bbox": tuple(getattr(layer, "bbox", ())),
+                "group": bool(layer.is_group()) if callable(getattr(layer, "is_group", None)) else False,
+            } for layer in document]
+            scenes = subprocess.run(
+                ["identify", "-format", "%s|%m|%w|%h|%[label]\\n", str(source)],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            print("REAL_PSD_LAYER_DIAGNOSTICS", json.dumps(layer_diagnostics, default=str))
+            print("REAL_PSD_IMAGEMAGICK_SCENES", scenes)
             metadata = export_document(document, output, source.name, source_path=source)
             self.assertEqual(metadata["engine"], "imagemagick+psd-tools")
             self.assertGreaterEqual(len(metadata["layers"]), 1)
