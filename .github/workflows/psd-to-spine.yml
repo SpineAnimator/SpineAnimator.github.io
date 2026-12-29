@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/psd-to-spine.yml"
+      - "tools/psd_to_layers.py"
+      - "tools/package_psd2spine.py"
 
 permissions:
   contents: read
@@ -15,6 +17,7 @@ permissions:
 
 # The Worker drains uploads every five minutes, offset from the hour to reduce GitHub schedule contention; App dispatch remains the fast path.
 # A push to this workflow is also an explicit queue-drain fallback when the GitHub App dispatch is unavailable.
+# Each run claims at most one job; repeated dispatches drain a backlog serially.
 concurrency:
   group: spine-native-psd-queue
   cancel-in-progress: false
