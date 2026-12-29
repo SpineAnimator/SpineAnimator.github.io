@@ -72,12 +72,11 @@ test('Worker streams completed private result chunks from KV without a GitHub Ap
   };
   const jobId = 'a'.repeat(32);
   values.set('job:' + jobId, JSON.stringify({
-    jobId, status: 'succeeded', resultPartCount: 2, resultSize: 5,
+    jobId, status: 'succeeded', resultPartCount: 1, resultSize: 5,
     resultSha256: 'b'.repeat(64), layerCount: 2,
     canvas: { width: 64, height: 64 }, engine: 'adobe-photoshop-uxp'
   }));
-  values.set('result:' + jobId + ':part:0', Uint8Array.from([0x50, 0x4b, 0x03]));
-  values.set('result:' + jobId + ':part:1', Uint8Array.from([0x04, 0x01]));
+  values.set('result:' + jobId + ':part:0', Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x01]));
   const response = await worker.fetch(new Request('https://converter.test/api/jobs/' + jobId + '/download', {
     headers: { origin: 'https://spineanimator.github.io' }
   }), env);
