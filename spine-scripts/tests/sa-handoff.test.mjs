@@ -11,7 +11,7 @@ const input=()=>({
   fileName:'hero.psd',
   fileBytes:new Uint8Array([0x38,0x42,0x50,0x53,0,1,0,0]),
   conversionReceipt:{
-    engine:'imagemagick+psd-tools',
+    engine:'psd-tools',
     sourceSha256:createHash('sha256').update(Buffer.from([0x38,0x42,0x50,0x53,0,1,0,0])).digest('hex'),
     layerCount:2,
     canvas:{width:1024,height:768},
@@ -35,7 +35,7 @@ test('SA source envelope preserves original PSD identity, duplicate names, hidde
  const envelope=await createSourceEnvelope(input());
  assert.equal(envelope.schema,'symbiotyc.sa.source.v1');
  assert.equal(envelope.source.fileName,'hero.psd');
- assert.equal(envelope.conversion.engine,'imagemagick+psd-tools');
+ assert.equal(envelope.conversion.engine,'psd-tools');
  assert.equal(envelope.conversion.compositionParity,0.99);
  assert.match(envelope.source.sha256,/^[a-f0-9]{64}$/);
  assert.equal(envelope.layers.length,2);
@@ -52,7 +52,7 @@ test('SA source envelope rejects a hidden attachment even if it is selected',asy
  await assert.rejects(createSourceEnvelope(hidden),/only visible layers may be raster attachments/);
 });
 
-test('SA source envelope requires a matching ImageMagick + psd-tools conversion receipt',async()=>{
+test('SA source envelope requires a matching psd-tools conversion receipt',async()=>{
  const missing=input();delete missing.conversionReceipt;
  await assert.rejects(createSourceEnvelope(missing),/server-side ImageMagick \+ psd-tools conversion receipt/);
  const wrongEngine=input();wrongEngine.conversionReceipt.engine='legacy-engine';
