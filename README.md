@@ -13,7 +13,7 @@ Spine Animator converts layered PSD/PSB artwork into a Spine 4.3 source package 
 
 The browser never parses raw PSD/PSB files. Native PSD/PSB processing uses Adobe Photoshop API v2. Existing PSD2JSON JSON+PNG packages remain supported as a separate import route.
 
-The Cloud Photoshop service remains fail-closed until Adobe credentials and readiness flags are configured. A deployed page does not imply that real conversion is active.
+The Worker readiness flag is enabled. Real conversion still requires the GitHub Actions secrets `ADOBE_CLIENT_ID` and `ADOBE_CLIENT_SECRET`; a live Adobe conversion has not yet been proven by a queued PSD job. Without GitHub App secret bindings on the Worker, uploads are drained by the five-minute schedule rather than immediate dispatch.
 
 ## Publication boundary
 
