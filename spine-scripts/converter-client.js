@@ -116,6 +116,8 @@
         throw failure('PSD_SIGNATURE_INVALID', 'Selected file is not a valid PSD/PSB file.');
       if (typeof opts.onStage === 'function')
         opts.onStage('Uploading chunk ' + (index + 1) + ' of ' + upload.partCount + '…');
+      if (typeof opts.onUploadProgress === 'function')
+        opts.onUploadProgress({ uploadedBytes: end, totalBytes: file.size, part: index + 1, parts: upload.partCount });
       const part = await requestWithTimeout(fetchImpl,
         base + '/api/uploads/' + encodeURIComponent(upload.uploadId) + '/' + index, {
           method: 'PUT',
@@ -144,8 +146,9 @@
     if (typeof opts.onStage === 'function') opts.onStage('Converting PSD/PSB on the server…');
     const job = await pollJob(queued.jobId, { ...opts, apiBase: base, fetchImpl });
     if (typeof opts.onStage === 'function') opts.onStage('Downloading Spine package…');
+    const resultUrl = base + '/api/jobs/' + encodeURIComponent(queued.jobId) + '/download';
     const bytes = await downloadJob(queued.jobId, { ...opts, apiBase: base, fetchImpl });
-    return { health, job, bytes };
+    return { health, job, bytes, resultUrl };
   }
 
   async function pollJob(jobId, options) {
