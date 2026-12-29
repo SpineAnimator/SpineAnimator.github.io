@@ -91,7 +91,7 @@
         'Native Spine 4.3.26 job submission retry', 5 * 60 * 1000);
     }
     if (started.response.status === 200 &&
-        /^application\\/zip/i.test(started.response.headers.get('content-type') || ''))
+        /^application\/zip/i.test(started.response.headers.get('content-type') || ''))
       return started.bytes;
     if (started.response.status !== 202) throw Error('Native Spine finalizer did not return an asynchronous job.');
     const job = JSON.parse(new TextDecoder().decode(started.bytes));
@@ -142,7 +142,7 @@
           await waitFor(2000 * (attempt + 1));
         }
       }
-      if (!/^application\\/zip/i.test(result.response.headers.get('content-type') || ''))
+      if (!/^application\/zip/i.test(result.response.headers.get('content-type') || ''))
         throw Error('Native Spine result endpoint returned a non-ZIP response.');
       const signature = new Uint8Array(result.bytes, 0, 4);
       if (signature.length < 4 || signature[0] !== 80 || signature[1] !== 75 ||
