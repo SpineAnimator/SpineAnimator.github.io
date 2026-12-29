@@ -126,7 +126,7 @@ test('PSD upload enforces official origin, extension and size limit', async () =
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ fileName: 'source.psd', size: 32 })
   }), noAdobeEnv);
-  assert.equal(acceptedWithoutAdobe.status, 201);
+  assert.equal(acceptedWithoutAdobe.status, 503);
 
   const env = makeEnv();
   const badExtension = await worker.fetch(request('/api/uploads', {

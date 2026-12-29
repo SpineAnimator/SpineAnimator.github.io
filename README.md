@@ -6,10 +6,10 @@ Spine Animator converts layered PSD/PSB artwork into a Spine 4.3 source package 
 
 - Attach one PSD/PSB file for a secure chunked upload to the Cloud Photoshop Worker, or paste a public HTTPS PSD/PSB URL.
 - Upload chunks are stored temporarily in Cloudflare KV and removed after the GitHub runner downloads the original bytes; a 24-hour TTL is the fallback for interrupted uploads.
-- The runner validates the PSD/PSB signature, version, size and SHA-256, then temporarily stages the exact source as a public GitHub Release asset for Adobe Photoshop API v2.
+- The runner validates the PSD/PSB signature, version, size and SHA-256. Adobe receives the source through a random, one-hour, unlisted Worker URL backed by private temporary KV chunks; the URL is revoked and chunks are deleted after rendering.
 - Adobe Photoshop executes the UXP `.psjs` exporter to produce separate transparent layer PNGs and metadata.
-- The package step builds a Spine 4.3 JSON + images ZIP and enforces a Photoshop composite parity gate.
-- The temporary public source asset is deleted after rendering; the final ZIP is public.
+- The package step builds a Spine 4.3.26 JSON + atlas + images ZIP and enforces a Photoshop composite parity gate of at least 95%.
+- The original PSD/PSB remains in private temporary Worker storage and is exposed to Adobe only through a random one-hour URL. The completed Spine package is stored as short-lived private Worker KV chunks and downloaded through the Worker; no public release URL or GitHub App secret is required for result delivery.
 
 The browser never parses raw PSD/PSB files. Native PSD/PSB processing uses Adobe Photoshop API v2. Existing PSD2JSON JSON+PNG packages remain supported as a separate import route.
 

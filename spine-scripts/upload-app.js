@@ -47,28 +47,28 @@
         onProgress(job) {
           const message = job.status === 'queued'
             ? 'Файл принят. Ожидание свободного GitHub runner…'
-            : 'GitHub runner обрабатывает PSD/PSB на сервере…';
+            : 'Adobe Photoshop формирует Spine-пакет на сервере…';
           status(message + ' · ' + job.jobId);
         }
       });
       const sha = await digest(result.bytes);
       const receipt = result.job.result;
-      if (!receipt || receipt.engine !== 'imagemagick-psd' ||
+      if (!receipt || receipt.engine !== 'adobe-photoshop-uxp' ||
           !/^[a-f0-9]{64}$/i.test(String(receipt.sha256 || '')) ||
           String(receipt.sha256).toLowerCase() !== sha ||
           !Number.isInteger(receipt.layerCount) || receipt.layerCount < 1 ||
           !receipt.canvas || !Number.isInteger(receipt.canvas.width) || !Number.isInteger(receipt.canvas.height)) {
-        throw new Error('Server result did not match the verified ImageMagick job receipt.');
+        throw new Error('Server result did not match the verified Adobe Photoshop Spine package receipt.');
       }
       state.downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/zip' }));
       $('download').href = state.downloadUrl;
-      $('download').download = file.name.replace(/\.(?:psd|psb)$/i, '') + '_layers.zip';
+      $('download').download = file.name.replace(/\.(?:psd|psb)$/i, '') + '_spine.zip';
       $('download').hidden = false;
       $('layers').textContent = String(receipt.layerCount);
       $('canvas').textContent = receipt.canvas.width + ' × ' + receipt.canvas.height;
       $('format').textContent = file.name.toLowerCase().endsWith('.psb') ? 'PSB' : 'PSD';
       $('result').hidden = false;
-      status('Done. ' + receipt.layerCount + ' layers extracted. ZIP is ready to download.', 'success');
+      status('Done. ' + receipt.layerCount + ' Spine layers packaged. ZIP is ready to download.', 'success');
     } catch (error) {
       status((error.code ? error.code + ': ' : '') + (error.message || String(error)), 'error');
     } finally {

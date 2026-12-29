@@ -15,7 +15,7 @@ assert.ok(html.includes('iPhone'),'iPhone upload guidance is missing');
 assert.ok(html.includes('upload-app.js'),'automatic upload app must be loaded');
 assert.ok(app.includes("addEventListener('change'"),'file selection must trigger processing automatically');
 assert.ok(app.includes('client.uploadFile(file'),'selected file must upload to the server');
-assert.ok(app.includes('ImageMagick'),'result must identify the ImageMagick engine');
+assert.ok(app.includes("receipt.engine !== 'adobe-photoshop-uxp'"),'result must require the native Adobe Photoshop receipt');
 assert.ok(client.includes('async function uploadFile(file, options)'),'chunked upload client is missing');
 assert.ok(client.includes('/api/uploads/'),'chunked upload endpoint is missing');
 assert.ok(client.includes('pollJob(createdJob.jobId'),'upload must wait for server processing');

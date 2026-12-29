@@ -50,3 +50,38 @@ test('missing GitHub App credentials preserve the five-minute scheduled fallback
   const result = await dispatchRunnerWorkflow({});
   assert.deepEqual(result, { dispatched: false, reason: 'github_app_not_configured' });
 });
+
+
+test('Worker streams completed private result chunks from KV without a GitHub App token', async () => {
+  const { default: worker } = await import('../workers/spine-psd-converter/worker.mjs');
+  const values = new Map();
+  const env = {
+    ALLOWED_ORIGIN: 'https://spineanimator.github.io',
+    JOBS: {
+      async get(key, type) {
+        const value = values.get(key);
+        if (value === undefined) return null;
+        if (type === 'json') return JSON.parse(value);
+        if (type === 'arrayBuffer') return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+        return value;
+      },
+      async put(key, value) { values.set(key, value); },
+      async delete(key) { values.delete(key); },
+      async list({ prefix }) { return { keys: [...values.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })) }; }
+    }
+  };
+  const jobId = 'a'.repeat(32);
+  values.set('job:' + jobId, JSON.stringify({
+    jobId, status: 'succeeded', resultPartCount: 1, resultSize: 5,
+    resultSha256: 'b'.repeat(64), layerCount: 2,
+    canvas: { width: 64, height: 64 }, engine: 'adobe-photoshop-uxp'
+  }));
+  values.set('result:' + jobId + ':part:0', Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x01]));
+  const response = await worker.fetch(new Request('https://converter.test/api/jobs/' + jobId + '/download', {
+    headers: { origin: 'https://spineanimator.github.io' }
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(response.headers.get('content-length'), '5');
+  assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [0x50, 0x4b, 0x03, 0x04, 0x01]);
+});
