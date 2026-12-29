@@ -170,32 +170,54 @@ jobs:
           PY
           echo "zip_sha256=$(sha256sum "$RUNNER_TEMP/psd2spine-source.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare private Spine package artifact
+      - name: Upload private Spine package chunks to Worker
         if: steps.claim.outputs.has_job == 'true'
+        id: result
+        env:
+          JOB_ID: ${{ steps.claim.outputs.job_id }}
+          RESULT_FILE: ${{ runner.temp }}/psd2spine-source.zip
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/psd2spine-package"
-          unzip -q "$RUNNER_TEMP/psd2spine-source.zip" -d "$RUNNER_TEMP/psd2spine-package"
-          test -s "$RUNNER_TEMP/psd2spine-package/skeleton.json"
-          test -s "$RUNNER_TEMP/psd2spine-package/skeleton.atlas"
-          test -d "$RUNNER_TEMP/psd2spine-package/images"
-
-      - name: Store Spine package as private GitHub Actions artifact
-        if: steps.claim.outputs.has_job == 'true'
-        id: artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: psd2spine-${{ steps.claim.outputs.job_id }}
-          path: ${{ runner.temp }}/psd2spine-package/
-          if-no-files-found: error
-          retention-days: 14
+          OIDC_JSON="$(curl --fail --silent --show-error -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE")"
+          export OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
+          node --input-type=module <<'NODE'
+          import { open, stat, appendFile } from 'node:fs/promises';
+          import { createHash } from 'node:crypto';
+          const file = process.env.RESULT_FILE;
+          const size = (await stat(file)).size;
+          const chunkSize = 2 * 1024 * 1024;
+          if (!Number.isSafeInteger(size) || size < 1 || size > 250 * 1024 * 1024) throw new Error('RESULT_SIZE_LIMIT');
+          const handle = await open(file, 'r');
+          const hash = createHash('sha256');
+          let partCount = 0;
+          try {
+            for (let offset = 0; offset < size; offset += chunkSize) {
+              const length = Math.min(chunkSize, size - offset);
+              const chunk = Buffer.alloc(length);
+              const read = await handle.read(chunk, 0, length, offset);
+              if (read.bytesRead !== length) throw new Error('RESULT_READ_INCOMPLETE');
+              hash.update(chunk);
+              const response = await fetch(`${process.env.WORKER_API}/internal/result/${process.env.JOB_ID}/${partCount}`, {
+                method: 'POST',
+                headers: { authorization: `Bearer ${process.env.OIDC_TOKEN}`, 'content-type': 'application/octet-stream' },
+                body: chunk
+              });
+              if (!response.ok) throw new Error(`RESULT_UPLOAD_HTTP_${response.status}: ${await response.text()}`);
+              partCount++;
+            }
+          } finally { await handle.close(); }
+          const sha256 = hash.digest('hex');
+          await appendFile(process.env.GITHUB_OUTPUT, `sha256=${sha256}\nsize=${size}\npart_count=${partCount}\n`);
+          console.log(JSON.stringify({ size, partCount, sha256 }));
+          NODE
       - name: Mark uploaded job complete
         if: steps.claim.outputs.has_job == 'true'
         env:
           JOB_ID: ${{ steps.claim.outputs.job_id }}
           SOURCE_SHA256: ${{ steps.source.outputs.source_sha256 }}
-          RESULT_SHA256: ${{ steps.artifact.outputs.artifact-digest }}
-          RESULT_ARTIFACT_ID: ${{ steps.artifact.outputs.artifact-id }}
+          RESULT_SHA256: ${{ steps.result.outputs.sha256 }}
+          RESULT_SIZE: ${{ steps.result.outputs.size }}
+          RESULT_PART_COUNT: ${{ steps.result.outputs.part_count }}
         run: |
           set -euo pipefail
           OIDC_JSON="$(curl --fail --silent --show-error -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE")"
@@ -206,10 +228,7 @@ jobs:
           print(json.dumps({'layerCount':m['layerCount'],'canvas':m['source']['canvas'],'compositionParity':m['validation']['compositionParity']}))
           PY
           )"
-          RESULT_SHA256="${RESULT_SHA256#sha256:}"
-          [[ "$RESULT_ARTIFACT_ID" =~ ^[0-9]+$ ]]
-          [[ "$RESULT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
-          BODY="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,engine:'adobe-photoshop-uxp',artifactId:Number(process.env.RESULT_ARTIFACT_ID),sourceSha256:process.env.SOURCE_SHA256,resultSha256:process.env.RESULT_SHA256,layerCount:x.layerCount,canvas:x.canvas,compositionParity:x.compositionParity}))" "$SUMMARY")"
+          BODY="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,engine:'adobe-photoshop-uxp',sourceSha256:process.env.SOURCE_SHA256,resultSha256:process.env.RESULT_SHA256,resultSize:Number(process.env.RESULT_SIZE),resultPartCount:Number(process.env.RESULT_PART_COUNT),layerCount:x.layerCount,canvas:x.canvas,compositionParity:x.compositionParity}))" "$SUMMARY")"
           curl --fail --silent --show-error -X POST -H "Authorization: Bearer $OIDC_TOKEN" -H "Content-Type: application/json" --data "$BODY" "$WORKER_API/internal/complete"
       - name: Mark failed upload job
         if: failure() && steps.claim.outputs.has_job == 'true'
