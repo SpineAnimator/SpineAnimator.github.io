@@ -127,9 +127,9 @@ jobs:
             cat "$RUNNER_TEMP/psd-export-error.txt" >&2
             error_code="NATIVE_PSD_CONVERSION_FAILED"
             error_message="Direct PSD/PSB layer export failed. Check that the file is supported."
-            if grep -Eqi 'source depth is (16|32)-bit' "$RUNNER_TEMP/psd-export-error.txt"; then
+            if grep -Eqi '32-bit PSD/PSB' "$RUNNER_TEMP/psd-export-error.txt"; then
               error_code="UNSUPPORTED_BIT_DEPTH"
-              error_message="This PSD/PSB uses 16-bit or 32-bit color depth. Export an 8-bit copy and upload it again."
+              error_message="This PSD/PSB uses 32-bit color depth. Save an 8-bit or 16-bit copy and upload it again."
             elif grep -Eqi 'exceeds 25 megapixels' "$RUNNER_TEMP/psd-export-error.txt"; then
               error_code="PSD_CANVAS_TOO_LARGE"
               error_message="The PSD/PSB canvas exceeds the 25-megapixel limit."
