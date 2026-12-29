@@ -52,7 +52,8 @@ test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and publishes 
   assert.match(workflow, /\/internal\/complete/);
   assert.match(workflow, /engine:'adobe-photoshop-uxp'/);
   assert.match(workflow, /gh release create/);
-  assert.match(workflow, /ADOBE_CLIENT_ID/);\n  assert.match(workflow, /ADOBE_CLIENT_SECRET/);
+  assert.match(workflow, /ADOBE_CLIENT_ID/);
+  assert.match(workflow, /ADOBE_CLIENT_SECRET/);
 });
 
 test('extractor supports both PSD and PSB and records layer alpha statistics', () => {
