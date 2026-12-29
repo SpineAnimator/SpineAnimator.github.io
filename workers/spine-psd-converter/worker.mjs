@@ -289,10 +289,10 @@ async function dispatchRunnerWorkflow(env) {
 }
 
 async function createUpload(request, env, origin) {
-  if (env.ADOBE_API_ENABLED !== "true")
-    return responseJson({ error: { code: "ADOBE_API_NOT_CONFIGURED", message: "Cloud Photoshop conversion is not enabled yet." } }, 503, origin);
   if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
     return responseJson({ error: { code: "ORIGIN_REJECTED", message: "Use the official Spine Animator site." } }, 403, origin);
+  if (env.ADOBE_API_ENABLED !== "true")
+    return responseJson({ error: { code: "ADOBE_API_NOT_CONFIGURED", message: "Cloud Photoshop conversion is not enabled yet." } }, 503, origin);
   let body;
   try { body = await request.json(); }
   catch { return responseJson({ error: { code: "INVALID_JSON", message: "Upload metadata must be JSON." } }, 400, origin); }
