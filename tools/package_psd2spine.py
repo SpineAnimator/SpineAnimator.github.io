@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package Adobe Photoshop UXP layer renders as a validated Spine 4.3 source ZIP."""
+"""Package server-rendered PSD/PSB layer images as a validated Spine 4.3 ZIP."""
 
 from __future__ import annotations
 
@@ -155,21 +155,21 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
     metadata_path = input_dir / "metadata.json"
     composite_path = input_dir / "composite.png"
     if not metadata_path.is_file() or not composite_path.is_file():
-        fail("Adobe Photoshop API output must include metadata.json and composite.png.")
+        fail("Native PSD renderer output must include metadata.json and composite.png.")
     metadata = json.loads(metadata_path.read_text("utf-8"))
-    if metadata.get("schema") != "symbiotyc.photoshop-uxp-export.v1":
-        fail("Unexpected Photoshop UXP metadata schema.")
+    if metadata.get("schema") != "symbiotyc.psd-tools-export.v1":
+        fail("Unexpected native PSD renderer metadata schema.")
     canvas = metadata.get("canvas") or {}
     width, height = int(canvas.get("width", 0)), int(canvas.get("height", 0))
     if width < 1 or height < 1 or width * height > MAX_PIXELS:
         fail("PSD canvas is invalid or exceeds 25 megapixels.")
     raw_layers = metadata.get("layers")
     if not isinstance(raw_layers, list) or not 1 <= len(raw_layers) <= MAX_LAYERS:
-        fail("Photoshop UXP export must contain 1..250 visible layer units.")
+        fail("Native PSD export must contain 1..250 visible layer units.")
 
     composite = Image.open(composite_path).convert("RGBA")
     if composite.size != (width, height):
-        fail("Photoshop composite dimensions do not match metadata canvas.")
+        fail("PSD composite dimensions do not match metadata canvas.")
 
     images_dir = input_dir / "images"
     images_dir.mkdir(parents=True, exist_ok=True)
@@ -186,21 +186,21 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
         if not ID_RE.fullmatch(layer_id):
             fail(f"Invalid layer ID at index {index}: {layer_id!r}")
         if layer_id in seen_layer_ids:
-            fail(f"Duplicate Photoshop layer ID: {layer_id!r}")
+            fail(f"Duplicate PSD layer ID: {layer_id!r}")
         seen_layer_ids.add(layer_id)
 
         name = str(raw.get("name") or layer_id)
         source_filename = str(raw.get("file") or f"layer-{index + 1:04d}.png")
         if not re.fullmatch(r"layer-\d{4}\.png", source_filename):
-            fail(f"Unsafe Photoshop layer image filename: {source_filename!r}")
+            fail(f"Unsafe PSD layer image filename: {source_filename!r}")
         if source_filename in seen_source_files:
-            fail(f"Duplicate Photoshop layer image filename: {source_filename!r}")
+            fail(f"Duplicate PSD layer image filename: {source_filename!r}")
         seen_source_files.add(source_filename)
         source_file = input_dir / source_filename
         if source_file.is_symlink() or source_file.resolve().parent != resolved_input_dir:
-            fail(f"Unsafe Photoshop layer image path: {source_filename!r}")
+            fail(f"Unsafe PSD layer image path: {source_filename!r}")
         if not source_file.is_file():
-            fail(f"Photoshop UXP output is missing {source_file.name}.")
+            fail(f"Native PSD renderer output is missing {source_file.name}.")
         image = Image.open(source_file).convert("RGBA")
         if image.size != (width, height):
             fail(f"Layer {name!r} is not exported on the full PSD canvas.")
@@ -253,18 +253,18 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
             "sha256": digest,
             "duplicateOf": duplicate_of,
             "overlaps": overlaps,
-            "rasterizedBy": "Adobe Photoshop API v2 / UXP",
+            "rasterizedBy": "psd-tools",
         }
         prepared.append({"file": image_path, "bounds": bounds, **item})
         manifest_layers.append(item)
 
     if not prepared:
-        fail("No non-empty visible layer pixels were exported by Photoshop.")
+        fail("No non-empty visible PSD layer pixels were exported.")
     recomposed = compose_layers((width, height), prepared)
     parity = compare_composition(recomposed, composite)
     if parity["compositionParity"] < minimum_parity or parity["meanAbsoluteError"] > 0.02:
         fail(
-            "Photoshop layer composition parity failed: "
+            "PSD layer composition parity failed: "
             f"pixel parity={parity['compositionParity']:.4f}, "
             f"mean absolute error={parity['meanAbsoluteError']:.4f}; "
             f"required pixel parity >= {minimum_parity:.2f} and mean error <= 0.02."
@@ -289,7 +289,7 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
         "source": {
             "name": str(metadata.get("sourceName") or "source.psd"),
             "sha256": source_sha256 or None,
-            "engine": "Adobe Photoshop API v2 / UXP",
+            "engine": "psd-tools",
             "canvas": {"width": width, "height": height},
         },
         "spine": "4.3.26",
@@ -300,8 +300,8 @@ def package(input_dir: Path, output_zip: Path, source_sha256: str = "",
             **parity,
             "minimumRequiredParity": minimum_parity,
             "passed": True,
-            "photoshopCompositeCompared": True,
-            "layerStylesAndMasks": "rasterized by Adobe Photoshop",
+            "sourceCompositeCompared": True,
+            "layerStylesAndMasks": "rendered by psd-tools; unsupported effects may differ",
         },
     }
     validation = {
