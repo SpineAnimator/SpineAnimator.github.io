@@ -109,12 +109,36 @@ jobs:
 
       - name: Export original PSD/PSB layer pixels on the server
         if: steps.claim.outputs.has_job == 'true'
+        id: export
         env:
           FILE_NAME: ${{ steps.claim.outputs.file_name }}
         timeout-minutes: 35
         run: |
           set -euo pipefail
-          python tools/psd_to_layers.py "$RUNNER_TEMP/psd-source/$FILE_NAME" "$RUNNER_TEMP/psd-output"
+          set +e
+          python tools/psd_to_layers.py "$RUNNER_TEMP/psd-source/$FILE_NAME" "$RUNNER_TEMP/psd-output" 2> "$RUNNER_TEMP/psd-export-error.txt"
+          export_status=$?
+          set -e
+          if [ "$export_status" -ne 0 ]; then
+            cat "$RUNNER_TEMP/psd-export-error.txt" >&2
+            error_code="NATIVE_PSD_CONVERSION_FAILED"
+            error_message="Direct PSD/PSB layer export failed. Check that the file is supported."
+            if grep -Eqi 'source depth is (16|32)-bit' "$RUNNER_TEMP/psd-export-error.txt"; then
+              error_code="UNSUPPORTED_BIT_DEPTH"
+              error_message="This PSD/PSB uses 16-bit or 32-bit color depth. Export an 8-bit copy and upload it again."
+            elif grep -Eqi 'exceeds 25 megapixels' "$RUNNER_TEMP/psd-export-error.txt"; then
+              error_code="PSD_CANVAS_TOO_LARGE"
+              error_message="The PSD/PSB canvas exceeds the 25-megapixel limit."
+            elif grep -Eqi 'more than 250 visible raster layers' "$RUNNER_TEMP/psd-export-error.txt"; then
+              error_code="PSD_TOO_MANY_LAYERS"
+              error_message="The PSD/PSB has more than 250 visible raster layers."
+            fi
+            {
+              echo "error_code=$error_code"
+              echo "error_message=$error_message"
+            } >> "$GITHUB_OUTPUT"
+            exit "$export_status"
+          fi
 
       - name: Remove private source upload
         if: always() && steps.claim.outputs.has_job == 'true'
@@ -212,13 +236,15 @@ jobs:
         if: failure() && steps.claim.outputs.has_job == 'true'
         env:
           JOB_ID: ${{ steps.claim.outputs.job_id }}
+          ERROR_CODE: ${{ steps.export.outputs.error_code }}
+          ERROR_MESSAGE: ${{ steps.export.outputs.error_message }}
         run: |
           set +e
           OIDC_JSON="$(curl --fail --silent --show-error \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE")"
           OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
-          BODY="$(node -e "process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,error:{code:'NATIVE_PSD_CONVERSION_FAILED',message:'Direct psd-tools PSD/PSB layer export failed. Check the workflow log.'}}))")"
+          BODY="$(node -e 'const [jobId,code,message]=process.argv.slice(1);process.stdout.write(JSON.stringify({jobId,error:{code:code||"NATIVE_PSD_CONVERSION_FAILED",message:message||"Direct psd-tools PSD/PSB layer export failed. Check the workflow log."}}))' "$JOB_ID" "${ERROR_CODE:-}" "${ERROR_MESSAGE:-}")"
           curl --fail --silent --show-error -X POST \
             -H "Authorization: Bearer $OIDC_TOKEN" \
             -H "Content-Type: application/json" \
