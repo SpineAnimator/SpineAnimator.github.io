@@ -3,6 +3,8 @@ const RATE_WINDOW_SECONDS = 60 * 60;
 const MAX_JOBS_PER_IP = 5;
 const MAX_UPLOAD_BYTES = 90 * 1024 * 1024;
 const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
+const RESULT_CHUNK_BYTES = 2 * 1024 * 1024;
+const MAX_RESULT_BYTES = 250 * 1024 * 1024;
 let jwksCache = { expiresAt: 0, keys: [] };
 
 function responseJson(data, status, origin) {
@@ -162,6 +164,10 @@ async function rateLimit(request, env) {
 
 function uploadKey(uploadId) {
   return "upload:" + uploadId;
+}
+
+function resultPartKey(jobId, index) {
+  return "result:" + jobId + ":part:" + index;
 }
 
 function uploadPartKey(uploadId, index) {
@@ -535,6 +541,7 @@ async function cleanupUploadedSource(request, env) {
   if (!job) return Response.json({ error: "JOB_NOT_FOUND" }, { status: 404 });
   const uploadId = job.sourceUploadId;
   if (job.adobeSourceToken) await env.JOBS.delete("adobe-source:" + job.adobeSourceToken);
+  await deleteResultData(env, jobId);
   delete job.adobeSourceToken;
   await deleteUploadData(env, uploadId);
   delete job.sourceUploadId;
@@ -612,6 +619,30 @@ async function claimJob(request, env) {
   });
 }
 
+async function storeResultPart(request, env, jobId, partIndex) {
+  await verifyGithubOidc(request, env);
+  if (!/^[a-f0-9]{32}$/.test(jobId) || !/^\d{1,3}$/.test(String(partIndex)))
+    return Response.json({ error: "RESULT_PART_ID_INVALID" }, { status: 400 });
+  const job = await getJob(env, jobId);
+  if (!job || job.status !== "processing")
+    return Response.json({ error: "JOB_NOT_PROCESSING" }, { status: 409 });
+  const index = Number(partIndex);
+  if (!Number.isInteger(index) || index < 0 || index >= Math.ceil(MAX_RESULT_BYTES / RESULT_CHUNK_BYTES))
+    return Response.json({ error: "RESULT_PART_INDEX_INVALID" }, { status: 400 });
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength < 1 || bytes.byteLength > RESULT_CHUNK_BYTES)
+    return Response.json({ error: "RESULT_PART_SIZE_INVALID" }, { status: 413 });
+  await env.JOBS.put(resultPartKey(jobId, index), bytes, { expirationTtl: JOB_TTL_SECONDS });
+  return Response.json({ jobId, index, size: bytes.byteLength }, { status: 200 });
+}
+
+async function deleteResultData(env, jobId) {
+  if (!jobId) return;
+  const prefix = "result:" + jobId + ":part:";
+  const listed = await env.JOBS.list({ prefix, limit: 200 });
+  for (const item of listed.keys || []) await env.JOBS.delete(item.name);
+}
+
 async function completeJob(request, env) {
   await verifyGithubOidc(request, env);
   const body = await request.json();
@@ -619,8 +650,12 @@ async function completeJob(request, env) {
   if (!/^[a-f0-9]{32}$/.test(jobId)) return Response.json({ error: "JOB_ID_INVALID" }, { status: 400 });
   const job = await getJob(env, jobId);
   if (!job || job.status !== "processing") return Response.json({ error: "JOB_NOT_PROCESSING" }, { status: 409 });
-  const artifactId = Number(body.artifactId);
-  if (body.engine !== "adobe-photoshop-uxp" || !Number.isSafeInteger(artifactId) || artifactId < 1 ||
+  const resultSize = Number(body.resultSize);
+  const resultPartCount = Number(body.resultPartCount);
+  if (body.engine !== "adobe-photoshop-uxp" ||
+      !Number.isSafeInteger(resultSize) || resultSize < 1 || resultSize > MAX_RESULT_BYTES ||
+      !Number.isInteger(resultPartCount) || resultPartCount < 1 ||
+      resultPartCount !== Math.ceil(resultSize / RESULT_CHUNK_BYTES) ||
       !/^[a-f0-9]{64}$/i.test(String(body.sourceSha256 || "")) ||
       !/^[a-f0-9]{64}$/i.test(String(body.resultSha256 || "")) ||
       !Number.isInteger(body.layerCount) || body.layerCount < 1 || body.layerCount > 250 ||
@@ -628,10 +663,17 @@ async function completeJob(request, env) {
       !Number.isFinite(body.compositionParity) || body.compositionParity < 0.95) {
     return Response.json({ error: "JOB_RESULT_VALIDATION_FAILED" }, { status: 400 });
   }
+  for (let index = 0; index < resultPartCount; index++) {
+    const bytes = await env.JOBS.get(resultPartKey(jobId, index), "arrayBuffer");
+    const expectedSize = index === resultPartCount - 1 ? resultSize - index * RESULT_CHUNK_BYTES : RESULT_CHUNK_BYTES;
+    if (!bytes || bytes.byteLength !== expectedSize)
+      return Response.json({ error: "JOB_RESULT_PART_MISSING", index }, { status: 409 });
+  }
   Object.assign(job, {
     status: "succeeded",
     engine: "adobe-photoshop-uxp",
-    resultArtifactId: artifactId,
+    resultPartCount,
+    resultSize,
     sourceSha256: body.sourceSha256,
     resultSha256: body.resultSha256,
     layerCount: body.layerCount,
@@ -674,41 +716,39 @@ async function downloadJob(request, env, jobId, origin) {
   if (!/^[a-f0-9]{32}$/.test(jobId)) return responseJson({ error: { code: "JOB_ID_INVALID" } }, 400, origin);
   const job = await getJob(env, jobId);
   if (!job) return responseJson({ error: { code: "JOB_NOT_FOUND" } }, 404, origin);
-  if (job.status !== "succeeded" || !Number.isSafeInteger(job.resultArtifactId))
+  if (job.status !== "succeeded" || !Number.isInteger(job.resultPartCount) || !Number.isSafeInteger(job.resultSize))
     return responseJson({ error: { code: "RESULT_NOT_READY" } }, 409, origin);
-  let token;
-  try { token = await getGithubInstallationToken(env); }
-  catch { return responseJson({ error: { code: "RESULT_AUTH_FAILED" } }, 502, origin); }
-  const repository = String(env.ALLOWED_REPOSITORY || "");
-  if (repository !== "SpineAnimator/SpineAnimator.github.io")
-    return responseJson({ error: { code: "RESULT_REPOSITORY_REJECTED" } }, 502, origin);
-  const result = await fetch(
-    "https://api.github.com/repos/" + repository + "/actions/artifacts/" + job.resultArtifactId + "/zip",
-    {
-      method: "GET",
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: "Bearer " + token,
-        "x-github-api-version": "2022-11-28",
-        "user-agent": "SpineAnimator-PSD-Runner"
-      },
-      redirect: "follow"
+  let index = 0;
+  const stream = new ReadableStream({
+    async pull(controller) {
+      if (index >= job.resultPartCount) {
+        controller.close();
+        return;
+      }
+      try {
+        const bytes = await env.JOBS.get(resultPartKey(jobId, index), "arrayBuffer");
+        if (!bytes) throw new Error("RESULT_PART_MISSING_" + index);
+        controller.enqueue(new Uint8Array(bytes));
+        index++;
+      } catch (error) {
+        controller.error(error);
+      }
     }
-  );
-  if (!result.ok) return responseJson({ error: { code: "RESULT_DOWNLOAD_FAILED" } }, 502, origin);
-  const headers = new Headers({
-    "content-type": "application/zip",
-    "content-disposition": 'attachment; filename="psd2spine-source.zip"',
-    "cache-control": "private, no-store",
-    "x-content-type-options": "nosniff",
-    "access-control-allow-origin": origin,
-    "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
-    "access-control-allow-headers": "content-type,authorization",
-    "vary": "Origin"
   });
-  const length = result.headers.get("content-length");
-  if (length) headers.set("content-length", length);
-  return new Response(result.body, { status: 200, headers });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "content-type": "application/zip",
+      "content-disposition": 'attachment; filename="psd2spine-source.zip"',
+      "content-length": String(job.resultSize),
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
+      "access-control-allow-headers": "content-type,authorization",
+      "vary": "Origin"
+    }
+  });
 }
 
 export default {
@@ -763,6 +803,11 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/internal/claim") {
       try { return await claimJob(request, env); }
+      catch (error) { return Response.json({ error: String(error.message || error) }, { status: 401 }); }
+    }
+    const resultPartMatch = url.pathname.match(/^\/internal\/result\/([a-f0-9]{32})\/(\d{1,3})$/);
+    if (request.method === "POST" && resultPartMatch) {
+      try { return await storeResultPart(request, env, resultPartMatch[1], resultPartMatch[2]); }
       catch (error) { return Response.json({ error: String(error.message || error) }, { status: 401 }); }
     }
     if (request.method === "POST" && url.pathname === "/internal/complete") {
