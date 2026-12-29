@@ -173,9 +173,14 @@ class RawPsdExportTests(unittest.TestCase):
                 offset += 12 + length
             self.assertEqual(bit_depth, 16)
             self.assertEqual(color_type, 6)
-            scanline = zlib.decompress(bytes(idat))
-            self.assertEqual(scanline[0], 0)
-            pixels = np.frombuffer(scanline[1:], dtype=">u2").reshape((2, 2, 4))
+            scanlines = zlib.decompress(bytes(idat))
+            row_bytes = 2 * 4 * 2
+            rows = []
+            for row in range(2):
+                start = row * (row_bytes + 1)
+                self.assertEqual(scanlines[start], 0)
+                rows.append(scanlines[start + 1:start + 1 + row_bytes])
+            pixels = np.frombuffer(b"".join(rows), dtype=">u2").reshape((2, 2, 4))
             self.assertEqual(pixels[0, 0].tolist(), [65535, 32768, 0, 16384])
             self.assertEqual(metadata["sourceDepth"], 16)
             self.assertEqual(metadata["pngBitDepth"], 16)
