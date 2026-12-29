@@ -16,7 +16,7 @@ function req(path,{method='GET',body,headers={}}={}) {
 function env(){return{ALLOWED_ORIGIN:ORIGIN,ALLOWED_REPOSITORY:'SpineAnimator/SpineAnimator.github.io',ALLOWED_WORKFLOW_REF:'SpineAnimator/SpineAnimator.github.io/.github/workflows/psd-to-spine.yml@refs/heads/main',OIDC_AUDIENCE:'2spine-psd-converter',JOBS:new MemoryKV(),ADOBE_API_ENABLED:'false'};}
 
 test('iPhone upload endpoint accepts PSD and PSB and advertises native Adobe processing',async()=>{
- const e=env();
+ const e=env(); e.ADOBE_API_ENABLED='true';
  for(const fileName of ['artwork.psd','artwork.psb']){
   const response=await worker.fetch(req('/api/uploads',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fileName,size:64})}),e);
   assert.equal(response.status,201);
@@ -54,4 +54,12 @@ test('Adobe can read a PSD through a random expiring Worker URL without exposing
  await e.JOBS.delete('adobe-source:'+token);
  const revoked=await worker.fetch(req('/internal/adobe-source/'+token),e);
  assert.equal(revoked.status,404);
+});
+
+test('PSD/PSB upload stays disabled until Adobe API readiness is explicitly enabled',async()=>{
+ const e=env();
+ const response=await worker.fetch(req('/api/uploads',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fileName:'artwork.psd',size:64})}),e);
+ assert.equal(response.status,503);
+ const health=await worker.fetch(req('/health'),e);
+ assert.equal((await health.json()).enabled,false);
 });
