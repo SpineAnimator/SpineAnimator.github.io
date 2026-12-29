@@ -81,6 +81,16 @@ jobs:
           set -euo pipefail
           python -m pip install --disable-pip-version-check psd-tools==1.29.0 Pillow==11.1.0
 
+      - name: Install ImageMagick for read-only layer PNG verification
+        if: steps.claim.outputs.has_job == 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v identify >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
+          identify -version | head -n 1
+
       - name: Download original PSD/PSB from private temporary upload storage
         if: steps.claim.outputs.has_job == 'true'
         id: source
@@ -143,6 +153,29 @@ jobs:
             } >> "$GITHUB_OUTPUT"
             exit "$export_status"
           fi
+
+      - name: Verify raw layer PNGs with ImageMagick (read-only)
+        if: steps.claim.outputs.has_job == 'true' && steps.export.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, pathlib, subprocess
+          root = pathlib.Path("$RUNNER_TEMP/psd-output")
+          metadata = json.loads((root / "metadata.json").read_text("utf-8"))
+          depth = int(metadata["pngBitDepth"])
+          if metadata.get("compositing") is not False or metadata.get("imageMagick") is not False:
+              raise SystemExit("PSD_EXPORT_MUST_NOT_COMPOSITE_OR_RASTERIZE")
+          for layer in metadata["layers"]:
+              image = root / layer["file"]
+              width, height, actual_depth = map(int, subprocess.check_output(
+                  ["identify", "-format", "%w %h %z", str(image)], text=True
+              ).split())
+              if (width, height) != (int(layer["width"]), int(layer["height"])):
+                  raise SystemExit(f"IMAGEMAGICK_LAYER_BOUNDS_MISMATCH:{image.name}")
+              if actual_depth != depth:
+                  raise SystemExit(f"IMAGEMAGICK_PNG_BIT_DEPTH_MISMATCH:{image.name}:{actual_depth}!={depth}")
+          print(f"IMAGEMAGICK_RAW_LAYER_PNG_VALIDATION_PASS layers={len(metadata['layers'])} depth={depth}")
+          PY
 
       - name: Remove private source upload
         if: always() && steps.claim.outputs.has_job == 'true'
