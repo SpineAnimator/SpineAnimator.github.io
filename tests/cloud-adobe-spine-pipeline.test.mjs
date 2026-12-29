@@ -8,13 +8,14 @@ test('cloud PSD/PSB runner uses native Photoshop UXP and emits a complete Spine 
   const workflow = read('.github/workflows/psd-to-spine.yml');
   assert.match(workflow, /ADOBE_CLIENT_ID: \$\{\{ secrets\.ADOBE_CLIENT_ID \}\}/);
   assert.match(workflow, /ADOBE_CLIENT_SECRET: \$\{\{ secrets\.ADOBE_CLIENT_SECRET \}\}/);
-  assert.match(workflow, /gh release create.*source/i);
+  assert.match(workflow, /internal\/adobe-source-url/);
+  assert.doesNotMatch(workflow, /psd2spine-source-/);
   assert.match(workflow, /scripts\/run-adobe-photoshop\.mjs/);
   assert.match(workflow, /photoshop\/psd-to-spine-exporter\.psjs/);
   assert.match(workflow, /tools\/package_psd2spine\.py/);
   assert.match(workflow, /compositionParity/);
   assert.match(workflow, /engine:'adobe-photoshop-uxp'/);
-  assert.match(workflow, /gh release delete/);
+  assert.match(workflow, /internal\/cleanup/);
   assert.doesNotMatch(workflow, /imagemagick_psd_extractor\.py/);
 });
 
@@ -31,4 +32,7 @@ test('worker advertises the Adobe Photoshop UXP engine and requires composition 
   assert.match(worker, /engine: "Adobe Photoshop UXP"/);
   assert.match(worker, /body\.engine === "adobe-photoshop-uxp"/);
   assert.match(worker, /body\.compositionParity < 0\.95/);
+  assert.match(worker, /async function createAdobeSourceUrl/);
+  assert.match(worker, /internal\/adobe-source\//);
+  assert.match(worker, /adobe-source:/);
 });
