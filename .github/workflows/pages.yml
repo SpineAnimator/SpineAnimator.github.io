@@ -63,7 +63,7 @@ jobs:
     if: github.repository == 'SpineAnimator/SpineAnimator.github.io'
     outputs:
       psd_changed: ${{ steps.changed-scope.outputs.psd_changed }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout this public repository only
@@ -194,7 +194,86 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch .github/workflows/mask-tool-agent-api.yml .github/workflows/pages.yml .github/workflows/production-ai-canary.yml .github/workflows/psb-cloud-smoke.yml .github/workflows/psd-converter-tests.yml .github/workflows/psd-to-spine.yml .github/workflows/spine-mask-hierarchy.yml .github/workflows/spine-scripts-ci.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/sync-public-frontend.yml .github/workflows/windows7-vm-preflight.yml .nojekyll AGENTS.md README.md Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js app.js docs/windows-self-hosted-runner.md index.html layer-effects.js planner-client.js psd2json-import.js psd2spine-archive.js robots.txt scripts/install-github-windows-runner.ps1 sitemap.xml source-composition.js spine-scripts/SA_JOB_API_V1.md spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/contract-smoke.mjs spine-scripts/converter-client.js spine-scripts/imac-bridge/README.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/install-launch-agent.sh spine-scripts/imac-bridge/server.mjs spine-scripts/imac-bridge/source-map.js spine-scripts/imac-bridge/spine-geometry.js spine-scripts/imac-bridge/uninstall-launch-agent.sh spine-scripts/index.html spine-scripts/sa-handoff.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/imac-bridge-client.test.mjs spine-scripts/tests/imac-bridge-server.test.mjs spine-scripts/tests/imac-source-map.test.mjs spine-scripts/tests/imac-spine-geometry.test.mjs spine-scripts/tests/psd-to-spine38.browser.e2e.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs spine-scripts/tests/root-psd2json-import.browser.e2e.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/upload-app.js spine-scripts/visibility-policy.js tests/github-app-dispatch.test.mjs tests/imagemagick-psd-service.test.mjs tests/psd-tools-layer-service.test.mjs tests/psd2spine-archive.test.mjs tests/test_package_psd2spine.py tools/package_psd2spine.py tools/psd_to_layers.py tools/tests/test_psd_to_layers.py workers/spine-psd-converter/worker.mjs >/dev/null
+          expected_paths=(
+            .github/workflows/mask-tool-agent-api.yml
+            .github/workflows/pages.yml
+            .github/workflows/production-ai-canary.yml
+            .github/workflows/psb-cloud-smoke.yml
+            .github/workflows/psd-converter-tests.yml
+            .github/workflows/psd-to-spine.yml
+            .github/workflows/spine-mask-hierarchy.yml
+            .github/workflows/spine-scripts-ci.yml
+            .github/workflows/spine-scripts-sa-handoff.yml
+            .github/workflows/sync-public-frontend.yml
+            .github/workflows/windows7-vm-preflight.yml
+            .nojekyll
+            AGENTS.md
+            README.md
+            Spine-Mask-Tool/app.js
+            Spine-Mask-Tool/core.js
+            Spine-Mask-Tool/index.html
+            Spine-Mask-Tool/linux-api.js
+            Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs
+            Spine-Mask-Tool/tests/hierarchy.test.mjs
+            Spine-Mask-Tool/tests/mask-executor.test.mjs
+            Spine-Mask-Tool/tests/mask-selection.test.mjs
+            Spine-Mask-Tool/tests/mesh-selection.test.mjs
+            Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
+            Spine-Mask-Tool/tests/ui.e2e.mjs
+            Spine-Mask-Tool/tools/test-linux-api.mjs
+            animation-coverage.js
+            app.js
+            docs/windows-self-hosted-runner.md
+            index.html
+            layer-effects.js
+            planner-client.js
+            psd2json-import.js
+            psd2spine-archive.js
+            robots.txt
+            scripts/install-github-windows-runner.ps1
+            sitemap.xml
+            source-composition.js
+            spine-scripts/SA_JOB_API_V1.md
+            spine-scripts/SA_SOURCE_CONTRACT.md
+            spine-scripts/contract-smoke.mjs
+            spine-scripts/converter-client.js
+            spine-scripts/imac-bridge/README.md
+            spine-scripts/imac-bridge/client.js
+            spine-scripts/imac-bridge/install-launch-agent.sh
+            spine-scripts/imac-bridge/server.mjs
+            spine-scripts/imac-bridge/source-map.js
+            spine-scripts/imac-bridge/spine-geometry.js
+            spine-scripts/imac-bridge/uninstall-launch-agent.sh
+            spine-scripts/index.html
+            spine-scripts/sa-handoff.js
+            spine-scripts/tests/cloud-converter-client.test.mjs
+            spine-scripts/tests/imac-bridge-client.test.mjs
+            spine-scripts/tests/imac-bridge-server.test.mjs
+            spine-scripts/tests/imac-source-map.test.mjs
+            spine-scripts/tests/imac-spine-geometry.test.mjs
+            spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
+            spine-scripts/tests/psd-to-spine38.contract.test.mjs
+            spine-scripts/tests/root-psd2json-import.browser.e2e.mjs
+            spine-scripts/tests/sa-handoff.test.mjs
+            spine-scripts/tests/seo-publication.test.mjs
+            spine-scripts/tests/visibility-policy.test.mjs
+            spine-scripts/upload-app.js
+            spine-scripts/visibility-policy.js
+            tests/github-app-dispatch.test.mjs
+            tests/imagemagick-psd-service.test.mjs
+            tests/psd-tools-layer-service.test.mjs
+            tests/psd2spine-archive.test.mjs
+            tests/test_package_psd2spine.py
+            tools/package_psd2spine.py
+            tools/psd_to_layers.py
+            tools/tests/test_psd_to_layers.py
+            workers/spine-psd-converter/worker.mjs
+          )
+          for path in "${expected_paths[@]}"; do
+            git cat-file -e "HEAD:$path" || { echo "::error::Missing tracked source: $path"; exit 1; }
+          done
+          actual_count="$(git ls-tree -r --name-only HEAD | wc -l | tr -d ' ')"
+          test "$actual_count" -eq 73 || { echo "::error::Unexpected tracked source count: $actual_count (expected 73)"; exit 1; }
           test "$(git ls-files | wc -l)" -eq 73
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
