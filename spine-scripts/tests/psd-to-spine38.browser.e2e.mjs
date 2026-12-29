@@ -21,7 +21,7 @@ try{
   const request=route.request(),u=new URL(request.url()),method=request.method();
   if(method==='OPTIONS') return route.fulfill({status:204,headers:cors,body:''});
   if(u.pathname==='/health'&&method==='GET')
-   return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({service:'spine-psd-converter',enabled:true,engine:'ImageMagick + psd-tools'})});
+   return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({service:'spine-psd-converter',enabled:true,engine:'psd-tools',compositing:false,imageMagick:false})});
   if(u.pathname==='/api/uploads'&&method==='POST')
    return route.fulfill({status:201,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({uploadId,chunkSize:32,partCount:2})});
   if(u.pathname.startsWith('/api/uploads/'+uploadId+'/')&&method==='PUT'){
@@ -32,7 +32,7 @@ try{
    return route.fulfill({status:202,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({jobId,status:'queued'})});
   if(u.pathname==='/api/jobs/'+jobId&&method==='GET')
    return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({
-    jobId,status:'succeeded',result:{engine:'imagemagick+psd-tools',layerCount:2,canvas:{width:918,height:657},sha256:zipSha}
+    jobId,status:'succeeded',result:{engine:'psd-tools',layerCount:2,canvas:{width:918,height:657},sha256:zipSha}
    })});
   if(u.pathname==='/api/jobs/'+jobId+'/download'&&method==='GET')
    return route.fulfill({status:200,headers:{...cors,'content-type':'application/zip'},body:zip});

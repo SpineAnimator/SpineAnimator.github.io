@@ -70,14 +70,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install ImageMagick and Python dependencies
+      - name: Install psd-tools and Pillow
         if: steps.claim.outputs.has_job == 'true'
         timeout-minutes: 5
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y imagemagick
-          python -m pip install --disable-pip-version-check 'psd-tools[composite]==1.29.0' Pillow==11.1.0
+          python -m pip install --disable-pip-version-check psd-tools==1.29.0 Pillow==11.1.0
 
       - name: Download original PSD/PSB from private temporary upload storage
         if: steps.claim.outputs.has_job == 'true'
@@ -109,7 +107,7 @@ jobs:
           echo "source_sha256=$SHA" >> "$GITHUB_OUTPUT"
           echo "source_path=$RUNNER_TEMP/psd-source/$FILE_NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Render PSD/PSB layers on the server
+      - name: Export original PSD/PSB layer pixels on the server
         if: steps.claim.outputs.has_job == 'true'
         env:
           FILE_NAME: ${{ steps.claim.outputs.file_name }}
@@ -144,7 +142,8 @@ jobs:
               assert manifest['source']['sha256']==sys.argv[2], 'SOURCE_SHA256_MISMATCH'
               assert manifest['layerCount']>=1, 'PSD_HAS_NO_VISIBLE_LAYERS'
               assert manifest['validation']['passed'] is True, 'SPINE_PACKAGE_VALIDATION_FAILED'
-              result={'layerCount':manifest['layerCount'],'canvas':manifest['source']['canvas'],'compositionParity':manifest['validation']['compositionParity'],'resultSha256':hashlib.sha256(archive_path.read_bytes()).hexdigest()}
+              assert manifest['validation']['checks']['noCompositeOrImageMagick'] is True, 'UNEXPECTED_IMAGE_PROCESSING'
+              result={'layerCount':manifest['layerCount'],'canvas':manifest['source']['canvas'],'resultSha256':hashlib.sha256(archive_path.read_bytes()).hexdigest()}
           print(json.dumps(result))
           PY
           echo "zip_sha256=$(sha256sum "$RUNNER_TEMP/psd2spine-source.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -204,10 +203,10 @@ jobs:
           SUMMARY="$(python - "$RUNNER_TEMP/psd2spine-source.zip" <<'PY'
           import json,sys,zipfile
           with zipfile.ZipFile(sys.argv[1]) as z: m=json.loads(z.read('layers_manifest.json'))
-          print(json.dumps({'layerCount':m['layerCount'],'canvas':m['source']['canvas'],'compositionParity':m['validation']['compositionParity']}))
+          print(json.dumps({'layerCount':m['layerCount'],'canvas':m['source']['canvas']}))
           PY
           )"
-          BODY="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,engine:'imagemagick+psd-tools',sourceSha256:process.env.SOURCE_SHA256,resultSha256:process.env.RESULT_SHA256,resultSize:Number(process.env.RESULT_SIZE),resultPartCount:Number(process.env.RESULT_PART_COUNT),layerCount:x.layerCount,canvas:x.canvas,compositionParity:x.compositionParity}))" "$SUMMARY")"
+          BODY="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,engine:'psd-tools',sourceSha256:process.env.SOURCE_SHA256,resultSha256:process.env.RESULT_SHA256,resultSize:Number(process.env.RESULT_SIZE),resultPartCount:Number(process.env.RESULT_PART_COUNT),layerCount:x.layerCount,canvas:x.canvas}))" "$SUMMARY")"
           curl --fail --silent --show-error -X POST -H "Authorization: Bearer $OIDC_TOKEN" -H "Content-Type: application/json" --data "$BODY" "$WORKER_API/internal/complete"
       - name: Mark failed upload job
         if: failure() && steps.claim.outputs.has_job == 'true'
@@ -219,7 +218,7 @@ jobs:
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE")"
           OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
-          BODY="$(node -e "process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,error:{code:'NATIVE_PSD_CONVERSION_FAILED',message:'Native server-side PSD/PSB to Spine conversion failed. Check the workflow log.'}}))")"
+          BODY="$(node -e "process.stdout.write(JSON.stringify({jobId:process.env.JOB_ID,error:{code:'NATIVE_PSD_CONVERSION_FAILED',message:'Direct psd-tools PSD/PSB layer export failed. Check the workflow log.'}}))")"
           curl --fail --silent --show-error -X POST \
             -H "Authorization: Bearer $OIDC_TOKEN" \
             -H "Content-Type: application/json" \

@@ -63,9 +63,9 @@
       'Server PSD converter health check failed (HTTP ' + response.status + ').');
     const health = await readJson(response, 'PSD converter health endpoint');
     if (health.service !== 'spine-psd-converter' || health.enabled !== true ||
-        health.engine !== 'ImageMagick + psd-tools')
+        health.engine !== 'psd-tools' || health.compositing !== false || health.imageMagick !== false)
       throw failure('CONVERTER_NOT_READY',
-        'Server is not running the ImageMagick + psd-tools converter.');
+        'Server is not running the direct psd-tools layer exporter.');
     return { service: health.service, enabled: health.enabled, engine: health.engine };
   }
 

@@ -1,5 +1,4 @@
 name: Spine Scripts static contract
-
 on:
   push:
     branches: ['**']
@@ -7,42 +6,39 @@ on:
       - 'spine-scripts/**'
       - 'app.js'
       - 'workers/spine-psd-converter/**'
-      - 'tools/psd_to_layers.py'
-      - 'tools/package_psd2spine.py'
-      - 'tools/tests/**'
-      - 'tests/imagemagick-psd-service.test.mjs'
       - 'tests/test_package_psd2spine.py'
-      - 'tests/psd2spine-archive.test.mjs'
-      - 'tests/github-app-dispatch.test.mjs'
-      - 'index.html'
+      - 'tools/package_psd2spine.py'
+      - 'tools/psd_to_layers.py'
+      - 'tools/tests/**'
+      - 'tests/psd-tools-layer-service.test.mjs'
+      - '.github/workflows/psd-to-spine.yml'
+      - 'tools/psd_to_layers.py'
+      - 'tools/tests/**'
+      - 'tests/psd-tools-layer-service.test.mjs'
+      - '.github/workflows/psd-to-spine.yml'
       - 'robots.txt'
       - 'sitemap.xml'
+      - 'index.html'
+      - 'Spine-Mask-Tool/index.html'
       - '.github/workflows/spine-scripts-ci.yml'
+      - '.github/workflows/pages.yml'
   pull_request:
     paths:
       - 'spine-scripts/**'
       - 'app.js'
       - 'workers/spine-psd-converter/**'
-      - 'tools/psd_to_layers.py'
-      - 'tools/package_psd2spine.py'
-      - 'tools/tests/**'
-      - 'tests/imagemagick-psd-service.test.mjs'
-      - 'tests/test_package_psd2spine.py'
-      - 'tests/psd2spine-archive.test.mjs'
-      - 'tests/github-app-dispatch.test.mjs'
-      - 'index.html'
       - 'robots.txt'
       - 'sitemap.xml'
+      - 'index.html'
+      - 'Spine-Mask-Tool/index.html'
       - '.github/workflows/spine-scripts-ci.yml'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: spine-scripts-static-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   static-contract:
     runs-on: ubuntu-24.04
@@ -52,37 +48,122 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Check server PSD converter and SA handoff syntax
+      - name: Check PSD upload Worker and root application syntax
         run: |
-          set -euo pipefail
           node --check app.js
           node --check workers/spine-psd-converter/worker.mjs
-          node --check spine-scripts/converter-client.js
-          node --check spine-scripts/upload-app.js
-          node --check spine-scripts/sa-handoff.js
-          node --check spine-scripts/contract-smoke.mjs
-          node --check psd2spine-archive.js
-
-      - name: Test server PSD converter, SA handoff and visibility contracts
-        run: |
-          node --test \
-            tests/imagemagick-psd-service.test.mjs \
-            tests/github-app-dispatch.test.mjs \
-            tests/psd2spine-archive.test.mjs \
-            spine-scripts/tests/cloud-converter-client.test.mjs \
-            spine-scripts/tests/seo-publication.test.mjs \
-            spine-scripts/tests/psd-to-spine38.contract.test.mjs \
-            spine-scripts/tests/sa-handoff.test.mjs \
-            spine-scripts/tests/visibility-policy.test.mjs
-          node spine-scripts/contract-smoke.mjs
-
+      - name: Test PSD/PSB upload Worker and GitHub App dispatch
+        run: node --test tests/psd-tools-layer-service.test.mjs tests/github-app-dispatch.test.mjs
       - name: Set up Python for Spine package validation
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      - name: Test Spine 4.3 package validation
+      - name: Download pinned real PSD fixture for direct layer export
         run: |
-          python -m pip install --disable-pip-version-check Pillow==11.1.0
-          python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/psd-tools-2layers.psd"
+          curl --fail --silent --show-error --retry 2 --max-time 60 \
+            "https://raw.githubusercontent.com/psd-tools/psd-tools/ded000c953c9210bb21f7d5c574e1be10e6a8287/tests/psd_files/2layers.psd" \
+            -o "$FIXTURE"
+          ACTUAL="$(git hash-object "$FIXTURE")"
+          test "$ACTUAL" = "8e5f89d87d7c74e0e4ec59b03a3c64c1938e5a28"
+          echo "REAL_PSD_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
+      - name: Test raw PSD layer export and Spine JSON package
+        run: |
+          python -m pip install --disable-pip-version-check Pillow==11.1.0 psd-tools==1.29.0
+          python -m unittest discover -s tools/tests -v
+          python -m unittest tests/test_package_psd2spine.py
+      - name: Check JavaScript syntax
+        run: |
+          node --check spine-scripts/app.js
+          node --check spine-scripts/upload-app.js
+          node --check spine-scripts/converter-client.js
+          node --check spine-scripts/contract-smoke.mjs
+          node --check spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
+          node --check spine-scripts/visibility-policy.js
+      - name: Validate Spine Scripts canonical, social and sitemap metadata
+        run: node --test spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs
+      - name: Run SA handoff and Cloud converter tests
+        run: node --test spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
+      - name: Install Playwright Chromium for direct PSD upload E2E
+        run: |
+          npm install --prefix "$RUNNER_TEMP/psd-upload-e2e" --no-audit --no-fund --silent playwright@1.56.1
+          "$RUNNER_TEMP/psd-upload-e2e/node_modules/.bin/playwright" install chromium
+      - name: Serve website for PSD upload E2E
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory . > "$RUNNER_TEMP/psd-upload-e2e-http.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/psd-upload-e2e-http.pid"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8765/ -o /dev/null; then
+              echo "Website test server ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/psd-upload-e2e-http.log"
+          exit 1
+      - name: Verify iPhone PSB upload and automatic extraction in Chromium
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/psd-upload-e2e/node_modules/playwright/index.mjs
+          SPINE38_TEST_URL: http://127.0.0.1:8765/spine-scripts/
+        run: node spine-scripts/tests/psd-to-spine38.browser.e2e.mjs
+      - name: Check HTML has no escaped-newline artifacts
+        run: |
+          if grep -nF '\\n' spine-scripts/index.html; then
+            echo 'Unexpected literal backslash-n in HTML' >&2
+            exit 1
+          fi
+
+      - name: Validate committed SEO assets
+        run: |
+          set -euo pipefail
+          test -s robots.txt
+          test -s sitemap.xml
+          grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' robots.txt
+          grep -Fq '<loc>https://spineanimator.github.io/</loc>' sitemap.xml
+          grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' sitemap.xml
+          grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' sitemap.xml
+          test "$(grep -c '<loc>' sitemap.xml)" -eq 3
+  seo-live:
+    # Live verification is restricted to the trusted Pages main branch.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Verify live robots, sitemap and canonical pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SITE='https://spineanimator.github.io'
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/robots.txt" -o "$RUNNER_TEMP/robots.txt"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/sitemap.xml" -o "$RUNNER_TEMP/sitemap.xml"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/" -o "$RUNNER_TEMP/index.html"
+          curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 5 --max-time 20 "$SITE/Spine-Mask-Tool/" -o "$RUNNER_TEMP/mask.html"
+          for attempt in $(seq 1 120); do
+            if curl --fail --silent --show-error --location --max-time 10 "$SITE/spine-scripts/" -o "$RUNNER_TEMP/converter.html" &&
+              grep -Fq 'PSD / PSB → Spine layers' "$RUNNER_TEMP/converter.html"; then
+              echo "Mobile PSD/PSB converter page is live (attempt $attempt)"
+              break
+            fi
+            sleep 3
+          done
+          grep -Fq 'PSD / PSB → Spine layers' "$RUNNER_TEMP/converter.html"
+          curl --fail --silent --show-error --location --max-time 15 "$SITE/spine-scripts/upload-app.js" -o "$RUNNER_TEMP/upload-app.js"
+          curl --fail --silent --show-error --location --max-time 15 "$SITE/spine-scripts/converter-client.js" -o "$RUNNER_TEMP/converter-client.js"
+          grep -Fq 'Sitemap: https://spineanimator.github.io/sitemap.xml' "$RUNNER_TEMP/robots.txt"
+          grep -Fq '<loc>https://spineanimator.github.io/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          grep -Fq '<loc>https://spineanimator.github.io/Spine-Mask-Tool/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          grep -Fq '<loc>https://spineanimator.github.io/spine-scripts/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          test "$(grep -c '<loc>' "$RUNNER_TEMP/sitemap.xml")" -eq 3
+          grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/">' "$RUNNER_TEMP/index.html"
+          grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/index.html"
+          grep -Fq '<link rel="canonical" href="https://spineanimator.github.io/Spine-Mask-Tool/">' "$RUNNER_TEMP/mask.html"
+          grep -Fq '<meta name="robots" content="index,follow' "$RUNNER_TEMP/mask.html"
+          grep -Fq 'accept=".psd,.psb,application/octet-stream"' "$RUNNER_TEMP/converter.html"
+          grep -Fq 'upload-app.js' "$RUNNER_TEMP/converter.html"
+          if grep -niE 'ag-psd|photopea.com' "$RUNNER_TEMP/converter.html"; then echo 'Legacy browser PSD parser found on primary route' >&2; exit 1; fi
+          node --check "$RUNNER_TEMP/upload-app.js"
+          node --check "$RUNNER_TEMP/converter-client.js"
+          curl --fail --silent --show-error --location --max-time 15 "https://spine-psd-converter.spine-animator-f8692224.workers.dev/health" -o "$RUNNER_TEMP/psd-converter-health.json"
+          node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||h.engine!=="psd-tools"||h.compositing!==false||h.imageMagick!==false||typeof h.enabled!=="boolean")process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json"
+          echo 'LIVE_PSD_TO_SPINE_RAW_LAYER_EXPORT_PASS'

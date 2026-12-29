@@ -2,7 +2,6 @@ import hashlib
 import json
 import os
 import sys
-import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -11,93 +10,137 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PIL import Image
-
 from psd_to_layers import export_document
 from package_psd2spine import package
 
 
+class FakeMask:
+    bbox = (0, 0, 2, 2)
+    def __init__(self, image):
+        self.image = image
+    def topil(self):
+        return self.image.copy()
+
+
 class FakeLayer:
-    def __init__(self, name, color, visible=True, kind="pixel"):
+    def __init__(self, name, color, visible=True, kind="pixel", bbox=(0, 0, 2, 2), opacity=255, mask=None):
         self.name = name
         self.visible = visible
         self.kind = kind
-        self._color = color
+        self.bbox = bbox
+        self.opacity = opacity
+        self.blend_mode = "normal"
+        self.clipping = False
+        self.mask = FakeMask(mask) if mask else None
+        self._image = Image.new("RGBA", (bbox[2] - bbox[0], bbox[3] - bbox[1]), color)
+    def is_group(self):
+        return False
+    def topil(self, channel=None, apply_icc=True):
+        return self._image.copy() if channel is None else None
+    def has_effects(self):
+        return False
+    def has_vector_mask(self):
+        return False
 
-    def composite(self, viewport=None, force=False):
-        width, height = viewport[2], viewport[3]
-        return Image.new("RGBA", (width, height), self._color)
+
+class FakeGroup(list):
+    def __init__(self, name, children, bbox=(0, 0, 2, 2), opacity=255):
+        super().__init__(children)
+        self.name = name
+        self.visible = True
+        self.kind = "group"
+        self.bbox = bbox
+        self.opacity = opacity
+        self.blend_mode = "pass through"
+        self.clipping = False
+        self.mask = None
+    def is_group(self):
+        return True
+    def has_effects(self):
+        return False
+    def has_vector_mask(self):
+        return False
 
 
 class FakeDocument(list):
     width = 2
     height = 2
 
-    def composite(self, ignore_preview=False, force=False):
-        return Image.new("RGBA", (self.width, self.height), (0, 0, 0, 0))
 
-
-class NativePsdExportTests(unittest.TestCase):
-    def test_exports_visible_layers_bottom_to_top_and_excludes_hidden_layers(self):
-        top = FakeLayer("Top", (255, 0, 0, 128))
-        hidden = FakeLayer("Hidden", (0, 255, 0, 255), visible=False)
+class RawPsdExportTests(unittest.TestCase):
+    def test_exports_visible_layers_as_raw_rgba_without_compositing(self):
         bottom = FakeLayer("Bottom", (0, 0, 255, 255))
+        hidden = FakeLayer("Hidden", (0, 255, 0, 255), visible=False)
+        top = FakeLayer("Top", (255, 0, 0, 128))
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)
-            metadata = export_document(
-                FakeDocument([bottom, hidden, top]), output, "sample.psd"
-            )
+            metadata = export_document(FakeDocument([bottom, hidden, top]), output, "sample.psd")
             self.assertEqual([item["name"] for item in metadata["layers"]], ["Bottom", "Top"])
-            self.assertEqual(metadata["schema"], "symbiotyc.imagemagick-psd-tools-export.v1")
-            self.assertEqual(metadata["engine"], "imagemagick+psd-tools")
-            self.assertTrue((output / "composite.png").is_file())
-            self.assertTrue((output / "layer-0001.png").is_file())
-            self.assertTrue((output / "layer-0002.png").is_file())
+            self.assertEqual(metadata["schema"], "symbiotyc.psd-tools-layer-export.v2")
+            self.assertEqual(metadata["engine"], "psd-tools")
+            self.assertFalse((output / "composite.png").exists())
+            self.assertTrue((output / "layers/layer-0001.png").is_file())
+            self.assertTrue((output / "layers/layer-0002.png").is_file())
+            raw = Image.open(output / "layers/layer-0002.png").convert("RGBA")
+            self.assertEqual(raw.getpixel((0, 0)), (255, 0, 0, 128))
             stored = json.loads((output / "metadata.json").read_text("utf-8"))
             self.assertEqual(stored["canvas"], {"width": 2, "height": 2})
+            self.assertFalse(stored["compositing"])
 
+    def test_exports_pixel_masks_separately_and_keeps_layer_png_untouched(self):
+        mask = Image.new("L", (2, 2), 128)
+        layer = FakeLayer("Masked", (10, 20, 30, 255), mask=mask)
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            metadata = export_document(FakeDocument([layer]), output, "mask.psd")
+            self.assertEqual(metadata["layers"][0]["maskFile"], "masks/layer-0001-mask.png")
+            self.assertEqual(Image.open(output / "layers/layer-0001.png").getpixel((0, 0)), (10, 20, 30, 255))
+            self.assertEqual(Image.open(output / "masks/layer-0001-mask.png").convert("L").getpixel((0, 0)), 128)
+
+    def test_group_hierarchy_and_opacity_are_preserved(self):
+        child = FakeLayer("Head", (30, 40, 50, 255))
+        group = FakeGroup("Character", [child], opacity=128)
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            metadata = export_document(FakeDocument([group]), output, "group.psd")
+            self.assertEqual(metadata["groups"][0]["id"], "group-0001")
+            self.assertEqual(metadata["layers"][0]["hierarchyIds"], ["group-0001"])
+            self.assertAlmostEqual(metadata["layers"][0]["opacity"], 128 / 255, places=5)
 
     @unittest.skipUnless(os.environ.get("REAL_PSD_FIXTURE"), "real PSD fixture is not configured")
-    def test_converts_a_real_psd_tools_fixture_with_imagemagick(self):
+    def test_extracts_real_psd_without_image_magick_or_composite(self):
         from psd_tools import PSDImage
-
         source = Path(os.environ["REAL_PSD_FIXTURE"])
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)
             document = PSDImage.open(source)
-            layer_diagnostics = [{
-                "name": str(getattr(layer, "name", "")),
-                "visible": bool(getattr(layer, "visible", True)),
-                "kind": str(getattr(layer, "kind", "")),
-                "blend_mode": str(getattr(layer, "blend_mode", "")),
-                "opacity": getattr(layer, "opacity", None),
-                "clipping": str(getattr(layer, "clipping", "")),
-                "bbox": tuple(getattr(layer, "bbox", ())),
-                "group": bool(layer.is_group()) if callable(getattr(layer, "is_group", None)) else False,
-            } for layer in document]
-            scenes = subprocess.run(
-                ["identify", "-format", "%s|%m|%w|%h|%[label]\\n", str(source)],
-                check=True, capture_output=True, text=True,
-            ).stdout
-            print("REAL_PSD_LAYER_DIAGNOSTICS", json.dumps(layer_diagnostics, default=str))
-            print("REAL_PSD_IMAGEMAGICK_SCENES", scenes)
-            metadata = export_document(document, output, source.name, source_path=source)
-            self.assertEqual(metadata["engine"], "imagemagick+psd-tools")
-            self.assertGreaterEqual(len(metadata["layers"]), 1)
-            self.assertTrue((output / "composite.png").is_file())
+            metadata = export_document(document, output, source.name)
+            self.assertEqual(metadata["engine"], "psd-tools")
+            self.assertGreaterEqual(metadata["layerCount"], 1)
+            self.assertFalse((output / "composite.png").exists())
             self.assertTrue((output / "metadata.json").is_file())
             for layer in metadata["layers"]:
-                self.assertTrue((output / layer["file"]).is_file())
-
-            source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
+                image_path = output / layer["file"]
+                self.assertTrue(image_path.is_file())
+                with Image.open(image_path) as image:
+                    self.assertEqual(image.size, (layer["width"], layer["height"]))
+            source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
             archive_path = output / "real-psd-spine.zip"
-            manifest = package(output, archive_path, source_sha256)
+            manifest = package(output, archive_path, source_hash)
             self.assertTrue(manifest["validation"]["passed"])
-            self.assertGreaterEqual(manifest["validation"]["compositionParity"], 0.95)
             with zipfile.ZipFile(archive_path) as archive:
                 self.assertIsNone(archive.testzip())
                 self.assertIn("skeleton.json", archive.namelist())
                 self.assertIn("skeleton.atlas", archive.namelist())
                 self.assertIn("layers_manifest.json", archive.namelist())
+                self.assertNotIn("composite.png", archive.namelist())
+
+    def test_rejects_non_8_bit_document_instead_of_silently_downsampling(self):
+        document = FakeDocument([FakeLayer("Layer", (0, 0, 0, 255))])
+        document.depth = 16
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "Only 8-bit PSD/PSB"):
+                export_document(document, Path(temp), "sixteen-bit.psd")
 
     def test_rejects_documents_over_pixel_budget(self):
         document = FakeDocument([])
@@ -109,11 +152,10 @@ class NativePsdExportTests(unittest.TestCase):
 
     def test_rejects_documents_without_visible_layers(self):
         with tempfile.TemporaryDirectory() as temp:
-            with self.assertRaisesRegex(ValueError, "visible layers"):
+            with self.assertRaisesRegex(ValueError, "no visible layers"):
                 export_document(
                     FakeDocument([FakeLayer("Hidden", (0, 0, 0, 0), visible=False)]),
-                    Path(temp),
-                    "empty.psd",
+                    Path(temp), "empty.psd"
                 )
 
 

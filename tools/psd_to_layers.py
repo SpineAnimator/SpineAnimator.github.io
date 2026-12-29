@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Extract editable PSD layers with psd-tools and rasterize every asset with ImageMagick."""
-
+"""Export visible PSD/PSB layer pixel data directly to PNG without compositing."""
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
+from psd_tools.constants import ChannelID
 
 MAX_PIXELS = 25_000_000
 MAX_LAYERS = 250
@@ -27,115 +26,179 @@ def _is_group(layer: Any) -> bool:
     return bool(predicate()) if callable(predicate) else False
 
 
-def _magick_command(magick: str, arguments: list[str]) -> list[str]:
-    if shutil.which(magick) or Path(magick).is_file():
-        return [magick, *arguments]
-    if magick == "magick" and shutil.which("convert"):
-        return ["convert", *arguments]
-    raise ValueError("IMAGEMAGICK_EXECUTABLE_NOT_FOUND")
+def _opacity(layer: Any) -> float:
+    return max(0.0, min(1.0, float(getattr(layer, "opacity", 255)) / 255.0))
 
 
-def _rasterize_png(source: Path, target: Path, magick: str) -> None:
-    command = _magick_command(
-        magick,
-        [str(source), "-alpha", "on", "-depth", "8", f"PNG32:{target}"],
-    )
-    subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+def _raw_layer_rgba(layer: Any) -> Image.Image | None:
+    """Read stored layer color and transparency channels without compositing masks/effects."""
+    image = layer.topil(apply_icc=False)
+    if image is None:
+        return None
+    alpha_channel = layer.topil(ChannelID.TRANSPARENCY_MASK, apply_icc=False)
+    rgba = image.convert("RGBA")
+    if alpha_channel is not None:
+        if alpha_channel.size != image.size:
+            raise ValueError(f"Stored transparency channel dimensions do not match layer {layer.name!r}.")
+        rgba.putalpha(alpha_channel.convert("L"))
+    return rgba
 
 
-def _walk_visible_layers(container: Any, hierarchy: list[str] | None = None,
-                         hierarchy_ids: list[str] | None = None):
-    hierarchy = hierarchy or []
-    hierarchy_ids = hierarchy_ids or []
-    children = list(container)
-    for source_index in range(len(children)):
-        layer = children[source_index]
-        if not _is_visible(layer):
-            continue
-        name = str(getattr(layer, "name", "") or f"Layer {source_index + 1}")
-        if _is_group(layer) and len(layer):
-            group_id = f"group-{source_index:04d}"
-            yield from _walk_visible_layers(
-                layer, hierarchy + [name], hierarchy_ids + [group_id]
-            )
-        else:
-            yield layer, hierarchy, hierarchy_ids
+def _mask_info(layer: Any, output_dir: Path, asset_id: str) -> dict[str, Any]:
+    mask = getattr(layer, "mask", None)
+    if mask is None:
+        return {"hasMask": False, "maskFile": None, "maskBounds": None}
+    image = mask.topil()
+    if image is None:
+        return {"hasMask": True, "maskFile": None, "maskBounds": None}
+    filename = f"{asset_id}-mask.png"
+    image.save(output_dir / "masks" / filename, format="PNG", optimize=False)
+    bounds = tuple(int(value) for value in getattr(mask, "bbox", (0, 0, image.width, image.height)))
+    return {
+        "hasMask": True,
+        "maskFile": f"masks/{filename}",
+        "maskBounds": {
+            "x": bounds[0], "y": bounds[1],
+            "width": bounds[2] - bounds[0], "height": bounds[3] - bounds[1],
+        },
+    }
 
 
-def export_document(document: Any, output_dir: Path, source_name: str,
-                    source_path: Path | None = None, magick: str = "magick") -> dict[str, Any]:
+def _layer_properties(layer: Any) -> dict[str, Any]:
+    return {
+        "kind": str(getattr(layer, "kind", "unknown")),
+        "blendMode": str(getattr(layer, "blend_mode", "normal")),
+        "clipping": bool(getattr(layer, "clipping", False)),
+        "hasEffects": bool(getattr(layer, "has_effects", lambda: False)()),
+        "hasVectorMask": bool(getattr(layer, "has_vector_mask", lambda: False)()),
+    }
+
+
+def export_document(document: Any, output_dir: Path, source_name: str) -> dict[str, Any]:
     width, height = int(document.width), int(document.height)
+    depth = int(getattr(document, "depth", 8))
+    if depth != 8:
+        raise ValueError(f"Only 8-bit PSD/PSB layers can be exported losslessly to PNG; source depth is {depth}-bit.")
     if width < 1 or height < 1 or width * height > MAX_PIXELS:
         raise ValueError("PSD canvas is invalid or exceeds 25 megapixels.")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="psd-render-") as temp_dir:
-        temp = Path(temp_dir)
-        composite_source = temp / "composite-source.png"
-        if source_path is not None:
-            command = _magick_command(
-                magick,
-                [f"{source_path}[0]", "-alpha", "on", "-depth", "8",
-                 f"PNG32:{output_dir / 'composite.png'}"],
-            )
-            subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        else:
-            document.composite(ignore_preview=True, force=True).convert("RGBA").save(
-                composite_source, format="PNG"
-            )
-            _rasterize_png(composite_source, output_dir / "composite.png", magick)
+    (output_dir / "masks").mkdir(parents=True, exist_ok=True)
+    layers_dir = output_dir / "layers"
+    layers_dir.mkdir(parents=True, exist_ok=True)
 
-        with Image.open(output_dir / "composite.png") as rendered_composite:
-            if rendered_composite.size != (width, height):
-                raise ValueError("ImageMagick composite dimensions do not match the PSD canvas.")
+    layers: list[dict[str, Any]] = []
+    groups: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    sequence = 0
+    group_sequence = 0
 
-        visible_layers = list(_walk_visible_layers(document))
-        if not visible_layers:
-            raise ValueError("PSD contains no visible layers.")
-        if len(visible_layers) > MAX_LAYERS:
-            raise ValueError("PSD contains more than 250 visible layer units.")
+    def walk(container: Any, hierarchy: list[str], hierarchy_ids: list[str],
+             inherited_opacity: float) -> None:
+        nonlocal sequence, group_sequence
+        # psd-tools iterates from background to foreground, matching Spine draw order.
+        for index, layer in enumerate(container):
+            name = str(getattr(layer, "name", "") or f"Layer {index + 1}")
+            visible = _is_visible(layer)
+            layer_opacity = _opacity(layer)
+            effective_opacity = inherited_opacity * layer_opacity
+            bounds = tuple(int(value) for value in getattr(layer, "bbox", (0, 0, 0, 0)))
+            x, y, right, bottom = bounds
+            properties = _layer_properties(layer)
+            if not visible:
+                skipped.append({"name": name, "path": hierarchy + [name], "reason": "hidden"})
+                continue
 
-        metadata_layers = []
-        for index, (layer, hierarchy, hierarchy_ids) in enumerate(visible_layers, start=1):
-            layer_id = f"layer-{index:04d}"
-            filename = f"{layer_id}.png"
-            intermediate = temp / f"{layer_id}-psd-tools.png"
-            rendered = layer.composite(
-                viewport=(0, 0, width, height),
-                force=True,
-            ).convert("RGBA")
-            if rendered.size != (width, height):
+            if _is_group(layer):
+                group_sequence += 1
+                group_id = f"group-{group_sequence:04d}"
+                group = {
+                    "id": group_id,
+                    "name": name,
+                    "hierarchy": hierarchy + [name],
+                    "hierarchyIds": hierarchy_ids + [group_id],
+                    "x": x, "y": y, "width": max(0, right - x), "height": max(0, bottom - y),
+                    "visible": visible,
+                    "ownOpacity": round(layer_opacity, 8),
+                    "opacity": round(effective_opacity, 8),
+                    **properties,
+                }
+                group.update(_mask_info(layer, output_dir, group_id))
+                groups.append(group)
+                walk(layer, hierarchy + [name], hierarchy_ids + [group_id], effective_opacity)
+                continue
+
+            sequence += 1
+            layer_id = f"layer-{sequence:04d}"
+            image = _raw_layer_rgba(layer)
+            if image is None:
+                skipped.append({
+                    "name": name, "path": hierarchy + [name],
+                    "reason": f"no independently readable pixel data ({properties['kind']})"
+                })
+                sequence -= 1
+                continue
+            expected_size = (right - x, bottom - y)
+            if image.size != expected_size:
                 raise ValueError(
-                    f"psd-tools did not render layer {getattr(layer, 'name', layer_id)!r} "
-                    "on the full document canvas."
+                    f"Raw pixel bounds mismatch for {name!r}: "
+                    f"topil={image.size}, PSD bbox={expected_size}. Refusing to resize or composite."
                 )
-            rendered.save(intermediate, format="PNG")
-            _rasterize_png(intermediate, output_dir / filename, magick)
-            with Image.open(output_dir / filename) as check:
-                if check.size != (width, height) or check.mode not in ("RGBA", "RGB"):
-                    raise ValueError(f"ImageMagick layer output is invalid: {filename}")
-            metadata_layers.append({
+
+            filename = f"{layer_id}.png"
+            image.save(layers_dir / filename, format="PNG", optimize=False)
+            mask = _mask_info(layer, output_dir, layer_id)
+            layer_item = {
                 "id": layer_id,
-                "name": str(getattr(layer, "name", "") or layer_id),
-                "file": filename,
+                "name": name,
+                "file": f"layers/{filename}",
                 "hierarchy": list(hierarchy),
                 "hierarchyIds": list(hierarchy_ids),
                 "sourceLayerIds": [str(getattr(layer, "layer_id", None) or layer_id)],
-                "role": str(getattr(layer, "kind", "pixel")),
-            })
+                "x": x, "y": y, "width": image.width, "height": image.height,
+                "visible": visible,
+                "ownOpacity": round(layer_opacity, 8),
+                "opacity": round(effective_opacity, 8),
+                **properties,
+                **mask,
+            }
+            layers.append(layer_item)
+
+    walk(document, [], [], 1.0)
+    if not layers:
+        raise ValueError("PSD contains no visible layers with independently readable pixel data.")
+    if len(layers) > MAX_LAYERS:
+        raise ValueError(f"PSD contains more than {MAX_LAYERS} visible raster layers.")
 
     metadata = {
-        "schema": "symbiotyc.imagemagick-psd-tools-export.v1",
+        "schema": "symbiotyc.psd-tools-layer-export.v2",
         "sourceName": Path(source_name).name,
         "canvas": {"width": width, "height": height},
-        "engine": "imagemagick+psd-tools",
-        "rasterizer": "ImageMagick",
-        "layerParser": "psd-tools",
-        "layers": metadata_layers,
+        "sourceColorMode": str(getattr(document, "color_mode", "unknown")),
+        "sourceDepth": int(getattr(document, "depth", 8)),
+        "engine": "psd-tools",
+        "pixelAccess": "Layer.topil()",
+        "compositing": False,
+        "imageMagick": False,
+        "layerCount": len(layers),
+        "groupCount": len(groups),
+        "layers": layers,
+        "groups": groups,
+        "skippedLayers": skipped,
+        "exportPolicy": {
+            "hiddenLayers": "excluded",
+            "layerPixels": "stored per-layer RGBA pixels; no layer.composite()",
+            "alpha": "source alpha preserved in PNG",
+            "layerOpacity": "recorded as metadata and Spine slot alpha; not baked into PNG",
+            "masks": "exported as separate PNG sidecars; not flattened into layer PNG",
+            "effects": "not rendered or baked",
+            "blendModes": "recorded as metadata; not composited",
+            "clipping": "recorded as metadata; not composited",
+            "cropping": "none; PNG dimensions equal original layer bounds",
+        },
     }
     (output_dir / "metadata.json").write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     return metadata
 
@@ -144,7 +207,6 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
     parser.add_argument("output_dir", type=Path)
-    parser.add_argument("--magick", default="magick")
     args = parser.parse_args()
     try:
         with args.source.open("rb") as stream:
@@ -152,18 +214,19 @@ def main() -> int:
                 raise ValueError("Input is not a PSD/PSB file (missing 8BPS signature).")
         from psd_tools import PSDImage
         document = PSDImage.open(args.source)
-        metadata = export_document(
-            document, args.output_dir, args.source.name,
-            source_path=args.source, magick=args.magick,
-        )
+        if args.output_dir.exists():
+            shutil.rmtree(args.output_dir)
+        metadata = export_document(document, args.output_dir, args.source.name)
     except Exception as error:
-        print(f"PSD_TO_SPINE_RENDER_FAILED: {error}", file=sys.stderr)
+        print(f"PSD_LAYER_EXPORT_FAILED: {error}", file=sys.stderr)
         return 1
     print(json.dumps({
-        "status": "rendered",
+        "status": "exported",
         "engine": metadata["engine"],
-        "layerCount": len(metadata["layers"]),
+        "layerCount": metadata["layerCount"],
+        "groupCount": metadata["groupCount"],
         "canvas": metadata["canvas"],
+        "skippedLayerCount": len(metadata["skippedLayers"]),
     }))
     return 0
 

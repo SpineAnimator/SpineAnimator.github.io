@@ -105,10 +105,9 @@ function safeJobView(job) {
     ...(job.status === "succeeded" ? {
       result: {
         fileName: "psd2spine-source.zip",
-        engine: job.engine || "imagemagick+psd-tools",
+        engine: job.engine || "psd-tools",
         layerCount: job.layerCount,
         canvas: job.canvas,
-        ...(Number.isFinite(job.compositionParity) ? { compositionParity: job.compositionParity } : {}),
         sha256: job.resultSha256
       }
     } : {}),
@@ -527,15 +526,16 @@ async function completeJob(request, env) {
   if (!job || job.status !== "processing") return Response.json({ error: "JOB_NOT_PROCESSING" }, { status: 409 });
   const resultSize = Number(body.resultSize);
   const resultPartCount = Number(body.resultPartCount);
-  if (body.engine !== "imagemagick+psd-tools" ||
+  if (body.engine !== "psd-tools" ||
       !Number.isSafeInteger(resultSize) || resultSize < 1 || resultSize > MAX_RESULT_BYTES ||
       !Number.isInteger(resultPartCount) || resultPartCount < 1 ||
       resultPartCount !== Math.ceil(resultSize / RESULT_CHUNK_BYTES) ||
       !/^[a-f0-9]{64}$/i.test(String(body.sourceSha256 || "")) ||
       !/^[a-f0-9]{64}$/i.test(String(body.resultSha256 || "")) ||
       !Number.isInteger(body.layerCount) || body.layerCount < 1 || body.layerCount > 250 ||
-      !body.canvas || !Number.isInteger(body.canvas.width) || !Number.isInteger(body.canvas.height) ||
-      !Number.isFinite(body.compositionParity) || body.compositionParity < 0.95) {
+      !body.canvas || !Number.isInteger(body.canvas.width) || body.canvas.width < 1 ||
+      !Number.isInteger(body.canvas.height) || body.canvas.height < 1 ||
+      body.canvas.width * body.canvas.height > 25000000) {
     return Response.json({ error: "JOB_RESULT_VALIDATION_FAILED" }, { status: 400 });
   }
   for (let index = 0; index < resultPartCount; index++) {
@@ -546,14 +546,13 @@ async function completeJob(request, env) {
   }
   Object.assign(job, {
     status: "succeeded",
-    engine: "imagemagick+psd-tools",
+    engine: "psd-tools",
     resultPartCount,
     resultSize,
     sourceSha256: body.sourceSha256,
     resultSha256: body.resultSha256,
     layerCount: body.layerCount,
-    canvas: body.canvas,
-    compositionParity: body.compositionParity
+    canvas: body.canvas
   });
   await saveJob(env, job);
   return Response.json({ jobId, status: job.status }, { status: 200 });
@@ -639,7 +638,7 @@ export default {
       }
     });
     if (request.method === "GET" && url.pathname === "/health") {
-      return responseJson({ service: "spine-psd-converter", enabled: true, engine: "ImageMagick + psd-tools", formats: ["psd", "psb"], uploadMode: "chunked-kv", maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
+      return responseJson({ service: "spine-psd-converter", enabled: true, engine: "psd-tools", formats: ["psd", "psb"], uploadMode: "chunked-kv", layerExport: "raw-topil-png", compositing: false, imageMagick: false, maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
     }
     if (request.method === "POST" && url.pathname === "/api/uploads")
       return createUpload(request, env, origin);

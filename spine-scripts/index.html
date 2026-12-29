@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101114">
-<meta name="description" content="Upload PSD or PSB from iPhone, iPad or desktop. ImageMagick and psd-tools rendering and automatic Spine 4.3.26 JSON, atlas and images package generation.">
+<meta name="description" content="Upload PSD or PSB from iPhone, iPad or desktop. direct psd-tools layer extraction and automatic Spine 4.3.26 JSON, atlas and images package generation.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Spine Animator">
@@ -13,8 +13,8 @@
 <meta property="og:url" content="https://spineanimator.github.io/spine-scripts/">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="PSD / PSB → Spine Layers — Spine Animator">
-<meta name="twitter:description" content="Mobile PSD/PSB upload and native ImageMagick + psd-tools to Spine conversion.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Spine Animator PSD/PSB to Spine Converter","url":"https://spineanimator.github.io/spine-scripts/","description":"Mobile PSD/PSB upload with automatic server-side ImageMagick and psd-tools rendering and Spine package generation.","applicationCategory":"MultimediaApplication","operatingSystem":"Web browser","browserRequirements":"Modern mobile or desktop browser","featureList":["iPhone PSD/PSB upload","ImageMagick and psd-tools rendering","Spine 4.3.26 JSON and atlas","images/ asset package"]}</script>
+<meta name="twitter:description" content="Mobile PSD/PSB upload and direct psd-tools layer export to Spine.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Spine Animator PSD/PSB to Spine Converter","url":"https://spineanimator.github.io/spine-scripts/","description":"Mobile PSD/PSB upload with automatic server-side direct psd-tools layer extraction and Spine package generation.","applicationCategory":"MultimediaApplication","operatingSystem":"Web browser","browserRequirements":"Modern mobile or desktop browser","featureList":["iPhone PSD/PSB upload","direct psd-tools layer extraction","Spine 4.3.26 JSON and atlas","images/ asset package"]}</script>
 <link rel="canonical" href="https://spineanimator.github.io/spine-scripts/">
 <title>PSD / PSB → Spine Layers — Spine Animator</title>
 <style>
@@ -45,15 +45,15 @@ progress{width:100%;height:8px;accent-color:#ff7b24}
 footer{font-size:11px;color:#858791;text-align:center;margin-top:24px}
 @media(max-width:420px){.panel{padding:15px}.upload{padding:22px 12px}}
 </style>
-<script defer src="./converter-client.js?v=20261229b"></script>
-<script defer src="./upload-app.js?v=20261229a"></script>
+<script defer src="./converter-client.js?v=20261229c"></script>
+<script defer src="./upload-app.js?v=20261229b"></script>
 </head>
 <body>
 <main>
 <nav><a href="../">← Spine Animator</a><a href="../Spine-Mask-Tool/">Spine Mask Tool</a></nav>
 <div class="eyebrow">Automatic PSD / PSB processing</div>
 <h1>PSD / PSB → Spine layers</h1>
-<p>Выберите PSD или PSB прямо из приложения «Файлы» на iPhone. Сервер извлекает слои через psd-tools, обрабатывает изображения ImageMagick и собирает Spine 4.3.26 JSON, atlas и images ZIP.</p>
+<p>Выберите PSD или PSB прямо из приложения «Файлы» на iPhone. Сервер извлекает слои через psd-tools, сохраняет исходные PNG-слои через psd-tools и собирает Spine 4.3.26 JSON, atlas и images ZIP.</p>
 <section class="panel">
 <label class="upload" for="file">
 <strong>Выбрать PSD / PSB</strong>
@@ -68,13 +68,13 @@ footer{font-size:11px;color:#858791;text-align:center;margin-top:24px}
 <div class="metric"><small>Spine layers</small><strong id="layers">—</strong></div>
 <div class="metric"><small>Canvas</small><strong id="canvas">—</strong></div>
 <div class="metric"><small>Source format</small><strong id="format">—</strong></div>
-<div class="metric"><small>Engine</small><strong>ImageMagick + psd-tools</strong></div>
+<div class="metric"><small>Engine</small><strong>psd-tools</strong></div>
 </div>
 <a id="download" class="download" hidden>Download Spine ZIP</a>
 </div>
 </section>
-<p class="note">Обработка выполняется на сервере; браузер только передаёт исходный файл. ZIP содержит skeleton.json, skeleton.atlas, images/, метаданные и результат проверки композиции. Исходник хранится в закрытом временном хранилище и удаляется после обработки.</p>
-<footer>Spine Animator · Free GitHub Actions runner · ImageMagick + psd-tools</footer>
+<p class="note">Обработка выполняется на сервере; браузер только передаёт исходный файл. ZIP содержит skeleton.json, skeleton.atlas, images/, метаданные и исходные PNG-слои, маски и полные метаданные. Исходник хранится в закрытом временном хранилище и удаляется после обработки.</p>
+<footer>Spine Animator · Free GitHub Actions runner · psd-tools</footer>
 </main>
 </body>
 </html>
