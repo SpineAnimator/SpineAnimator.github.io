@@ -6,7 +6,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/psd-to-spine.yml"
-      - "tools/imagemagick_psd_extractor.py"
+      - "tools/package_psd2spine.py"
+      - "scripts/run-adobe-photoshop.mjs"
+      - "photoshop/psd-to-spine-exporter.psjs"
   schedule:
     - cron: "*/5 * * * *"
 
