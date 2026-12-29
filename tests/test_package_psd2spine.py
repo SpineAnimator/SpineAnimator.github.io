@@ -29,7 +29,7 @@ class PackagePhotoshopToSpineTests(unittest.TestCase):
                     composite.putpixel((x, y), (0, 255, 0, 255))
         composite.save(root / "composite.png")
         metadata = {
-            "schema": "symbiotyc.photoshop-uxp-export.v1",
+            "schema": "symbiotyc.imagemagick-psd-tools-export.v1",
             "sourceName": "fixture.psd",
             "canvas": {"width": width, "height": height},
             "layers": [
@@ -90,7 +90,7 @@ class PackagePhotoshopToSpineTests(unittest.TestCase):
             second.save(root / "layer-0002.png")
             Image.alpha_composite(first, second).save(root / "composite.png")
             metadata = {
-                "schema": "symbiotyc.photoshop-uxp-export.v1",
+                "schema": "symbiotyc.imagemagick-psd-tools-export.v1",
                 "sourceName": "duplicate-groups.psd",
                 "canvas": {"width": width, "height": height},
                 "layers": [
@@ -127,7 +127,7 @@ class PackagePhotoshopToSpineTests(unittest.TestCase):
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             metadata["layers"][1]["id"] = metadata["layers"][0]["id"]
             metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "Duplicate Photoshop layer ID"):
+            with self.assertRaisesRegex(ValueError, "Duplicate PSD layer ID"):
                 package(root, root / "rejected.zip", "d" * 64)
             self.assertFalse((root / "rejected.zip").exists())
 
@@ -142,7 +142,7 @@ class PackagePhotoshopToSpineTests(unittest.TestCase):
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             metadata["layers"][0]["file"] = "../outside.png"
             metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "Unsafe Photoshop layer image filename"):
+            with self.assertRaisesRegex(ValueError, "Unsafe PSD layer image filename"):
                 package(input_dir, root / "rejected.zip", "e" * 64)
             self.assertFalse((root / "rejected.zip").exists())
 
