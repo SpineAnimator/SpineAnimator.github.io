@@ -60,8 +60,8 @@
           !receipt.canvas || !Number.isInteger(receipt.canvas.width) || !Number.isInteger(receipt.canvas.height)) {
         throw new Error('Server result did not match the verified psd-tools Spine package receipt.');
       }
-      state.downloadUrl = null;
-      $('download').href = result.resultUrl;
+      state.downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/zip' }));
+      $('download').href = state.downloadUrl;
       $('download').target = '_blank';
       $('result-url').href = result.resultUrl;
       $('result-url').textContent = 'API ZIP URL: ' + result.resultUrl;
