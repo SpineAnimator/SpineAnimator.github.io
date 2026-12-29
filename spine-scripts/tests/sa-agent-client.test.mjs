@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createAgentPsdClient } from '../sa-agent-client.js';
 
 const API='https://spine-psd-converter.spine-animator-f8692224.workers.dev';
-const zip=new Uint8Array([0x50,0x4b,0x03,0x04,0,0,0,0]).buffer;
+const zip=new Uint8Array([0x50,0x4b,0x03,0x04,0,0,0,0]).buffer;\nconst psd=new Uint8Array(26);psd.set([0x38,0x42,0x50,0x53,0,1]);
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 
 test('SA Agent client uploads PSD chunks with server token and returns a stable ZIP URL',async()=>{
@@ -12,14 +12,14 @@ test('SA Agent client uploads PSD chunks with server token and returns a stable 
   sleep:async()=>{},fetchImpl:async(url,init={})=>{
    calls.push({url,init});
    if(url===API+'/health')return json({service:'spine-psd-converter',enabled:true,engine:'psd-tools'});
-   if(url===API+'/api/uploads')return json({uploadId:'a'.repeat(32),chunkSize:4,partCount:2},201);
+   if(url===API+'/api/uploads')return json({uploadId:'a'.repeat(32),chunkSize:13,partCount:2},201);
    if(url===API+'/api/uploads/'+ 'a'.repeat(32) +'/0' || url===API+'/api/uploads/'+ 'a'.repeat(32) +'/1')return new Response(null,{status:204});
    if(url===API+'/api/uploads/'+ 'a'.repeat(32) +'/complete')return json({jobId:'b'.repeat(32),status:'queued'},202);
    if(url===API+'/api/jobs/'+ 'b'.repeat(32))return json({jobId:'b'.repeat(32),status:'succeeded',result:{engine:'psd-tools',layerCount:2,canvas:{width:10,height:20},sha256:'c'.repeat(64)}});
    if(url===API+'/api/jobs/'+ 'b'.repeat(32) +'/download')return new Response(zip,{status:200});
    throw new Error('Unexpected request '+url);
   }});
- const result=await client.convert({fileName:'hero.psd',bytes:new Uint8Array([0x38,0x42,0x50,0x53,0,1,0,0])});
+ const result=await client.convert({fileName:'hero.psd',bytes:psd});
  assert.equal(result.job.status,'succeeded');
  assert.equal(result.resultUrl,API+'/api/jobs/'+ 'b'.repeat(32) +'/download');
  assert.equal(result.bytes.byteLength,zip.byteLength);
@@ -36,5 +36,5 @@ test('SA Agent client rejects missing server credentials before network access',
 
 test('SA Agent client rejects a non-PSD payload before upload',async()=>{
  const client=createAgentPsdClient({apiBase:API,token:'server-only-token-1234567890',fetchImpl:async()=>{throw new Error('must not call network');}});
- await assert.rejects(client.convert({fileName:'hero.psd',bytes:new Uint8Array([1,2,3,4,0,1,0,0])}),/valid PSD or PSB/);
+ await assert.rejects(client.convert({fileName:'hero.psd',bytes:new Uint8Array(26).fill(1)}),/valid PSD or PSB/);
 });
