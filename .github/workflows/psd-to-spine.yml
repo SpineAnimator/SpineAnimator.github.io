@@ -10,13 +10,13 @@ on:
       - "scripts/run-adobe-photoshop.mjs"
       - "photoshop/psd-to-spine-exporter.psjs"
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "2-59/5 * * * *"
 
 permissions:
   contents: read
   id-token: write
 
-# The Worker drains uploads on the five-minute schedule unless its optional GitHub App dispatch credentials are configured.
+# The Worker drains uploads every five minutes, offset from the hour to reduce GitHub schedule contention; App dispatch remains the fast path.
 concurrency:
   group: spine-cloud-photoshop-queue
   cancel-in-progress: false
