@@ -178,6 +178,7 @@ class RawPsdExportTests(unittest.TestCase):
             pixels = np.frombuffer(scanline[1:], dtype=">u2").reshape((2, 2, 4))
             self.assertEqual(pixels[0, 0].tolist(), [65535, 32768, 0, 16384])
             self.assertEqual(metadata["sourceDepth"], 16)
+            self.assertEqual(metadata["pngBitDepth"], 16)
             self.assertFalse(metadata["compositing"])
 
     def test_rejects_32_bit_document_instead_of_clipping_hdr_values(self):
