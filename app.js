@@ -174,7 +174,7 @@
       throw Error('Source layer inventory or planned clip list is missing.');
     const skeleton = JSON.parse(decoder.decode(files.get('skeleton.json')));
     const manifest = JSON.parse(decoder.decode(files.get('manifest.json')));
-    const nativeProjects = Array.from(files.keys()).filter(name => /^[^/]+\\.spine$/i.test(name));
+    const nativeProjects = Array.from(files.keys()).filter(name => /^[^/]+\.spine$/i.test(name));
     if (nativeProjects.length !== 1)
       throw Error('ZIP must contain exactly one root-level native .spine project.');
     const nativeProjectName = nativeProjects[0];
