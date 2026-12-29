@@ -1,0 +1,35 @@
+name: Chat video preview regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'chat-video-preview.js'
+      - 'app.js'
+      - 'index.html'
+      - 'tests/chat-video-preview.test.mjs'
+      - '.github/workflows/chat-video-preview-tests.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'chat-video-preview.js'
+      - 'app.js'
+      - 'index.html'
+      - 'tests/chat-video-preview.test.mjs'
+      - '.github/workflows/chat-video-preview-tests.yml'
+permissions:
+  contents: read
+jobs:
+  chat-video-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify JavaScript syntax
+        run: |
+          node --check app.js
+          node --check chat-video-preview.js
+      - name: Test inline MP4 and WebM chat previews
+        run: node --test tests/chat-video-preview.test.mjs
