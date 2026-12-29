@@ -2,7 +2,7 @@
 
 ## Conversion boundary
 
-Raw PSD/PSB files are converted on the server. The browser does not parse PSD pixels or layers and does not load ag-psd, Photopea, Photoshop UXP or Adobe APIs.
+Raw PSD/PSB files are converted on the server. The browser does not parse PSD pixels or layers; all source decoding and rasterization happen in the server pipeline.
 
 1. The browser uploads the original PSD/PSB in chunks to the private converter Worker.
 2. A GitHub Actions runner uses psd-tools to read layer names, hierarchy, visibility, bounds and source indices.
