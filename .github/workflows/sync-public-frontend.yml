@@ -76,8 +76,8 @@ jobs:
             echo "::error::Browser-side PSD parsing is not an approved source route"
             exit 1
           fi
-          grep -Fq '<span class="version">v.1.5.1</span>' index.html || { echo "::error::Stale public shell version"; exit 1; }
-          grep -Fq 'src="./app.js?v=1.5.1"' index.html || { echo "::error::Public shell must target the audited runtime"; exit 1; }
+          grep -Fq '<span class="version">v.1.5.2</span>' index.html || { echo "::error::Stale public shell version"; exit 1; }
+          grep -Fq 'src="./app.js?v=1.5.2"' index.html || { echo "::error::Public shell must target the audited runtime"; exit 1; }
           grep -Fq 'src="./psd2spine-archive.js?v=1.0.0"' index.html || { echo "::error::Missing Cloud Photoshop ZIP importer"; exit 1; }
           grep -Fq 'source-composition.js?v=1.0.0' index.html || { echo "::error::Missing source composition contract"; exit 1; }
           grep -Fq 'Cloud Photoshop' index.html || { echo "::error::Missing Cloud Photoshop route disclosure"; exit 1; }
