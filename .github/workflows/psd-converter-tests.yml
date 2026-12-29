@@ -106,7 +106,7 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
 
       - name: Test Worker upload and browser client
-        run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs
+        run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs workers/spine-psd-converter/tests/zip-handoff.test.mjs
 
       - name: Exercise deployed Worker with the real PSD fixture
         if: github.event_name == 'workflow_dispatch'
