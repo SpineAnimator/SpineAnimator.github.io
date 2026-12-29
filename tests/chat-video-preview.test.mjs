@@ -32,7 +32,7 @@ test('renders playable MP4/WebM sources in the chat bubble after it is attached'
   assert.ok(bubble);
   assert.equal(history.children.length,1);
   const card=bubble.children[1];
-  const video=card.children[0];
+  const video=card.children[1];
   assert.equal(video.tag,'video');
   assert.equal(video.controls,true);
   assert.equal(video.playsInline,true);
