@@ -81,20 +81,25 @@ jobs:
           echo "REAL_PSD_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
           python -c "from psd_tools import PSDImage; p=PSDImage.open('$FIXTURE'); print(p.width, p.height, len(list(p)))"
 
-      - name: Download pinned real 16-bit PSD fixture
+      - name: Generate a layered 16-bit PSD fixture with ImageMagick
         run: |
           set -euo pipefail
           FIXTURE="$RUNNER_TEMP/psd-tools-4x4-16bit.psd"
-          curl --fail --silent --show-error --location --retry 2 --max-time 60 "https://raw.githubusercontent.com/psd-tools/psd-tools/ded000c953c9210bb21f7d5c574e1be10e6a8287/tests/psd_files/colormodes/4x4_16bit_rgb.psd" -o "$FIXTURE"
+          RED="$RUNNER_TEMP/psd-16bit-red.png"
+          BLUE="$RUNNER_TEMP/psd-16bit-blue.png"
+          convert -size 4x4 xc:red -depth 16 -label "Red layer" "$RED"
+          convert -size 4x4 xc:blue -depth 16 -label "Blue layer" "$BLUE"
+          convert "$RED" "$BLUE" \( -clone 0,1 -flatten \) -insert 0 "$FIXTURE"
           python - "$FIXTURE" <<'PY'
           import sys
           from psd_tools import PSDImage
           psd = PSDImage.open(sys.argv[1])
-          if psd.depth != 16 or psd.width != 4 or psd.height != 4:
-              raise SystemExit("PINNED_16BIT_PSD_FIXTURE_INVALID")
-          if len(list(psd)) < 1:
-              raise SystemExit("PINNED_16BIT_PSD_FIXTURE_HAS_NO_LAYERS")
-          print(f"REAL_16BIT_PSD_FIXTURE_READY depth={psd.depth} layers={len(list(psd))}")
+          layers = [layer for layer in psd if layer.is_visible()]
+          if psd.depth != 16 or len(layers) < 2:
+              raise SystemExit("GENERATED_16BIT_PSD_FIXTURE_INVALID")
+          if any(layer.numpy() is None for layer in layers):
+              raise SystemExit("GENERATED_16BIT_PSD_FIXTURE_HAS_UNREADABLE_LAYER_PIXELS")
+          print(f"REAL_16BIT_PSD_FIXTURE_READY depth={psd.depth} layers={len(layers)}")
           PY
           echo "REAL_PSD_16_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
 
