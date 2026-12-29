@@ -181,6 +181,9 @@ class RawPsdExportTests(unittest.TestCase):
             self.assertEqual(metadata["pngBitDepth"], 16)
             self.assertEqual(metadata["layers"][0]["width"], 2)
             self.assertEqual(metadata["layers"][0]["height"], 2)
+            with Image.open(output / metadata["layers"][0]["file"]) as png:
+                self.assertEqual(png.format, "PNG")
+                self.assertEqual(png.size, (2, 2))
             self.assertFalse(metadata["compositing"])
 
     def test_rejects_32_bit_document_instead_of_clipping_hdr_values(self):
