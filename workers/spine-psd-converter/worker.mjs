@@ -25,11 +25,18 @@ function requestOrigin(request, env) {
   return origin === env.ALLOWED_ORIGIN ? origin : env.ALLOWED_ORIGIN;
 }
 
+function constantTimeEqual(left, right) {
+  if (typeof left !== "string" || typeof right !== "string" || left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+
 function isAgentAuthorized(request, env) {
   const expected = String(env.SA_AGENT_API_TOKEN || "");
   const authorization = request.headers.get("authorization") || "";
   const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  return expected.length >= 32 && supplied.length === expected.length && supplied === expected;
+  return expected.length >= 32 && constantTimeEqual(supplied, expected);
 }
 
 function isAllowedUploadCaller(request, env) {
