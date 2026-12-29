@@ -223,7 +223,7 @@ jobs:
            node --check spine-scripts/upload-app.js
            node --check spine-scripts/sa-handoff.js
            node --check spine-scripts/visibility-policy.js
-           node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/imagemagick-psd-service.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs
+           node --test tests/cloud-photoshop-route.test.mjs tests/cloud-photoshop-upload.test.mjs tests/imagemagick-psd-service.test.mjs tests/psd2spine-archive.test.mjs tests/run-adobe-photoshop.test.mjs tests/native-photoshop-pages-publication.test.mjs
            node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs
            python -m pip install --disable-pip-version-check "Pillow==11.1.0"
            python -m unittest discover -s tests -p 'test_package_psd2spine.py' -v
@@ -463,6 +463,10 @@ jobs:
             grep -Fq 'PSD / PSB → Spine layers' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'accept=".psd,.psb,application/octet-stream"' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
             grep -Fq 'upload-app.js' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'Adobe Photoshop UXP' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'skeleton.json' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            grep -Fq 'skeleton.atlas' "$RUNNER_TEMP/published-spine-scripts.html" || return 1
+            if grep -niE 'EngineImageMagick|ImageMagick PSD extractor|Free GitHub Actions runner · ImageMagick' "$RUNNER_TEMP/published-spine-scripts.html"; then return 1; fi
             if grep -niE 'ag-psd|photopea.com' "$RUNNER_TEMP/published-spine-scripts.html"; then return 1; fi
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/upload-app.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-upload-app.js" || return 1
             grep -Fq 'client.uploadFile(file' "$RUNNER_TEMP/published-upload-app.js" || return 1
