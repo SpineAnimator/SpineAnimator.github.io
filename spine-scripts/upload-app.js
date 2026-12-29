@@ -72,7 +72,12 @@
       $('canvas').textContent = receipt.canvas.width + ' × ' + receipt.canvas.height;
       $('format').textContent = file.name.toLowerCase().endsWith('.psb') ? 'PSB' : 'PSD';
       $('result').hidden = false;
-      status('Done. ' + receipt.layerCount + ' Spine layers packaged. ZIP URL is ready for download and SA Agent handoff.', 'success');
+      if (result.handoff && result.handoff.status === 'accepted') {
+        status('Done. ' + receipt.layerCount + ' Spine layers packaged. SA Agent accepted the ZIP · receipt ' + result.handoff.receiptId + ' · SHA-256 verified.', 'success');
+      } else {
+        status('ZIP ready for download, but SA Agent handoff failed: ' +
+          (result.handoff && result.handoff.error || 'No acceptance receipt returned.'), 'error');
+      }
     } catch (error) {
       status((error.code ? error.code + ': ' : '') + (error.message || String(error)), 'error');
     } finally {
