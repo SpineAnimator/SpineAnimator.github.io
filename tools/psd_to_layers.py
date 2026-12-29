@@ -139,8 +139,10 @@ def _layer_properties(layer: Any) -> dict[str, Any]:
 def export_document(document: Any, output_dir: Path, source_name: str) -> dict[str, Any]:
     width, height = int(document.width), int(document.height)
     depth = int(getattr(document, "depth", 8))
+    if depth == 32:
+        raise ValueError("32-bit PSD/PSB layers cannot be exported losslessly to PNG.")
     if depth not in (8, 16):
-        raise ValueError(f"Only 8-bit and 16-bit PSD/PSB layers can be exported losslessly to PNG; source depth is {depth}-bit.")
+        raise ValueError(f"Unsupported PSD/PSB color depth: {depth}-bit.")
     color_mode = getattr(getattr(document, "color_mode", "RGB"), "name", str(getattr(document, "color_mode", "RGB")))
     if width < 1 or height < 1 or width * height > MAX_PIXELS:
         raise ValueError("PSD canvas is invalid or exceeds 25 megapixels.")
@@ -242,7 +244,8 @@ def export_document(document: Any, output_dir: Path, source_name: str) -> dict[s
         "sourceName": Path(source_name).name,
         "canvas": {"width": width, "height": height},
         "sourceColorMode": str(getattr(document, "color_mode", "unknown")),
-        "sourceDepth": int(getattr(document, "depth", 8)),
+        "sourceDepth": depth,
+        "pngBitDepth": depth,
         "engine": "psd-tools",
         "pixelAccess": "Layer.topil()",
         "compositing": False,
