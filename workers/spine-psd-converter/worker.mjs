@@ -730,7 +730,7 @@ export default {
           const readiness = await upstream.json();
           handoffConfigured = upstream.ok && readiness.ok === true &&
             readiness.zipIngressConfigured === true && readiness.hostBindingConfigured === true &&
-            readiness.hostCredentialConfigured === true;
+            readiness.hostCredentialConfigured === true && readiness.zipHostBindingConfigured === true;
         } catch (_) { handoffConfigured = false; }
       }
       return responseJson({ service: "spine-psd-converter", enabled: true, engine: "psd-tools", formats: ["psd", "psb"], uploadMode: "chunked-kv", layerExport: "raw-topil-png", compositing: false, imageMagick: false, handoffConfigured, maxUploadBytes: MAX_UPLOAD_BYTES }, 200, origin);
