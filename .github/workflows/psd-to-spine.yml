@@ -159,8 +159,8 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          import json, pathlib, subprocess
-          root = pathlib.Path("$RUNNER_TEMP/psd-output")
+          import json, os, pathlib, subprocess
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "psd-output"
           metadata = json.loads((root / "metadata.json").read_text("utf-8"))
           depth = int(metadata["pngBitDepth"])
           if metadata.get("compositing") is not False or metadata.get("imageMagick") is not False:
