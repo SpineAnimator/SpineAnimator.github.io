@@ -13,7 +13,7 @@ Spine Animator converts layered PSD/PSB artwork into a Spine 4.3.26 source packa
 - The Worker stores the result temporarily and returns it to the browser. Source and result chunks expire automatically; the runner removes source chunks after processing.
 - The queue is drained by GitHub Actions on a five-minute schedule. GitHub App dispatch is an optional fast path, not a conversion dependency.
 
-The active PSD conversion path uses psd-tools and Pillow only. It does not use ImageMagick, ag-psd, Adobe APIs, Photopea, GIMP, Photoshop UXP, or an iMac. It does not claim to bake Photoshop effects or clipping appearance into PNGs.
+The active PSD conversion path uses psd-tools and Pillow only. It does not use ImageMagick, ag-psd, Adobe APIs, Photopea, GIMP, Photoshop UXP, or an iMac. It accepts 8-bit PSD/PSB documents up to 25 megapixels and 250 visible raster layers; 16/32-bit documents are rejected rather than silently downsampled. Photoshop effects and clipping appearance are not baked into PNGs.
 
 ## Publication boundary
 
