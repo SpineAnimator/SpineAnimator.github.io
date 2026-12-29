@@ -15,7 +15,7 @@ function req(path,{method='GET',body,headers={}}={}) {
 }
 function env(){return{ALLOWED_ORIGIN:ORIGIN,ALLOWED_REPOSITORY:'SpineAnimator/SpineAnimator.github.io',ALLOWED_WORKFLOW_REF:'SpineAnimator/SpineAnimator.github.io/.github/workflows/psd-to-spine.yml@refs/heads/main',OIDC_AUDIENCE:'2spine-psd-converter',JOBS:new MemoryKV(),ADOBE_API_ENABLED:'false'};}
 
-test('iPhone upload endpoint accepts PSD and PSB without Adobe API credentials',async()=>{
+test('iPhone upload endpoint accepts PSD and PSB and advertises native Adobe processing',async()=>{
  const e=env();
  for(const fileName of ['artwork.psd','artwork.psb']){
   const response=await worker.fetch(req('/api/uploads',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fileName,size:64})}),e);
@@ -27,7 +27,7 @@ test('iPhone upload endpoint accepts PSD and PSB without Adobe API credentials',
  const health=await worker.fetch(req('/health'),e);
  const data=await health.json();
  assert.equal(data.enabled,true);
- assert.equal(data.engine,'ImageMagick');
+ assert.equal(data.engine,'Adobe Photoshop UXP');
 });
 
 test('iPhone upload rejects wrong origin, invalid extension and files above 90 MiB',async()=>{
