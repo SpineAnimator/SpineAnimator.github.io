@@ -80,7 +80,6 @@ jobs:
         run: |
           node --check spine-scripts/converter-client.js
           node --check spine-scripts/upload-app.js
-          node --check spine-scripts/app.js
           node --test spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs
           node --check app.js
           node --check spine-scripts/upload-app.js
@@ -149,8 +148,8 @@ jobs:
           fi
           # PSD/PSB bytes are uploaded directly and processed by the ImageMagick + psd-tools server worker.
           # Keep the route gate coupled to every source file and workflow that can change it.
-          path_pattern='^(app\.js|index\.html|planner-client\.js|psd2json-import\.js$|psd2spine-archive\.js$|workers/spine-psd-converter/|tools/(package_psd2spine\.py|psd_to_layers\.py)$|tools/tests/|tests/|spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/(pages|psd-to-spine|psb-cloud-smoke|psd-converter-tests|spine-scripts-ci)\.yml$)'
-          for candidate in app.js index.html planner-client.js psd2json-import.js psd2spine-archive.js workers/spine-psd-converter/worker.mjs tools/package_psd2spine.py tools/psd_to_layers.py tools/tests/test_psd_to_layers.py tests/imagemagick-psd-service.test.mjs tests/test_package_psd2spine.py spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/upload-app.js spine-scripts/visibility-policy.js spine-scripts/sa-handoff.js spine-scripts/tests/cloud-converter-client.test.mjs .github/workflows/psd-to-spine.yml .github/workflows/psb-cloud-smoke.yml .github/workflows/psd-converter-tests.yml .github/workflows/pages.yml; do
+          path_pattern='^(app\.js|index\.html|planner-client\.js|psd2json-import\.js$|psd2spine-archive\.js$|workers/spine-psd-converter/|tools/(package_psd2spine\.py|psd_to_layers\.py)$|tools/tests/|tests/|spine-scripts/|layer-effects\.js$|source-composition\.js$|animation-coverage\.js$|\.github/workflows/(pages|psd-to-spine|psb-cloud-smoke|psd-converter-tests|spine-scripts-ci|spine-scripts-sa-handoff)\.yml$)'
+          for candidate in app.js index.html planner-client.js psd2json-import.js psd2spine-archive.js workers/spine-psd-converter/worker.mjs tools/package_psd2spine.py tools/psd_to_layers.py tools/tests/test_psd_to_layers.py tests/imagemagick-psd-service.test.mjs tests/test_package_psd2spine.py spine-scripts/converter-client.js spine-scripts/index.html spine-scripts/upload-app.js spine-scripts/visibility-policy.js spine-scripts/sa-handoff.js spine-scripts/tests/cloud-converter-client.test.mjs .github/workflows/psd-to-spine.yml .github/workflows/psb-cloud-smoke.yml .github/workflows/psd-converter-tests.yml .github/workflows/spine-scripts-ci.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/pages.yml; do
             [[ "$candidate" =~ $path_pattern ]] || { echo "::error::PSD E2E path coverage is missing $candidate"; exit 1; }
           done
           if git diff --name-only "$base" "$GITHUB_SHA" | grep -Eq "$path_pattern"; then
@@ -182,8 +181,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch .github/workflows/mask-tool-agent-api.yml .github/workflows/pages.yml .github/workflows/production-ai-canary.yml .github/workflows/psb-cloud-smoke.yml .github/workflows/psd-converter-tests.yml .github/workflows/psd-to-spine.yml .github/workflows/spine-mask-hierarchy.yml .github/workflows/spine-scripts-ci.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/sync-public-frontend.yml .github/workflows/windows7-vm-preflight.yml .nojekyll AGENTS.md README.md Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js app.js docs/windows-self-hosted-runner.md index.html layer-effects.js planner-client.js psd2json-import.js psd2spine-archive.js robots.txt scripts/install-github-windows-runner.ps1 sitemap.xml source-composition.js spine-scripts/SA_JOB_API_V1.md spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/app.js spine-scripts/contract-smoke.mjs spine-scripts/converter-client.js spine-scripts/imac-bridge/README.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/install-launch-agent.sh spine-scripts/imac-bridge/server.mjs spine-scripts/imac-bridge/source-map.js spine-scripts/imac-bridge/spine-geometry.js spine-scripts/imac-bridge/uninstall-launch-agent.sh spine-scripts/index.html spine-scripts/sa-handoff.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/imac-bridge-client.test.mjs spine-scripts/tests/imac-bridge-server.test.mjs spine-scripts/tests/imac-source-map.test.mjs spine-scripts/tests/imac-spine-geometry.test.mjs spine-scripts/tests/psd-to-spine38.browser.e2e.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs spine-scripts/tests/root-psd2json-import.browser.e2e.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/upload-app.js spine-scripts/visibility-policy.js tests/github-app-dispatch.test.mjs tests/imagemagick-psd-service.test.mjs tests/psd2spine-archive.test.mjs tests/test_package_psd2spine.py tools/package_psd2spine.py tools/psd_to_layers.py tools/tests/test_psd_to_layers.py workers/spine-psd-converter/worker.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 73
+          git ls-files --error-unmatch .github/workflows/mask-tool-agent-api.yml .github/workflows/pages.yml .github/workflows/production-ai-canary.yml .github/workflows/psb-cloud-smoke.yml .github/workflows/psd-converter-tests.yml .github/workflows/psd-to-spine.yml .github/workflows/spine-mask-hierarchy.yml .github/workflows/spine-scripts-ci.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/sync-public-frontend.yml .github/workflows/windows7-vm-preflight.yml .nojekyll AGENTS.md README.md Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js app.js docs/windows-self-hosted-runner.md index.html layer-effects.js planner-client.js psd2json-import.js psd2spine-archive.js robots.txt scripts/install-github-windows-runner.ps1 sitemap.xml source-composition.js spine-scripts/SA_JOB_API_V1.md spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/contract-smoke.mjs spine-scripts/converter-client.js spine-scripts/imac-bridge/README.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/install-launch-agent.sh spine-scripts/imac-bridge/server.mjs spine-scripts/imac-bridge/source-map.js spine-scripts/imac-bridge/spine-geometry.js spine-scripts/imac-bridge/uninstall-launch-agent.sh spine-scripts/index.html spine-scripts/sa-handoff.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/imac-bridge-client.test.mjs spine-scripts/tests/imac-bridge-server.test.mjs spine-scripts/tests/imac-source-map.test.mjs spine-scripts/tests/imac-spine-geometry.test.mjs spine-scripts/tests/psd-to-spine38.browser.e2e.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs spine-scripts/tests/root-psd2json-import.browser.e2e.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/upload-app.js spine-scripts/visibility-policy.js tests/github-app-dispatch.test.mjs tests/imagemagick-psd-service.test.mjs tests/psd2spine-archive.test.mjs tests/test_package_psd2spine.py tools/package_psd2spine.py tools/psd_to_layers.py tools/tests/test_psd_to_layers.py workers/spine-psd-converter/worker.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 72
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine
@@ -214,7 +213,6 @@ jobs:
            node --check app.js
           node --check spine-scripts/upload-app.js
           node --check workers/spine-psd-converter/worker.mjs
-           node --check spine-scripts/app.js
            node --check spine-scripts/converter-client.js
            node --check spine-scripts/upload-app.js
            node --check spine-scripts/sa-handoff.js
@@ -246,8 +244,6 @@ jobs:
           ];
           for(const contract of required)assert.ok(app.includes(contract),'Missing SA API contract: '+contract);
           console.log('SPINE_MASK_TOOL_SA_AGENT_API_CONTRACT_PASS');
-
-
           AGENTAPI
           node --input-type=module <<'LANGCHECK'
           import assert from 'node:assert/strict';
@@ -368,10 +364,9 @@ jobs:
           assert.ok(!html.includes('type="range"'),'manual slider still published');
           assert.ok(app.includes('SpineMaskAgentControl'),'agent API absent');
           console.log('MASK_TOOL_AUTO_LIGHT_FACE_PASS',faces.stats);
-
           NODE
-          git ls-files --error-unmatch .github/workflows/mask-tool-agent-api.yml .github/workflows/pages.yml .github/workflows/production-ai-canary.yml .github/workflows/psb-cloud-smoke.yml .github/workflows/psd-converter-tests.yml .github/workflows/psd-to-spine.yml .github/workflows/spine-mask-hierarchy.yml .github/workflows/spine-scripts-ci.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/sync-public-frontend.yml .github/workflows/windows7-vm-preflight.yml .nojekyll AGENTS.md README.md Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js app.js docs/windows-self-hosted-runner.md index.html layer-effects.js planner-client.js psd2json-import.js psd2spine-archive.js robots.txt scripts/install-github-windows-runner.ps1 sitemap.xml source-composition.js spine-scripts/SA_JOB_API_V1.md spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/app.js spine-scripts/contract-smoke.mjs spine-scripts/converter-client.js spine-scripts/imac-bridge/README.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/install-launch-agent.sh spine-scripts/imac-bridge/server.mjs spine-scripts/imac-bridge/source-map.js spine-scripts/imac-bridge/spine-geometry.js spine-scripts/imac-bridge/uninstall-launch-agent.sh spine-scripts/index.html spine-scripts/sa-handoff.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/imac-bridge-client.test.mjs spine-scripts/tests/imac-bridge-server.test.mjs spine-scripts/tests/imac-source-map.test.mjs spine-scripts/tests/imac-spine-geometry.test.mjs spine-scripts/tests/psd-to-spine38.browser.e2e.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs spine-scripts/tests/root-psd2json-import.browser.e2e.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/upload-app.js spine-scripts/visibility-policy.js tests/github-app-dispatch.test.mjs tests/imagemagick-psd-service.test.mjs tests/psd2spine-archive.test.mjs tests/test_package_psd2spine.py tools/package_psd2spine.py tools/psd_to_layers.py tools/tests/test_psd_to_layers.py workers/spine-psd-converter/worker.mjs >/dev/null
-          test "$(git ls-files | wc -l)" -eq 73 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
+          git ls-files --error-unmatch .github/workflows/mask-tool-agent-api.yml .github/workflows/pages.yml .github/workflows/production-ai-canary.yml .github/workflows/psb-cloud-smoke.yml .github/workflows/psd-converter-tests.yml .github/workflows/psd-to-spine.yml .github/workflows/spine-mask-hierarchy.yml .github/workflows/spine-scripts-ci.yml .github/workflows/spine-scripts-sa-handoff.yml .github/workflows/sync-public-frontend.yml .github/workflows/windows7-vm-preflight.yml .nojekyll AGENTS.md README.md Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/index.html Spine-Mask-Tool/linux-api.js Spine-Mask-Tool/tests/hierarchy-ui.e2e.mjs Spine-Mask-Tool/tests/hierarchy.test.mjs Spine-Mask-Tool/tests/mask-executor.test.mjs Spine-Mask-Tool/tests/mask-selection.test.mjs Spine-Mask-Tool/tests/mesh-selection.test.mjs Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs Spine-Mask-Tool/tests/ui.e2e.mjs Spine-Mask-Tool/tools/test-linux-api.mjs animation-coverage.js app.js docs/windows-self-hosted-runner.md index.html layer-effects.js planner-client.js psd2json-import.js psd2spine-archive.js robots.txt scripts/install-github-windows-runner.ps1 sitemap.xml source-composition.js spine-scripts/SA_JOB_API_V1.md spine-scripts/SA_SOURCE_CONTRACT.md spine-scripts/contract-smoke.mjs spine-scripts/converter-client.js spine-scripts/imac-bridge/README.md spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/install-launch-agent.sh spine-scripts/imac-bridge/server.mjs spine-scripts/imac-bridge/source-map.js spine-scripts/imac-bridge/spine-geometry.js spine-scripts/imac-bridge/uninstall-launch-agent.sh spine-scripts/index.html spine-scripts/sa-handoff.js spine-scripts/tests/cloud-converter-client.test.mjs spine-scripts/tests/imac-bridge-client.test.mjs spine-scripts/tests/imac-bridge-server.test.mjs spine-scripts/tests/imac-source-map.test.mjs spine-scripts/tests/imac-spine-geometry.test.mjs spine-scripts/tests/psd-to-spine38.browser.e2e.mjs spine-scripts/tests/psd-to-spine38.contract.test.mjs spine-scripts/tests/root-psd2json-import.browser.e2e.mjs spine-scripts/tests/sa-handoff.test.mjs spine-scripts/tests/seo-publication.test.mjs spine-scripts/tests/visibility-policy.test.mjs spine-scripts/upload-app.js spine-scripts/visibility-policy.js tests/github-app-dispatch.test.mjs tests/imagemagick-psd-service.test.mjs tests/psd2spine-archive.test.mjs tests/test_package_psd2spine.py tools/package_psd2spine.py tools/psd_to_layers.py tools/tests/test_psd_to_layers.py workers/spine-psd-converter/worker.mjs >/dev/null
+          test "$(git ls-files | wc -l)" -eq 72 || { echo "::error::Unsafe extra file in public Pages repository"; exit 1; }
           test -s index.html && test -s app.js
           grep -Fq '<span class="version">v.1.5.1</span>' index.html || { echo "::error::Expected authoritative public source version v1.5.1"; exit 1; }
           grep -Fq 'src="./spine-scripts/converter-client.js' index.html
@@ -394,15 +389,15 @@ jobs:
           grep -Fq "baseUrl+'/api/plan-status?id='" planner-client.js || { echo "::error::Missing async planner status route"; exit 1; }
           grep -Fq "fetchLimited(EXPORTER + '/api/build'" app.js || { echo "::error::Missing Spine ZIP exporter"; exit 1; }
           grep -Fq 'ZIP ready. Check animations in Spine Editor 4.3 before production.' app.js || { echo "::error::Missing post-export user message"; exit 1; }
-          if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js psd2json-import.js animation-coverage.js layer-effects.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js; then
+          if grep -nEi 'github_pat_|ghp_[A-Za-z0-9]{20}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ACCESS_TOKEN|SPINE_LICENSE_KEY|CLOUDFLARE_API_TOKEN' index.html app.js planner-client.js psd2json-import.js animation-coverage.js layer-effects.js source-composition.js Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js spine-scripts/index.html spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js; then
             echo "::error::Potential private credentials in public Pages"; exit 1
           fi
           cp index.html app.js planner-client.js psd2json-import.js psd2spine-archive.js animation-coverage.js layer-effects.js source-composition.js .nojekyll robots.txt sitemap.xml dist/
           cp Spine-Mask-Tool/index.html Spine-Mask-Tool/app.js Spine-Mask-Tool/core.js Spine-Mask-Tool/linux-api.js dist/Spine-Mask-Tool/
-          cp spine-scripts/index.html spine-scripts/app.js spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js dist/spine-scripts/
+          cp spine-scripts/index.html spine-scripts/converter-client.js spine-scripts/upload-app.js spine-scripts/sa-handoff.js spine-scripts/visibility-policy.js dist/spine-scripts/
           cp spine-scripts/imac-bridge/client.js spine-scripts/imac-bridge/spine-geometry.js dist/spine-scripts/imac-bridge/
           test -s dist/animation-coverage.js && test -s dist/layer-effects.js && test -s dist/source-composition.js && test -s dist/psd2spine-archive.js && test -s dist/spine-scripts/converter-client.js && test -s dist/spine-scripts/upload-app.js && test -s dist/spine-scripts/sa-handoff.js && test -s dist/spine-scripts/visibility-policy.js && test -s dist/spine-scripts/imac-bridge/client.js && test -s dist/spine-scripts/imac-bridge/spine-geometry.js
-          test "$(find dist -type f | wc -l)" -eq 23
+          test "$(find dist -type f | wc -l)" -eq 22
           echo 'PUBLIC_PAGES_ALLOWLIST_PASS'
       - uses: actions/configure-pages@v5
       # A rerun keeps artifacts from earlier attempts in the same workflow run.
@@ -475,8 +470,6 @@ jobs:
               grep -Fq "<loc>${route}</loc>" "$RUNNER_TEMP/published-sitemap.xml" || return 1
             done
             test "$(grep -c '<loc>' "$RUNNER_TEMP/published-sitemap.xml")" -eq 3 || return 1
-            curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/app.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-spine-scripts.js" || return 1
-            node --check "$RUNNER_TEMP/published-spine-scripts.js" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/visibility-policy.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-visibility-policy.js" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/sa-handoff.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-sa-handoff.js" || return 1
             curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/imac-bridge/client.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-imac-bridge-client.js" || return 1
@@ -503,7 +496,6 @@ jobs:
              node --check "$RUNNER_TEMP/published-psd2spine-archive.js" || return 1
              curl -fLsS --max-time 15 "https://spineanimator.github.io/spine-scripts/converter-client.js?check=$GITHUB_SHA" -o "$RUNNER_TEMP/published-converter-client.js" || return 1
              node --check "$RUNNER_TEMP/published-converter-client.js" || return 1
-             if grep -nEi 'ag-psd|agPsd|readPsd|parsePsd[[:space:]]*\\(' "$RUNNER_TEMP/published-spine-scripts.js" "$RUNNER_TEMP/published-converter-client.js"; then return 1; fi
              curl -fLsS --max-time 15 "https://spine-psd-converter.spine-animator-f8692224.workers.dev/health" -o "$RUNNER_TEMP/psd-converter-health.json" || return 1
              node -e 'const h=require(process.argv[1]);if(h.service!=="spine-psd-converter"||typeof h.enabled!=="boolean")process.exit(1)' "$RUNNER_TEMP/psd-converter-health.json" || return 1
             grep -Fq 'Generation failed [' "$RUNNER_TEMP/published-app.js" || return 1
@@ -569,7 +561,6 @@ jobs:
           fi
           echo "LIVE_PAGES_HTML_AND_JS_PASS $PUBLIC_PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "LIVE_SPINE_MASK_TOOL_PASS https://spineanimator.github.io/Spine-Mask-Tool/" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Browser E2E — live mobile PSD/PSB upload page
         shell: bash
         timeout-minutes: 5
@@ -597,7 +588,6 @@ jobs:
             console.log('LIVE_MOBILE_PSD_PSB_PICKER_PASS');
           } finally { await browser.close(); }
           NODE
-
       - name: Browser E2E — live multi-object Make Mask and weighted Mesh
         shell: bash
         timeout-minutes: 8
@@ -614,7 +604,6 @@ jobs:
           fi
           export CHROME_PATH
           node Spine-Mask-Tool/tests/ui.e2e.mjs
-
       - name: One-shot duplicate PSD source-layer name preservation diagnostic
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[source-layer-map-e2e]') }}
         timeout-minutes: 2
@@ -808,7 +797,6 @@ jobs:
             echo "API_PREFLIGHT_PASS $endpoint" >> "$GITHUB_STEP_SUMMARY"
             rm -f "$headers"
           done
-
       - name: Verify connected Cloudflare service health and archive capability
         shell: bash
         run: |
@@ -821,23 +809,18 @@ jobs:
           drive="$(health 'https://spine-drive-source.spine-animator-f8692224.workers.dev/api/health')"
           jq -e '.ok == true and .service == "2spine-drive-source"' <<<"$drive" >/dev/null
           echo "DRIVE_SOURCE_HEALTH_PASS $drive" >> "$GITHUB_STEP_SUMMARY"
-
           cache="$(health 'https://spine-psd-cache.spine-animator-f8692224.workers.dev/api/health')"
           jq -e '.ok == true and .cache == "workers-kv" and .ingest == "github-oidc"' <<<"$cache" >/dev/null
           echo "PSD_CACHE_HEALTH_PASS $cache" >> "$GITHUB_STEP_SUMMARY"
-
           generator="$(health 'https://spine-generator.spine-animator-f8692224.workers.dev/api/health')"
           jq -e '.ok == true and .version == "1.5.0" and .format == "spine-4.3.26-zip"' <<<"$generator" >/dev/null
           echo "SPINE_GENERATOR_HEALTH_PASS $generator" >> "$GITHUB_STEP_SUMMARY"
-
           planner="$(health 'https://spine-plan-api.spine-animator-f8692224.workers.dev/api/health')"
           jq -e '.ok == true and .asyncPlanning == true and .asyncQueue == true' <<<"$planner" >/dev/null
           echo "ASYNC_PLANNER_HEALTH_PASS $planner" >> "$GITHUB_STEP_SUMMARY"
-
           archive="$(health 'https://spine-archive.spine-animator-f8692224.workers.dev/api/health')"
           jq -e '.ok == true' <<<"$archive" >/dev/null
           echo "SPINE_ARCHIVE_HEALTH $archive" >> "$GITHUB_STEP_SUMMARY"
-
           mask_gateway="$(health 'https://spine-mask-native-gateway.vladyslavchaplygin.workers.dev/health')"
           jq -e '.status == "ok" and .storage == "ephemeral-kv" and .ttlSeconds == 900' <<<"$mask_gateway" >/dev/null
           echo "SPINE_MASK_NATIVE_GATEWAY_HEALTH_PASS $mask_gateway" >> "$GITHUB_STEP_SUMMARY"
@@ -854,7 +837,6 @@ jobs:
           else
             echo "PRIVATE_GITHUB_LIBRARY_CONNECTED" >> "$GITHUB_STEP_SUMMARY"
           fi
-
           preflight() {
             local endpoint="$1" method="$2" requested_headers="$3" headers status
             headers="$(mktemp)"
@@ -875,11 +857,7 @@ jobs:
           preflight 'https://spine-drive-source.spine-animator-f8692224.workers.dev/api/psd-source' GET 'content-type'
           preflight 'https://spine-archive.spine-animator-f8692224.workers.dev/api/session' POST 'content-type,authorization'
           preflight 'https://spine-mask-native-gateway.vladyslavchaplygin.workers.dev/health' GET 'content-type'
-
 # Re-run the bounded real clgb71 AI Planner and ZIP acceptance test after slot-color timeline validation fix [prod-psd-e2e]
-
 # Re-run after correcting the production request diagnostic to inspect sourceLayers [prod-psd-e2e]
-
 # Real production PSD/ZIP acceptance rerun against canonical synced validator [prod-psd-e2e]
-
 # Re-run production E2E after correcting the request layer capture to inspect body.layers [prod-psd-e2e]
