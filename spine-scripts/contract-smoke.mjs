@@ -36,7 +36,8 @@ assert.doesNotMatch(html+app,/ag-psd|agPsd|readPsd|photopea\.com/i,'browser PSD 
 assert.ok(html.includes('id="dropzone"'),'full-page drag-and-drop zone must exist');
 assert.ok(app.includes("addEventListener('dragover'"),'dropzone must accept dragover');
 assert.ok(app.includes("addEventListener('drop'"),'dropzone must process dropped PSD/PSB files');
-assert.ok(app.includes('window.SASpineAgentAPI'),'the public page must expose the documented SA Agent API client');
+assert.ok(agentClient.includes('createAgentPsdClient'),'the server-side SA Agent API client must export its documented factory');
+assert.ok(!html.includes('sa-agent-client.js')&&!app.includes('window.SASpineAgentAPI'),'the private-token SA Agent client must never be loaded into the public browser');
 assert.ok(app.includes('resultUrl'),'successful conversion must expose a stable ZIP result URL');
 
 console.log(JSON.stringify({ok:true,checks:22,scope:'full-page PSD/PSB drag-and-drop plus SA Agent API'}));
