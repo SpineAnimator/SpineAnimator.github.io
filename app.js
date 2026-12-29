@@ -174,6 +174,20 @@
       throw Error('Source layer inventory or planned clip list is missing.');
     const skeleton = JSON.parse(decoder.decode(files.get('skeleton.json')));
     const manifest = JSON.parse(decoder.decode(files.get('manifest.json')));
+    const nativeProjects = Array.from(files.keys()).filter(name => /^[^/]+\\.spine$/i.test(name));
+    if (nativeProjects.length !== 1)
+      throw Error('ZIP must contain exactly one root-level native .spine project.');
+    const nativeProjectName = nativeProjects[0];
+    const nativeProjectBytes = files.get(nativeProjectName);
+    const nativeProjectSha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', nativeProjectBytes)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    const editorReceipt = manifest.nativeEditorVerification;
+    if (manifest.nativeSpineEditorFile !== true || manifest.nativeProjectFile !== nativeProjectName ||
+        manifest.nativeProjectBytes !== nativeProjectBytes.byteLength ||
+        manifest.nativeProjectSha256 !== nativeProjectSha ||
+        editorReceipt?.nativeImportVerified !== true || editorReceipt?.nativeExportVerified !== true ||
+        editorReceipt?.spineVersion !== '4.3.26')
+      throw Error('Native Spine Editor 4.3.26 round-trip receipt or .spine digest is invalid.');
     if (!skeleton.skeleton || !/^4\.3(?:\.|$)/.test(String(skeleton.skeleton.spine || '')) ||
         !Array.isArray(skeleton.bones) || !skeleton.bones.length ||
         !Array.isArray(skeleton.slots) || !skeleton.slots.length ||
@@ -186,7 +200,7 @@
         manifest.validation?.frameZeroPreserved !== true ||
         manifest.renderEvidence?.status !== 'not-rendered' || manifest.renderEvidence?.frameCount !== 0 ||
         manifest.artisticApproval !== 'pending' || manifest.releaseReady !== false ||
-        manifest.nativeSpineEditorFile !== false)
+        manifest.nativeSpineEditorFile !== true)
       throw Error('ZIP manifest does not certify the expected source-preserving pending export.');
     const expectedAnimations = plannedClips.map(clip => clip.id).sort();
     const animationEntries = Object.entries(skeleton.animations);
