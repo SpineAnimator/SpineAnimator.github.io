@@ -16,7 +16,7 @@ assert.ok(sourcePath, "REAL_PSD_FIXTURE must point to the pinned real PSD fixtur
 assert.ok(zipPath, "WORKER_SMOKE_ZIP must point to the output ZIP path");
 
 const source = readFileSync(sourcePath);
-const sha256 = value => createHash("sha256").update(value).digest("hex");
+const sha256 = value => createHash("sha256").update(Buffer.isBuffer(value) ? value : Buffer.from(value)).digest("hex");
 const sourceSha256 = sha256(source);
 assert.equal(source.subarray(0, 4).toString("ascii"), "8BPS", "fixture must be a real PSD");
 
