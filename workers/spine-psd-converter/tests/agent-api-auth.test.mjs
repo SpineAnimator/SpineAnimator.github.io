@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgentAuthorized, isAllowedUploadCaller, uploadOwnerMatches } from '../../workers/spine-psd-converter/worker.mjs';
+import { isAgentAuthorized, isAllowedUploadCaller, uploadOwnerMatches } from '../worker.mjs';
 
 const env={ALLOWED_ORIGIN:'https://spineanimator.github.io',SA_AGENT_API_TOKEN:'agent-secret-token-that-is-long-enough-123456'};
 const request=(headers={})=>new Request('https://worker.example/api/uploads',{headers});
