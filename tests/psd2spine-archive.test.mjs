@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const { readStoredZip } = require('../psd2spine-archive.js');
@@ -81,4 +82,14 @@ test('rejects corrupted PNG package bytes through CRC32 verification', () => {
   const corrupted = Buffer.from(archive);
   corrupted[43] ^= 1;
   assert.throws(() => readStoredZip(corrupted.buffer.slice(corrupted.byteOffset, corrupted.byteOffset + corrupted.byteLength)), /CRC32/i);
+});
+
+test('Animate awaits video rendering and the chat exposes playable previews', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.match(app, /const\\s+videos\\s*=\\s*await\\s+requestPrivateVideoRender\\s*\\(/);
+  assert.doesNotMatch(app, /requestPrivateVideoRender\\([^;]+\\)\\.then\\(/);
+  assert.match(app, /if\\s*\\(!showChatVideoPreviews\\(videos\\)\\)\\s*throw/);
+  assert.match(app, /stage\\s*=\\s*['"]Video rendering['"]/);
+  assert.match(app, /video\\.addEventListener\\(['"]error['"]/);
+  assert.match(app, /video\\.load\\(\\)/);
 });
