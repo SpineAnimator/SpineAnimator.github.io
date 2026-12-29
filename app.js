@@ -629,14 +629,12 @@
       if (window.__SA_TEST_MODE__ === true) {
         message('ZIP ready. Check animations in Spine Editor 4.3 before production.');
       } else {
-        message('ZIP ready. Starting private Chromium/FFmpeg video render…');
-        requestPrivateVideoRender(finalZipBytes, animationAudit.animationNames).then(videos => {
-          showChatVideoPreviews(videos);
-          message('MP4/WebM previews are ready. Check the result in Spine Editor 4.3 before production.');
-        }).catch(error => {
-          console.warn('PRIVATE_SPINE_VIDEO_RENDER_FAILED', error);
-          message('ZIP ready. Video preview unavailable: ' + (error?.message || String(error)));
-        });
+        stage = 'Video rendering';
+        message('ZIP ready. Waiting for private Chromium/FFmpeg video render…');
+        const videos = await requestPrivateVideoRender(finalZipBytes, animationAudit.animationNames);
+        if (!showChatVideoPreviews(videos))
+          throw Error('The renderer finished without returning a playable MP4/WebM preview URL.');
+        message('MP4/WebM previews are ready in this chat. Check the result in Spine Editor 4.3 before production.');
       }
     } catch (error) {
       const detail = error?.name === 'AbortError' ? '15-second network timeout' :
@@ -702,10 +700,12 @@
   }
   function safeVideoSource(item) {
     if (!item || typeof item !== 'object') return null;
-    const format = String(item.format || '').toLowerCase();
+    let src = [item.url, item.src, item.webmUrl, item.mp4Url, item.webmPreview, item.mp4Preview]
+      .find(value => typeof value === 'string' && value.trim()) || '';
+    const path = (() => { try { return new URL(src).pathname.toLowerCase(); } catch (_) { return ''; } })();
+    const format = String(item.format || (path.endsWith('.webm') ? 'webm' : path.endsWith('.mp4') ? 'mp4' : '')).toLowerCase();
     const mime = format === 'webm' ? 'video/webm' : format === 'mp4' ? 'video/mp4' : '';
     if (!mime) return null;
-    let src = typeof item.url === 'string' ? item.url : typeof item.src === 'string' ? item.src : '';
     if (!src && item.blob instanceof Blob) {
       src = URL.createObjectURL(item.blob); chatVideoObjectUrls.add(src);
     }
@@ -739,8 +739,19 @@
       const ordered = sources.slice().sort((a, b) => (a.format === 'webm' ? 0 : 1) - (b.format === 'webm' ? 0 : 1));
       for (const source of ordered) {
         const tag = document.createElement('source'); tag.src = source.src; tag.type = source.mime; video.appendChild(tag);
+        const link = document.createElement('a');
+        link.href = source.src; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        link.className = 'chat-video-download'; link.textContent = 'Open ' + source.format.toUpperCase() + ' video';
+        card.appendChild(link);
       }
-      card.append(label, video); chatVideoBubble.appendChild(card);
+      video.addEventListener('error', () => {
+        const note = document.createElement('p');
+        note.className = 'chat-video-error';
+        note.textContent = 'Inline playback failed. Use the video link below to open the file.';
+        if (!card.querySelector('.chat-video-error')) card.appendChild(note);
+      });
+      video.load();
+      card.prepend(label, video); chatVideoBubble.appendChild(card);
     }
     chatHistory.appendChild(chatVideoBubble);
     document.body.classList.add('has-chat-content');
