@@ -19,6 +19,7 @@ permissions:
 # A push to this workflow is also an explicit queue-drain fallback when the GitHub App dispatch is unavailable.
 # Each fallback run claims one job; additional pushes drain the remaining queue serially.
 # Keep the push fallback available for real PSD-to-SA-Agent acceptance runs.
+# The scheduled and push paths share the same single-claim runner logic.
 # Each run claims at most one job; repeated dispatches drain a backlog serially.
 concurrency:
   group: spine-native-psd-queue
