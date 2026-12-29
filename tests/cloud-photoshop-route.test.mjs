@@ -24,7 +24,7 @@ test('Adobe Photoshop worker accepts direct PSD and PSB uploads through the secu
   const worker = read('workers/spine-psd-converter/worker.mjs');
   const upload = worker.slice(worker.indexOf('async function createUpload'), worker.indexOf('async function uploadPart'));
   assert.ok(upload.includes('(psd|psb'));
-  assert.doesNotMatch(upload, /ADOBE_API_ENABLED/);
+  assert.match(upload, /ADOBE_API_ENABLED !== "true"/);
   assert.match(worker, /engine: "Adobe Photoshop UXP"/);
   assert.match(worker, /formats: \["psd", "psb"\]/);
   assert.match(worker, /const UPLOAD_CHUNK_BYTES = 2 \* 1024 \* 1024/);
