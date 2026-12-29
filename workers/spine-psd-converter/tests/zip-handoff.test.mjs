@@ -11,7 +11,7 @@ const SHA=createHash('sha256').update(ZIP).digest('hex');
 
 function environment({expectedSha=SHA,token=TOKEN,orchestratorStatus=200}={}) {
   const job={
-    jobId:JOB_ID,status:'succeeded',sourceUploadId:'b'.repeat(32),sourceFileName:'source.psd',
+    jobId:JOB_ID,status:'succeeded',sourceUploadId:'b'.repeat(32),sourceFileName:'source.psd',ip:'203.0.113.7',
     resultPartCount:1,resultSize:ZIP.byteLength,resultSha256:expectedSha,
     ip:'203.0.113.7'
   };
