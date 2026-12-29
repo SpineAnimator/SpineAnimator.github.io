@@ -1,0 +1,12 @@
+name = "spine-psd-converter"
+main = "worker.mjs"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "JOBS"
+id = "e0d0c37569124698a51b8d02609b662d"
+
+[[services]]
+binding = "SA_AGENT_ORCHESTRATOR"
+service = "sa-agent-orchestrator"
