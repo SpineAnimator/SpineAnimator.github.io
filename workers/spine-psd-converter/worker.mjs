@@ -25,6 +25,22 @@ function requestOrigin(request, env) {
   return origin === env.ALLOWED_ORIGIN ? origin : env.ALLOWED_ORIGIN;
 }
 
+function isAgentAuthorized(request, env) {
+  const expected = String(env.SA_AGENT_API_TOKEN || "");
+  const authorization = request.headers.get("authorization") || "";
+  const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  return expected.length >= 32 && supplied.length === expected.length && supplied === expected;
+}
+
+function isAllowedUploadCaller(request, env) {
+  return request.headers.get("origin") === env.ALLOWED_ORIGIN || isAgentAuthorized(request, env);
+}
+
+function uploadOwnerMatches(request, upload, env) {
+  return isAgentAuthorized(request, env) ||
+    upload.ip === (request.headers.get("cf-connecting-ip") || "unknown");
+}
+
 function base64UrlToBytes(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
@@ -268,8 +284,8 @@ async function dispatchRunnerWorkflow(env) {
 }
 
 async function createUpload(request, env, origin) {
-  if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
-    return responseJson({ error: { code: "ORIGIN_REJECTED", message: "Use the official Spine Animator site." } }, 403, origin);
+  if (!isAllowedUploadCaller(request, env))
+    return responseJson({ error: { code: "ORIGIN_REJECTED", message: "Use the official Spine Animator site or the authenticated SA Agent API." } }, 403, origin);
   let body;
   try { body = await request.json(); }
   catch { return responseJson({ error: { code: "INVALID_JSON", message: "Upload metadata must be JSON." } }, 400, origin); }
@@ -304,15 +320,14 @@ async function createUpload(request, env, origin) {
 }
 
 async function uploadPart(request, env, uploadId, partIndex, origin) {
-  if (request.headers.get("origin") !== env.ALLOWED_ORIGIN)
+  if (!isAllowedUploadCaller(request, env))
     return responseJson({ error: { code: "ORIGIN_REJECTED" } }, 403, origin);
   if (!/^[a-f0-9]{32}$/.test(uploadId) || !/^\d{1,3}$/.test(String(partIndex)))
     return responseJson({ error: { code: "UPLOAD_ID_INVALID" } }, 400, origin);
   const upload = await getUpload(env, uploadId);
   if (!upload || upload.status !== "uploading")
     return responseJson({ error: { code: "UPLOAD_NOT_ACTIVE" } }, 404, origin);
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  if (upload.ip !== ip)
+  if (!uploadOwnerMatches(request, upload, env))
     return responseJson({ error: { code: "UPLOAD_OWNER_MISMATCH" } }, 403, origin);
   const index = Number(partIndex);
   if (!Number.isInteger(index) || index < 0 || index >= upload.partCount)
@@ -685,6 +700,9 @@ export default {
 };
 
 export {
+  isAgentAuthorized,
+  isAllowedUploadCaller,
+  uploadOwnerMatches,
   verifyGithubOidc,
   safeJobView,
   MAX_UPLOAD_BYTES,
