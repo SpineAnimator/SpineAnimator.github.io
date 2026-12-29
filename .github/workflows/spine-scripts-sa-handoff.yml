@@ -88,7 +88,8 @@ jobs:
         run: |
           node --check app.js
           node --check workers/spine-psd-converter/worker.mjs
-          node --check spine-scripts/sa-agent-client.js\n          node --check spine-scripts/converter-client.js
+          node --check spine-scripts/sa-agent-client.js
+          node --check spine-scripts/converter-client.js
           node --check spine-scripts/upload-app.js
           node --check spine-scripts/sa-handoff.js
           node spine-scripts/contract-smoke.mjs
