@@ -15,7 +15,10 @@ assert.ok(html.includes('PSD / PSB → Spine layers'),'mobile PSD upload page is
 assert.ok(html.includes('accept=".psd,.psb,application/octet-stream"'),'file picker must accept PSD and PSB');
 assert.ok(html.includes('iPhone'),'iPhone upload guidance is missing');
 assert.ok(html.includes('upload-app.js'),'automatic upload app must be loaded');
-assert.ok(app.includes("addEventListener('change'"),'file selection must trigger processing automatically');\nassert.ok(html.includes('id="dropzone"'),'full-page drop zone must exist');\nassert.ok(app.includes("addEventListener('dragover'"),'the page must accept dragover');\nassert.ok(app.includes("addEventListener('drop'"),'dropped PSD/PSB files must trigger conversion');
+assert.ok(app.includes("addEventListener('change'"),'file selection must trigger processing automatically');
+assert.ok(html.includes('id="dropzone"'),'full-page drop zone must exist');
+assert.ok(app.includes("addEventListener('dragover'"),'the page must accept dragover');
+assert.ok(app.includes("addEventListener('drop'"),'dropped PSD/PSB files must trigger conversion');
 assert.ok(app.includes('client.uploadFile(file'),'selected file must upload to the server');
 assert.ok(app.includes("receipt.engine !== 'psd-tools'"),'result must require the psd-tools raw layer export receipt');
 assert.ok(client.includes("health.engine !== 'psd-tools'"),'health check must require the psd-tools engine');
