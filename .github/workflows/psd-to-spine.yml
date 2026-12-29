@@ -162,7 +162,7 @@ jobs:
           for layer in metadata["layers"]:
               image = root / layer["file"]
               data = image.read_bytes()
-              if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or data[12:16] != b"IHDR":
+              if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
                   raise SystemExit(f"INVALID_LAYER_PNG:{image.name}")
               width, height = struct.unpack(">II", data[16:24])
               actual_depth = data[24]
