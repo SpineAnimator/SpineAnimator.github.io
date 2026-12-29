@@ -35,7 +35,7 @@
       if (layer.set) {
         const groupMode = String(layer.blendMode || '').toLowerCase();
         if (groupMode !== 'normal' && !isPassThrough(groupMode))
-          throw new Error('Unsupported Photoshop blend mode on PSD2JSON group "' + layer.name + '": ' + layer.blendMode + '. Merge/rasterize this group in Photoshop before export.');
+          throw new Error('Unsupported PSD2JSON blend mode on PSD2JSON group "' + layer.name + '": ' + layer.blendMode + '. Merge or rasterize this group before PSD2JSON export.');
         if (!Array.isArray(layer.layers)) throw new Error('PSD2JSON group is missing its child layers: ' + layer.name);
         flattenLayers(layer.layers, output, pathNames.concat(layer.name));
         continue;
@@ -48,7 +48,7 @@
         throw new Error('PSD2JSON layer has invalid bounds: ' + layer.name);
       const mode = String(layer.blendMode || '').toLowerCase();
       if (mode !== 'normal')
-        throw new Error('Unsupported Photoshop blend mode in PSD2JSON layer "' + layer.name + '": ' + layer.blendMode + '. Rasterize it in Photoshop before export.');
+        throw new Error('Unsupported PSD2JSON blend mode in PSD2JSON layer "' + layer.name + '": ' + layer.blendMode + '. Rasterize it before PSD2JSON export.');
       output.push({
         name: layer.name,
         index: layer.index,
