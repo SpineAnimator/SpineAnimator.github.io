@@ -51,11 +51,13 @@ test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and stores pri
   assert.match(workflow, /\/internal\/cleanup/);
   assert.match(workflow, /\/internal\/complete/);
   assert.match(workflow, /engine:'adobe-photoshop-uxp'/);
-  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /internal\/result\//);
   assert.match(workflow, /artifactId:/);
   assert.doesNotMatch(workflow, /gh release create/);
-  assert.match(worker, /async function getGithubInstallationToken/);
-  assert.match(worker, /actions\/artifacts\/.*\/zip/);
+  assert.match(worker, /async function storeResultPart/);
+  assert.match(worker, /resultPartCount/);
+  assert.match(worker, /result:\/\" \+ jobId/);
+  assert.doesNotMatch(worker, /job\.resultUrl/);
   assert.match(workflow, /ADOBE_CLIENT_ID/);
   assert.match(workflow, /ADOBE_CLIENT_SECRET/);
 });
