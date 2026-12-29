@@ -34,7 +34,7 @@ test('Adobe Photoshop worker accepts direct PSD and PSB uploads through the secu
   assert.match(worker, /body\.engine === "adobe-photoshop-uxp"/);
 });
 
-test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and publishes validated Spine packages', () => {
+test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and stores private Spine package artifacts', () => {
   const workflow = read('.github/workflows/psd-to-spine.yml');
   assert.match(workflow, /runs-on: ubuntu-24\.04/);
   assert.match(workflow, /scripts\/run-adobe-photoshop\.mjs/);
@@ -51,7 +51,11 @@ test('free Ubuntu workflow claims jobs, runs native Photoshop UXP and publishes 
   assert.match(workflow, /\/internal\/cleanup/);
   assert.match(workflow, /\/internal\/complete/);
   assert.match(workflow, /engine:'adobe-photoshop-uxp'/);
-  assert.match(workflow, /gh release create/);
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /artifactId:/);
+  assert.doesNotMatch(workflow, /gh release create/);
+  assert.match(worker, /async function getGithubInstallationToken/);
+  assert.match(worker, /actions\/artifacts\/.*\/zip/);
   assert.match(workflow, /ADOBE_CLIENT_ID/);
   assert.match(workflow, /ADOBE_CLIENT_SECRET/);
 });
