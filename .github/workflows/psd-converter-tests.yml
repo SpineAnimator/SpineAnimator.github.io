@@ -1,6 +1,22 @@
 name: PSD converter tests
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/psd-converter-tests.yml"
+      - ".github/workflows/psd-to-spine.yml"
+      - "tools/psd_to_layers.py"
+      - "tools/package_psd2spine.py"
+      - "tools/tests/**"
+      - "tests/test_package_psd2spine.py"
+      - "tests/imagemagick-psd-service.test.mjs"
+      - "workers/spine-psd-converter/worker.mjs"
+      - "spine-scripts/converter-client.js"
+      - "spine-scripts/upload-app.js"
+      - "spine-scripts/tests/**"
+      - "app.js"
+      - "index.html"
+      - "psd2spine-archive.js"
   workflow_dispatch:
   push:
     branches: [main]
