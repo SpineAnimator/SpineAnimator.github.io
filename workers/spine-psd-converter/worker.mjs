@@ -3,7 +3,7 @@ const RATE_WINDOW_SECONDS = 60 * 60;
 const MAX_JOBS_PER_IP = 5;
 const MAX_UPLOAD_BYTES = 90 * 1024 * 1024;
 const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
-const RESULT_CHUNK_BYTES = 2 * 1024 * 1024;
+const RESULT_CHUNK_BYTES = 20 * 1024 * 1024;
 const MAX_RESULT_BYTES = 250 * 1024 * 1024;
 let jwksCache = { expiresAt: 0, keys: [] };
 
