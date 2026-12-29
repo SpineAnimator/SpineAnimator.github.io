@@ -96,6 +96,23 @@ jobs:
           WORKER_SMOKE_ZIP: ${{ runner.temp }}/psd2spine-worker-smoke.zip
         run: node tools/live_worker_smoke.mjs
 
+      - name: Download pinned real 16-bit PSD fixture
+        run: |
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/psd-tools-4x4-16bit.psd"
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 "https://raw.githubusercontent.com/psd-tools/psd-tools/ded000c953c9210bb21f7d5c574e1be10e6a8287/tests/psd_files/colormodes/4x4_16bit_rgb.psd" -o "$FIXTURE"
+          python - "$FIXTURE" <<'PY'
+          import sys
+          from psd_tools import PSDImage
+          psd = PSDImage.open(sys.argv[1])
+          if psd.depth != 16 or psd.width != 4 or psd.height != 4:
+              raise SystemExit("PINNED_16BIT_PSD_FIXTURE_INVALID")
+          if len(list(psd)) < 1:
+              raise SystemExit("PINNED_16BIT_PSD_FIXTURE_HAS_NO_LAYERS")
+          print(f"REAL_16BIT_PSD_FIXTURE_READY depth={psd.depth} layers={len(list(psd))}")
+          PY
+          echo "REAL_PSD_16_FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
+
       - name: Check JavaScript syntax
         run: |
           set -euo pipefail
