@@ -448,9 +448,9 @@
     const context = composite.getContext('2d', { alpha: true });
     if (!context) throw Error('Browser could not create the PSD2JSON composition canvas');
     if (documentData.compositeImage) {
-      const merged = await loadEmbeddedPNG(documentData.compositeImage, 'Photoshop template composite');
+      const merged = await loadEmbeddedPNG(documentData.compositeImage, 'PSD source composite');
       if (merged.naturalWidth !== width || merged.naturalHeight !== height)
-        throw Error('Photoshop template dimensions do not match the PSD/PSB canvas');
+        throw Error('Source composite dimensions do not match the PSD/PSB canvas');
       context.drawImage(merged, 0, 0);
     } else {
       for (const layer of layers) {
@@ -577,7 +577,7 @@
         $('source-notes').textContent = 'Rendered by ImageMagick + psd-tools. The server verified the extracted layers against the merged PSD composite at ' + (Number(source.manifest?.validation?.compositionParity || 0) * 100).toFixed(2) + '%.';
         $('source-notes').hidden = false;
       } else if (source.sourceFormat === 'PSD2JSON') {
-        $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. The source package does not include an independent Photoshop composite, so pixel-for-pixel parity is not verified.';
+        $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. The source package does not include an independent source composite, so pixel-for-pixel parity is not verified.';
         $('source-notes').hidden = false;
       } else {
         $('source-notes').hidden = true;
@@ -595,7 +595,7 @@
         image: source.composite.toDataURL('image/png'),
         layers: source.layers, sourceLayers: source.sourceLayers || undefined,
         sourceFormat: source.sourceFormat, description: motion,
-        instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the source. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Every part MUST include motionRole: primary|secondary|effects|ui|static. Assign every visible source layer exactly once; classify only unrelated background as static. Every non-static part layer MUST have a changing numeric track. Opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. For WIN/reward/success/celebration, include an animated primary reveal, animated effects, and at least three distinct moving source layers. Never return subject as a plain string. The sourceLayers field is the complete Photoshop PSD map including hidden layers and groups; animate only visible layers supplied in layers. Preserve sourceName, sourceIndex, sourceRecordId, groupPath, opacity and blendMode. The Photoshop template image is the authoritative frame-zero RGB composite.' });
+        instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the source. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Every part MUST include motionRole: primary|secondary|effects|ui|static. Assign every visible source layer exactly once; classify only unrelated background as static. Every non-static part layer MUST have a changing numeric track. Opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. For WIN/reward/success/celebration, include an animated primary reveal, animated effects, and at least three distinct moving source layers. Never return subject as a plain string. The sourceLayers field is the complete source PSD map including hidden layers and groups; animate only visible layers supplied in layers. Preserve sourceName, sourceIndex, sourceRecordId, groupPath, opacity and blendMode. The source composite image is the authoritative frame-zero RGB composite.' });
       if (request.length > 19 * 1024 * 1024) throw Error('PSD exceeds cloud planning limit');
       stage = 'AI planning';
       message('Cloud animation in progress…');
