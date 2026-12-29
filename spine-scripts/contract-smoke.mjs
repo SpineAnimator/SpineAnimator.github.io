@@ -7,7 +7,9 @@ const here=path.dirname(fileURLToPath(import.meta.url));
 const html=fs.readFileSync(path.join(here,'index.html'),'utf8');
 const app=fs.readFileSync(path.join(here,'upload-app.js'),'utf8');
 const client=fs.readFileSync(path.join(here,'converter-client.js'),'utf8');
-const handoff=fs.readFileSync(path.join(here,'sa-handoff.js'),'utf8');\nconst agentClient=fs.readFileSync(path.join(here,'sa-agent-client.js'),'utf8');\nconst worker=fs.readFileSync(path.join(here,'../workers/spine-psd-converter/worker.mjs'),'utf8');
+const handoff=fs.readFileSync(path.join(here,'sa-handoff.js'),'utf8');
+const agentClient=fs.readFileSync(path.join(here,'sa-agent-client.js'),'utf8');
+const worker=fs.readFileSync(path.join(here,'../workers/spine-psd-converter/worker.mjs'),'utf8');
 
 assert.ok(html.includes('PSD / PSB → Spine layers'),'mobile PSD upload page is missing');
 assert.ok(html.includes('accept=".psd,.psb,application/octet-stream"'),'file picker must accept PSD and PSB');
