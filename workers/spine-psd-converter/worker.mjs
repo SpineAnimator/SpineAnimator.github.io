@@ -356,8 +356,7 @@ async function completeUpload(request, env, uploadId, origin) {
   const upload = await getUpload(env, uploadId);
   if (!upload)
     return responseJson({ error: { code: "UPLOAD_NOT_FOUND" } }, 404, origin);
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  if (upload.ip !== ip)
+  if (!uploadOwnerMatches(request, upload, env))
     return responseJson({ error: { code: "UPLOAD_OWNER_MISMATCH" } }, 403, origin);
   if (upload.status === "queued" && upload.jobId)
     return responseJson({ jobId: upload.jobId, status: "queued", pollAfterMs: 5000 }, 202, origin);
