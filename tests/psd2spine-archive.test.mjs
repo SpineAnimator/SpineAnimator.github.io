@@ -90,6 +90,8 @@ test('Animate awaits video rendering and the chat exposes playable previews', ()
   assert.ok(!app.includes('requestPrivateVideoRender(finalZipBytes, animationAudit.animationNames).then('));
   assert.ok(app.includes('if (!showChatVideoPreviews(videos))'));
   assert.ok(app.includes("stage = 'Video rendering'"));
-  assert.ok(app.includes("video.addEventListener('error'"));
-  assert.ok(app.includes('video.load()'));
+  const preview = readFileSync(new URL('../chat-video-preview.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('window.SpineChatVideoPreview.render'));
+  assert.ok(preview.includes("video.addEventListener('error'"));
+  assert.ok(preview.includes('video.load()'));
 });
