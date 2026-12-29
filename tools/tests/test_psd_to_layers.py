@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,12 +40,30 @@ class NativePsdExportTests(unittest.TestCase):
                 FakeDocument([top, hidden, bottom]), output, "sample.psd"
             )
             self.assertEqual([item["name"] for item in metadata["layers"]], ["Bottom", "Top"])
-            self.assertEqual(metadata["schema"], "symbiotyc.psd-tools-export.v1")
+            self.assertEqual(metadata["schema"], "symbiotyc.imagemagick-psd-tools-export.v1")
+            self.assertEqual(metadata["engine"], "imagemagick+psd-tools")
             self.assertTrue((output / "composite.png").is_file())
             self.assertTrue((output / "layer-0001.png").is_file())
             self.assertTrue((output / "layer-0002.png").is_file())
             stored = json.loads((output / "metadata.json").read_text("utf-8"))
             self.assertEqual(stored["canvas"], {"width": 2, "height": 2})
+
+
+    @unittest.skipUnless(os.environ.get("REAL_PSD_FIXTURE"), "real PSD fixture is not configured")
+    def test_converts_a_real_psd_tools_fixture_with_imagemagick(self):
+        from psd_tools import PSDImage
+
+        source = Path(os.environ["REAL_PSD_FIXTURE"])
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            document = PSDImage.open(source)
+            metadata = export_document(document, output, source.name)
+            self.assertEqual(metadata["engine"], "imagemagick+psd-tools")
+            self.assertGreaterEqual(len(metadata["layers"]), 1)
+            self.assertTrue((output / "composite.png").is_file())
+            self.assertTrue((output / "metadata.json").is_file())
+            for layer in metadata["layers"]:
+                self.assertTrue((output / layer["file"]).is_file())
 
     def test_rejects_documents_over_pixel_budget(self):
         document = FakeDocument([])
