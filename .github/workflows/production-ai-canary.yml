@@ -208,12 +208,13 @@ jobs:
           const entries=execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim().split(/\r?\n/);
           for(const name of ['project.spine','skeleton.json','skeleton.atlas','manifest.json','native-receipt.json'])
             if(!entries.includes(name))throw Error('ZIP missing '+name);
-          const rootPngs=entries.filter(name=>/^[^/]+\\.png$/i.test(name));
+          const rootPngs=entries.filter(name=>!name.includes('/')&&name.toLowerCase().endsWith('.png'));
           if(!rootPngs.length)throw Error('ZIP has no root-level PNG sprites');
           if(entries.some(name=>/^images\\//i.test(name)))
             throw Error('ZIP must keep PNG sprites at archive root, not inside images/');
           const atlasText=execFileSync('unzip',['-p',path,'skeleton.atlas'],{encoding:'utf8'});
-          for(const png of rootPngs)if(!atlasText.includes(png))
+          const atlasPages=new Set(atlasText.split(/\\r?\\n/).map(line=>line.trim()));
+          for(const png of rootPngs)if(!atlasPages.has(png))
             throw Error('Spine atlas does not reference root PNG '+png);
           const manifest=JSON.parse(execFileSync('unzip',['-p',path,'manifest.json'],{encoding:'utf8'}));
           console.log('PRODUCTION_AI_REFERENCE_LIBRARY',JSON.stringify(manifest.referenceLibrary||{}));
@@ -261,6 +262,15 @@ jobs:
             bytes:zip.length,sha256:digest,entries:entries.length,animations:animationAudit
           }));
           NODE
+      - name: Upload production AI ZIP for audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-ai-spine-zip-${{ github.run_id }}
+          path: /tmp/production-ai-spine.zip
+          if-no-files-found: ignore
+          retention-days: 1
+
       - name: Import ZIP with official Spine 4.3 runtime
         shell: bash
         run: |
