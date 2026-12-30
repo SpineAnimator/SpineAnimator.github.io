@@ -31,6 +31,25 @@ const file = {
   }
 };
 
+async function wakePsdQueueRunner(jobId) {
+  const token=process.env.GITHUB_TOKEN;
+  const repository=process.env.GITHUB_REPOSITORY;
+  assert.ok(token,"GITHUB_TOKEN is required to wake the scheduled PSD queue runner");
+  assert.ok(repository,"GITHUB_REPOSITORY is required to wake the PSD queue runner");
+  const response=await fetch(
+    "https://api.github.com/repos/"+repository+"/actions/workflows/psd-to-spine.yml/dispatches",
+    {method:"POST",headers:{
+      Authorization:"Bearer "+token,
+      Accept:"application/vnd.github+json",
+      "X-GitHub-Api-Version":"2022-11-28",
+      "Content-Type":"application/json"
+    },body:JSON.stringify({ref:"main"})}
+  );
+  if(response.status!==204)
+    throw new Error("PSD queue runner dispatch failed (HTTP "+response.status+"): "+(await response.text()).slice(0,300));
+  console.log("PSD_QUEUE_RUNNER_DISPATCH_PASS",jobId);
+}
+
 console.log("Submitting pinned real PSD fixture to the production Worker.");
 const fetchWithSiteOrigin = (url, init = {}) => fetch(url, {
   ...init,
@@ -45,7 +64,8 @@ const result = await converter.uploadFile(file, {
   fetchImpl: fetchWithSiteOrigin,
   timeoutMs: 12 * 60 * 1000,
   requestTimeoutMs: 30000,
-  onStage: message => console.log("PSD_WORKER_STAGE", message)
+  onStage: message => console.log("PSD_WORKER_STAGE", message),
+  onJobCreated: wakePsdQueueRunner
 });
 
 assert.equal(result.job.status, "succeeded", "Worker conversion must succeed");
