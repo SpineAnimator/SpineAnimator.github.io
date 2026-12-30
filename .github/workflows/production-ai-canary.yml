@@ -2,7 +2,20 @@ name: Production AI planner and Spine 4.3 canary
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/production-ai-canary.yml']
+    paths:
+      - '.github/workflows/production-ai-canary.yml'
+      - '.github/workflows/pages.yml'
+      - 'index.html'
+      - 'app.js'
+      - 'planner-client.js'
+      - 'psd2json-import.js'
+      - 'psd2spine-archive.js'
+      - 'animation-coverage.js'
+      - 'source-composition.js'
+      - 'layer-effects.js'
+      - 'tests/**'
+      - 'workers/**'
+      - 'spine-scripts/**'
   workflow_dispatch:
 permissions:
   contents: read
