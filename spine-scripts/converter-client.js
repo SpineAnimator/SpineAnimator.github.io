@@ -169,6 +169,8 @@
     if (!JOB_ID.test(String(queued.jobId || '')))
       throw failure('JOB_ID_INVALID', 'Server returned an invalid PSD conversion job ID.');
 
+    if (typeof opts.onJobCreated === 'function')
+      await opts.onJobCreated(queued.jobId, queued);
     if (typeof opts.onStage === 'function') opts.onStage('Converting PSD/PSB on the server…');
     const job = await pollJob(queued.jobId, { ...opts, apiBase: base, fetchImpl });
     if (typeof opts.onStage === 'function') opts.onStage('Downloading Spine package…');
