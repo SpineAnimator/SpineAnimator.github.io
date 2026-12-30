@@ -153,7 +153,7 @@ jobs:
           const built=await fetch(GENERATOR+'/api/build',{method:'POST',
             headers:{...headers,'idempotency-key':jobId},
             body:JSON.stringify({
-              canvas:{width:1,height:1},layers,scene,description:planBody.description,
+              canvas:{width:1,height:1},layers,scene,description:'A two-layer cherry character celebrates a win with a joyful jump, anticipation, overshoot, counter-action and settle.',
               analysis:plan.analysis,
               sourceLayers:layers.map((layer,index)=>({
                 id:layer.id,sourceName:layer.id,sourceIndex:index,kind:'raster',
@@ -210,7 +210,7 @@ jobs:
             if(!entries.includes(name))throw Error('ZIP missing '+name);
           const rootPngs=entries.filter(name=>!name.includes('/')&&name.toLowerCase().endsWith('.png'));
           if(!rootPngs.length)throw Error('ZIP has no root-level PNG sprites');
-          if(entries.some(name=>/^images\\//i.test(name)))
+          if(entries.some(name=>name.toLowerCase().startsWith('images/')))
             throw Error('ZIP must keep PNG sprites at archive root, not inside images/');
           const atlasText=execFileSync('unzip',['-p',path,'skeleton.atlas'],{encoding:'utf8'});
           const atlasPages=new Set(atlasText.split(/\r?\n/).map(line=>line.trim()));
@@ -222,6 +222,8 @@ jobs:
           console.log('PRODUCTION_AI_PIPELINE_STAGES',JSON.stringify(manifest.pipelineStages||{}));
           if(manifest.referenceLibrary?.status!=='ready')
             throw Error('Reference Library unavailable: '+String(manifest.referenceLibrary?.reason||'unknown'));
+          if(manifest.referenceLibrary?.source!=='kv')
+            throw Error('Reference Library must use production KV, got '+String(manifest.referenceLibrary?.source||'unknown'));
           const expectedStages={visionAnalysis:'completed',motionPlanning:'completed',
             sourceLayerCoverage:'validated',libraryExamples:'completed',autoDirector:'completed',
             artisticScore:'completed',artDirectionAudit:'completed',spineExport:'completed'};
