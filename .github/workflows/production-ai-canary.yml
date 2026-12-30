@@ -213,7 +213,7 @@ jobs:
           if(entries.some(name=>/^images\\//i.test(name)))
             throw Error('ZIP must keep PNG sprites at archive root, not inside images/');
           const atlasText=execFileSync('unzip',['-p',path,'skeleton.atlas'],{encoding:'utf8'});
-          const atlasPages=new Set(atlasText.split(/\\r?\\n/).map(line=>line.trim()));
+          const atlasPages=new Set(atlasText.split(/\r?\n/).map(line=>line.trim()));
           for(const png of rootPngs)if(!atlasPages.has(png))
             throw Error('Spine atlas does not reference root PNG '+png);
           const manifest=JSON.parse(execFileSync('unzip',['-p',path,'manifest.json'],{encoding:'utf8'}));
