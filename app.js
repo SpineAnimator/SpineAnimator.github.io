@@ -598,10 +598,9 @@
     const healthResponse = await fetch(archive + '/api/health', { cache: 'no-store' });
     if (!healthResponse.ok) throw Error('Private video service health check failed (HTTP ' + healthResponse.status + ')');
     const health = await healthResponse.json();
-    // The archive worker currently exposes private asset storage, not the
-    // private FFmpeg render API. Keep the verified ZIP successful when the
-    // optional video service is not deployed; never report the whole export
-    // as failed after the ZIP has already been created.
+    // The archive Worker exposes an ESM-backed private render API.
+    // Treat video preview rendering as optional: a ready ZIP remains valid
+    // even when the private renderer is temporarily unavailable.
     if (health.privateVideoRenderConfigured !== true) return [];
     const sessionResponse = await fetch(archive + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (!sessionResponse.ok) throw Error('Private render session could not be created (HTTP ' + sessionResponse.status + ')');
@@ -755,7 +754,7 @@
         message('ZIP ready. Waiting for private Chromium/FFmpeg video render…');
         const videos = await requestPrivateVideoRender(finalZipBytes, animationAudit.animationNames);
         if (!videos.length) {
-          message('Spine ZIP is ready to download. MP4/WebM rendering is unavailable because the private video-render service is not deployed yet.');
+          message('Spine ZIP is ready to download. MP4/WebM preview rendering is unavailable for this run.');
         } else {
           if (!showChatVideoPreviews(videos))
             throw Error('The renderer finished without returning a playable MP4/WebM preview URL.');
