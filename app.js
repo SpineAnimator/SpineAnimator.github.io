@@ -723,9 +723,16 @@
           '. No technical fallback ZIP was created.');
       }
       const exportBody = JSON.stringify({ canvas: { width: source.width, height: source.height },
+        description: motion,
+        analysis: plan.analysis || null,
+        artisticScores: Array.isArray(plan.artisticScores) ? plan.artisticScores : null,
+        supplementalAssetPlan: plan.supplementalAssetPlan || plan.analysis?.supplementalAssetPlan || null,
         scene: plan.scene, layers: source.layers,
-        pipeline: { visionAnalysis: 'completed', motionPlanning: 'completed',
-          sourceLayerCoverage: 'validated', supplementalAssets: 'not-required' } });
+        sourceLayers: source.sourceLayers || [],
+        pipeline: { visionAnalysis: plan.analysis ? 'completed' : 'unverified',
+          motionPlanning: plan.scene?.clips?.length ? 'completed' : 'unverified',
+          sourceLayerCoverage: plan.analysis?.parts ? 'validated' : 'unverified',
+          supplementalAssets: plan.analysis?.requirements?.supplementalAssets === true ? 'required' : 'not-required' } });
       if (exportBody.length > 19 * 1024 * 1024) throw Error('Export payload is too large');
       stage = 'Spine Editor 4.3.26 native round-trip';
       message('Creating the native .spine project in Spine Editor 4.3.26 and verifying import/export…');
