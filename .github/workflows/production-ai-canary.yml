@@ -37,7 +37,7 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from 'node:fs/promises';
           import {execFileSync} from 'node:child_process';
-          import {createHash} from 'node:crypto';
+          import {createHash,randomUUID} from 'node:crypto';
           const ORIGIN='https://spineanimator.github.io';
           const PLANNER='https://spine-studio.spine-animator-f8692224.workers.dev';
           const GENERATOR='https://spine-generator.spine-animator-f8692224.workers.dev';
@@ -149,7 +149,7 @@ jobs:
             frameZeroPreserved:validation.initialPosePreserved,
             drawOrderPreserved:validation.drawOrderPreserved,analysisPresent:plan.analysis!==undefined
           }));
-          const built=await fetch(GENERATOR+'/api/build',{method:'POST',headers,
+          const built=await fetch(GENERATOR+'/api/build',{method:'POST',headers:{...headers,'idempotency-key':randomUUID()},
             body:JSON.stringify({canvas:{width:1,height:1},layers,scene}),
             signal:AbortSignal.timeout(30000)});
           if(!built.ok)throw Error('Spine ZIP exporter HTTP '+built.status+': '+(await built.text()).slice(0,500));
