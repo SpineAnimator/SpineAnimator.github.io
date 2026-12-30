@@ -713,8 +713,14 @@
       stage = 'AI planning';
       message('Cloud animation in progress…');
       let plan;
+      let referenceLibraryResult = { status: 'unavailable', total: 0, entries: [], reason: 'adapter-not-loaded' };
       try {
-        plan = await requestAIPlan(request, source);
+        const library = window.SAReferenceLibrary;
+        if (library && typeof library.search === 'function')
+          referenceLibraryResult = await library.search({ query: motion, limit: 6 });
+        const plannerRequest = library && typeof library.attachToPlannerRequest === 'function'
+          ? library.attachToPlannerRequest(request, referenceLibraryResult) : request;
+        plan = await requestAIPlan(plannerRequest, source);
       } catch (error) {
         // Network failures, invalid AI schemas and source-preservation failures
         // all fail closed. A schema mismatch gets one explicit AI repair request;
@@ -727,6 +733,8 @@
         analysis: plan.analysis || null,
         artisticScores: Array.isArray(plan.artisticScores) ? plan.artisticScores : null,
         supplementalAssetPlan: plan.supplementalAssetPlan || plan.analysis?.supplementalAssetPlan || null,
+        referenceLibraryResult: window.SAReferenceLibrary?.toGeneratorEvidence
+          ? window.SAReferenceLibrary.toGeneratorEvidence(referenceLibraryResult) : referenceLibraryResult,
         scene: plan.scene, layers: source.layers,
         sourceLayers: source.sourceLayers || [],
         pipeline: { visionAnalysis: plan.analysis ? 'completed' : 'unverified',

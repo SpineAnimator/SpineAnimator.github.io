@@ -7,6 +7,7 @@ on:
       - spine-scripts/**
       - index.html
       - app.js
+      - reference-library-client.js
       - planner-client.js
       - psd2json-import.js
       - psd2spine-archive.js
@@ -17,6 +18,7 @@ on:
       - .github/workflows/psd-converter-tests.yml
       - .github/workflows/psd-layer-export-pr.yml
       - tests/**
+      - tests/reference-library-client.test.mjs
       - .github/workflows/psd-to-spine.yml
       - layer-effects.js
       - source-composition.js
@@ -36,6 +38,7 @@ on:
       - 'planner-client.js'
       - 'index.html'
       - 'app.js'
+      - 'reference-library-client.js'
       - 'psd2json-import.js'
       - 'psd2spine-archive.js'
       - 'workers/spine-psd-converter/**'
@@ -225,6 +228,7 @@ jobs:
             Spine-Mask-Tool/tools/test-linux-api.mjs
             animation-coverage.js
             chat-video-preview.js
+            reference-library-client.js
             app.js
             docs/windows-self-hosted-runner.md
             index.html
@@ -273,6 +277,7 @@ jobs:
             tests/imagemagick-psd-service.test.mjs
             tests/psd-tools-layer-service.test.mjs
             tests/psd2spine-archive.test.mjs
+            tests/reference-library-client.test.mjs
             tests/test_package_psd2spine.py
             tools/package_psd2spine.py
             tools/psd_to_layers.py
@@ -285,8 +290,8 @@ jobs:
             git cat-file -e "HEAD:$path" || { echo "::error::Missing tracked source: $path"; exit 1; }
           done
           actual_count="$(git ls-tree -r --name-only HEAD | wc -l | tr -d ' ')"
-          test "$actual_count" -eq 86 || { echo "::error::Unexpected tracked source count: $actual_count (expected 86)"; exit 1; }
-          test "$(git ls-files | wc -l)" -eq 86
+          test "$actual_count" -eq 88 || { echo "::error::Unexpected tracked source count: $actual_count (expected 88)"; exit 1; }
+          test "$(git ls-files | wc -l)" -eq 88
           echo 'PUBLIC_PAGES_SOURCE_ALLOWLIST_PASS'
   deploy:
     needs: mask-engine

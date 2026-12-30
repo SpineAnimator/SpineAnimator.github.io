@@ -4,9 +4,11 @@ on:
     branches: [main]
     paths:
       - 'chat-video-preview.js'
+      - 'reference-library-client.js'
       - 'app.js'
       - 'index.html'
       - 'tests/chat-video-preview.test.mjs'
+      - 'tests/reference-library-client.test.mjs'
       - '.github/workflows/chat-video-preview-tests.yml'
   pull_request:
     branches: [main]
@@ -31,5 +33,6 @@ jobs:
         run: |
           node --check app.js
           node --check chat-video-preview.js
+          node --check reference-library-client.js
       - name: Test inline MP4 and WebM chat previews
-        run: node --test tests/chat-video-preview.test.mjs
+        run: node --test tests/chat-video-preview.test.mjs tests/reference-library-client.test.mjs
