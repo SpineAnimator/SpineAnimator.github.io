@@ -197,10 +197,15 @@ jobs:
           await fs.writeFile(path,zip);
           execFileSync('unzip',['-tq',path],{stdio:'pipe'});
           const entries=execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim().split(/\r?\n/);
-          for(const name of ['skeleton.json','skeleton.atlas','manifest.json'])
+          for(const name of ['project.spine','skeleton.json','skeleton.atlas','manifest.json','native-receipt.json'])
             if(!entries.includes(name))throw Error('ZIP missing '+name);
-          if(!entries.some(name=>/^images\/.+\.png$/.test(name)))
-            throw Error('ZIP has no source texture PNG');
+          const rootPngs=entries.filter(name=>/^[^/]+\\.png$/i.test(name));
+          if(!rootPngs.length)throw Error('ZIP has no root-level PNG sprites');
+          if(entries.some(name=>/^images\\//i.test(name)))
+            throw Error('ZIP must keep PNG sprites at archive root, not inside images/');
+          const atlasText=execFileSync('unzip',['-p',path,'skeleton.atlas'],{encoding:'utf8'});
+          for(const png of rootPngs)if(!atlasText.includes(png))
+            throw Error('Spine atlas does not reference root PNG '+png);
           const skeleton=JSON.parse(execFileSync('unzip',['-p',path,'skeleton.json'],{encoding:'utf8'}));
           if(!skeleton.animations||!Object.keys(skeleton.animations).length)
             throw Error('Spine JSON has no animations');
