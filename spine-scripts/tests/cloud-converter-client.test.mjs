@@ -50,6 +50,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
   const zipSha = createHash("sha256").update(new Uint8Array(zipBytes)).digest("hex");
   const calls = [];
   const stages = [];
+  const createdJobs = [];
   let pollCount = 0;
   const file = {
     name: "large-art.psd",
@@ -59,6 +60,10 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
   const result = await client.uploadFile(file, {
     apiBase: API,
     onStage: message => stages.push(message),
+    onJobCreated: async jobId => {
+      assert.equal(pollCount, 0, "queue runner must be woken before polling starts");
+      createdJobs.push(jobId);
+    },
     fetchImpl: async (url, init = {}) => {
       calls.push({ url, method: init.method || "GET", headers: new Headers(init.headers || {}) });
       if (url === API + "/health")
@@ -99,6 +104,7 @@ test("uploads PSD in chunks, queues server conversion and downloads the ZIP", as
   assert.equal(result.handoff.status, "accepted");
   assert.equal(result.handoff.sha256, zipSha);
   assert.equal(pollCount, 1);
+  assert.deepEqual(createdJobs, ["9".repeat(32)]);
   assert.ok(stages.some(message => /Checking the upload service/.test(message)));
   assert.ok(stages.some(message => /Uploading chunk 1 of 2/.test(message)));
   assert.equal(calls.filter(call => call.method === "PUT").length, 2);
