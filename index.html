@@ -878,6 +878,13 @@ body.is-generating .chat-main .card-motion { position: static; }
     font-size: 11px;
   }
   
+
+.chat-video-message { width:100%; max-width:min(94%,760px); }
+.chat-video-clip { display:grid; gap:8px; margin-top:12px; }
+.chat-video-label { color:var(--text); font-weight:650; }
+.chat-video-player { display:block; width:100%; max-height: min(62vh,520px); aspect-ratio:16/9; object-fit:contain; background:#080809; border:1px solid var(--line); border-radius:12px; }
+.chat-video-download { display:inline-block; width:max-content; max-width:100%; color:var(--accent); font-size:12px; overflow-wrap:anywhere; }
+.chat-video-error { margin:0; color:#e7b2a8; font-size:12px; }
 </style>
   
 
@@ -886,7 +893,8 @@ body.is-generating .chat-main .card-motion { position: static; }
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
   <script defer src="./source-composition.js?v=1.0.0"></script>
   <script defer src="./psd2spine-archive.js?v=1.0.0"></script>
-  <script defer src="./app.js?v=1.5.2"></script>
+  <script defer src="./chat-video-preview.js?v=1.0.1"></script>
+  <script defer src="./app.js?v=1.5.3"></script>
 </head>
 <body>
   <header class="topbar">
