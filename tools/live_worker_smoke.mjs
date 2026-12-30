@@ -19,6 +19,9 @@ const source = readFileSync(sourcePath);
 const sha256 = value => createHash("sha256").update(Buffer.isBuffer(value) ? value : Buffer.from(value)).digest("hex");
 const sourceSha256 = sha256(source);
 assert.equal(source.subarray(0, 4).toString("ascii"), "8BPS", "fixture must be a real PSD");
+const expectedDepth = Number(process.env.REAL_PSD_EXPECT_DEPTH || 0);
+const sourceDepth = source.readUInt16BE(22);
+if (expectedDepth) assert.equal(sourceDepth, expectedDepth, "source PSD bit depth must match the requested smoke-test depth");
 
 const file = {
   name: basename(sourcePath),
@@ -85,6 +88,7 @@ for (const entry of imageEntries) {
   const bytes = execFileSync("unzip", ["-p", zipPath, entry], { encoding: "buffer" });
   assert.equal(sha256(bytes), layer.sha256, "PNG bytes changed in the ZIP: " + entry);
   assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "Layer payload must be a PNG: " + entry);
+  if (expectedDepth) assert.equal(bytes[24], expectedDepth, "PNG bit depth must preserve the source PSD depth: " + entry);
   const dimensions = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
   assert.deepEqual(dimensions, [layer.bounds.width, layer.bounds.height],
     "PNG IHDR dimensions must match original PSD layer bounds: " + entry);
@@ -96,5 +100,6 @@ console.log("LIVE_WORKER_REAL_PSD_TO_SPINE_PASS", JSON.stringify({
   canvas: receipt.canvas,
   pngIhdrVerifiedPngs: imageEntries.length,
   zipBytes: result.bytes.byteLength,
-  sourceSha256
+  sourceSha256,
+  sourceDepth
 }));

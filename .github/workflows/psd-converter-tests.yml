@@ -101,10 +101,12 @@ jobs:
       - name: Test Worker upload and browser client
         run: node --test tests/psd-tools-layer-service.test.mjs spine-scripts/tests/cloud-converter-client.test.mjs workers/spine-psd-converter/tests/zip-handoff.test.mjs
 
-      - name: Exercise deployed Worker with the real PSD fixture
+      - name: Exercise deployed Worker with the real 16-bit PSD fixture
         if: github.event_name == 'workflow_dispatch'
         env:
-          WORKER_SMOKE_ZIP: ${{ runner.temp }}/psd2spine-worker-smoke.zip
+          REAL_PSD_FIXTURE: ${{ runner.temp }}/psd-tools-16bit5x5.psd
+          REAL_PSD_EXPECT_DEPTH: "16"
+          WORKER_SMOKE_ZIP: ${{ runner.temp }}/psd2spine-worker-smoke-16bit.zip
         run: node tools/live_worker_smoke.mjs
 
       - name: Check JavaScript syntax
