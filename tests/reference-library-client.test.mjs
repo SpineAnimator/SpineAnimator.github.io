@@ -67,3 +67,17 @@ test('reference result handoff is bounded and rejects malformed planner JSON', (
   assert.equal(attached.referenceExamples.length, 6);
   assert.throws(() => Library.attachToPlannerRequest('{bad', { status: 'ready', entries }), /valid JSON/);
 });
+
+test('generator receives only compact reference metadata, never private project paths or assets', () => {
+  const evidence = Library.toGeneratorEvidence({ status: 'ready', total: 1, sourceCommit: 'b'.repeat(40), entries: [
+    { id: 'victory-01', title: 'Victory celebration', sourceRepository: 'vladleopold/spine',
+      projectCompleteness: 'complete', skeletonPath: 'private/project.json',
+      texturePaths: ['private/image.png'], previewUrl: 'https://example.test/preview.mp4',
+      summary: { spineVersion: '4.3.26', boneCount: 12, slotCount: 8, animations: ['win'] } }
+  ]});
+  assert.equal(evidence.status, 'ready');
+  assert.equal(evidence.entries[0].summary.animations[0], 'win');
+  assert.equal(JSON.stringify(evidence).includes('private/project.json'), false);
+  assert.equal(JSON.stringify(evidence).includes('private/image.png'), false);
+  assert.equal(JSON.stringify(evidence).includes('preview.mp4'), false);
+});
