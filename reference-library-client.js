@@ -6,6 +6,17 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(root){
   const DEFAULT_ENDPOINT='https://raw.githubusercontent.com/vladleopold/spine/sa-reference-index/sa-reference-index.json';
   function safeText(value,max=180){return typeof value==='string'?value.slice(0,max):'';}
+  function queryTerms(query){
+    const stop=new Set(['a','an','the','make','create','generate','animation','animated','animate','please','with','for','and','of','to','in','on','style','like','my','this']);
+    return String(query||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/)
+      .filter(term=>term.length>1&&!stop.has(term)).slice(0,8);
+  }
+  function termVariants(term){
+    const variants={winning:['winning','win','victory'],win:['win','winning','victory'],
+      victory:['victory','win','winning'],success:['success','win','victory'],
+      celebrate:['celebrate','celebration'],celebrating:['celebrating','celebration','celebrate']};
+    return variants[term]||[term];
+  }
   function sanitizeEntry(entry){
     const s=entry?.summary||{};
     return {
@@ -57,20 +68,24 @@
         if(data?.schema==='sa.reference-library-search'&&data.version===1&&Array.isArray(data.entries)){
           entries=data.entries;total=Number(data.total)||0;generatedAt=data.generatedAt;sourceCommit=data.sourceCommit;
         }else if(data?.schema==='sa.reference-library-index'&&data.version===1&&Array.isArray(data.projects)){
-          const terms=String(query||'').toLowerCase().split(/\s+/).filter(Boolean);
+          const terms=queryTerms(query);
           const clip=String(animation||'').toLowerCase();
-          const matches=data.projects.filter(entry=>{
+          const matches=data.projects.map(entry=>{
             const summary=entry.summary||{};
-            if(clip&&!(summary.animations||[]).some(name=>String(name).toLowerCase().includes(clip)))return false;
-            const hay=[entry.title,entry.id,...(summary.animations||[])].join(' ').toLowerCase();
-            return !terms.length||terms.every(term=>hay.includes(term));
-          }).map(entry=>{
-            const score=terms.reduce((n,term)=>n+(String(entry.title||'').toLowerCase().includes(term)?4:0)+
-              ((entry.summary?.animations||[]).some(name=>String(name).toLowerCase()===term)?5:0)+
-              (String(entry.id||'').toLowerCase().includes(term)?1:0),0)+
-              (entry.projectCompleteness==='complete'?2:0)+(entry.previews?.length?1:0);
-            return {entry,score};
-          }).sort((a,b)=>b.score-a.score||String(b.entry.uploadedAt||'').localeCompare(String(a.entry.uploadedAt||'')));
+            if(clip&&!(summary.animations||[]).some(name=>String(name).toLowerCase().includes(clip)))return null;
+            const title=String(entry.title||'').toLowerCase();
+            const id=String(entry.id||'').toLowerCase();
+            const animations=(summary.animations||[]).map(name=>String(name).toLowerCase());
+            const score=terms.reduce((n,term)=>{
+              const variants=termVariants(term);
+              const titleHit=variants.some(value=>title.includes(value));
+              const animationHit=animations.some(name=>variants.some(value=>name.includes(value)));
+              const idHit=variants.some(value=>id.includes(value));
+              return n+(titleHit?4:0)+(animationHit?5:0)+(idHit?1:0);
+            },0)+(entry.projectCompleteness==='complete'?2:0)+(entry.previews?.length?1:0);
+            return score>0||!terms.length?{entry,score}:null;
+          }).filter(Boolean)
+            .sort((a,b)=>b.score-a.score||String(b.entry.uploadedAt||'').localeCompare(String(a.entry.uploadedAt||'')));
           total=matches.length;entries=matches.slice(0,boundedLimit).map(x=>x.entry);
           generatedAt=data.generatedAt;sourceCommit=data.sourceCommit;
         }else return {status:'unavailable',entries:[],reason:'invalid-response'};
