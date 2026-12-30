@@ -1,4 +1,5 @@
 name: Server-side PSD/PSB to Spine conversion
+# Queue wake-up: process the waiting real PSD handoff smoke (2026-12-30).
 
 on:
   workflow_dispatch:
