@@ -152,7 +152,16 @@ jobs:
           const jobId=randomUUID();
           const built=await fetch(GENERATOR+'/api/build',{method:'POST',
             headers:{...headers,'idempotency-key':jobId},
-            body:JSON.stringify({canvas:{width:1,height:1},layers,scene}),
+            body:JSON.stringify({
+              canvas:{width:1,height:1},layers,scene,description:planBody.description,
+              analysis:plan.analysis,
+              sourceLayers:layers.map((layer,index)=>({
+                id:layer.id,sourceName:layer.id,sourceIndex:index,kind:'raster',
+                visible:true,opacity:255,bounds:layer.bounds
+              })),
+              pipeline:{visionAnalysis:'completed',motionPlanning:'completed',
+                sourceLayerCoverage:'validated',supplementalAssets:'not-required'}
+            }),
             signal:AbortSignal.timeout(30000)});
           let zip;
           if(built.status===200&&/^application\/zip/i.test(built.headers.get('content-type')||'')){
@@ -206,6 +215,26 @@ jobs:
           const atlasText=execFileSync('unzip',['-p',path,'skeleton.atlas'],{encoding:'utf8'});
           for(const png of rootPngs)if(!atlasText.includes(png))
             throw Error('Spine atlas does not reference root PNG '+png);
+          const manifest=JSON.parse(execFileSync('unzip',['-p',path,'manifest.json'],{encoding:'utf8'}));
+          console.log('PRODUCTION_AI_REFERENCE_LIBRARY',JSON.stringify(manifest.referenceLibrary||{}));
+          console.log('PRODUCTION_AI_ARTISTIC_PROCESSING',JSON.stringify(manifest.artisticProcessing||{}));
+          console.log('PRODUCTION_AI_PIPELINE_STAGES',JSON.stringify(manifest.pipelineStages||{}));
+          if(manifest.referenceLibrary?.status!=='ready')
+            throw Error('Reference Library unavailable: '+String(manifest.referenceLibrary?.reason||'unknown'));
+          const expectedStages={visionAnalysis:'completed',motionPlanning:'completed',
+            sourceLayerCoverage:'validated',libraryExamples:'completed',autoDirector:'completed',
+            artisticScore:'completed',artDirectionAudit:'completed',spineExport:'completed'};
+          for(const [stage,expected] of Object.entries(expectedStages))
+            if(manifest.pipelineStages?.[stage]!==expected)
+              throw Error('Production pipeline stage '+stage+' expected '+expected+', got '+String(manifest.pipelineStages?.[stage]));
+          const nativeReceipt=JSON.parse(execFileSync('unzip',['-p',path,'native-receipt.json'],{encoding:'utf8'}));
+          if(nativeReceipt.nativeImportVerified!==true||nativeReceipt.nativeExportVerified!==true||
+             nativeReceipt.animationsPreserved!==true||nativeReceipt.spineVersion!=='4.3.26')
+            throw Error('Native Spine 4.3.26 receipt is incomplete');
+          console.log('PRODUCTION_AI_NATIVE_RECEIPT_PASS',JSON.stringify({
+            spineVersion:nativeReceipt.spineVersion,inputSha256:nativeReceipt.inputSha256,
+            resultSha256:nativeReceipt.resultSha256
+          }));
           const skeleton=JSON.parse(execFileSync('unzip',['-p',path,'skeleton.json'],{encoding:'utf8'}));
           if(!skeleton.animations||!Object.keys(skeleton.animations).length)
             throw Error('Spine JSON has no animations');
