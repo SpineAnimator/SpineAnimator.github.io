@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   live-psd-handoff:
@@ -42,6 +43,8 @@ jobs:
         env:
           PSD_WORKER_API: https://spine-psd-converter.spine-animator-f8692224.workers.dev
           WORKER_SMOKE_ZIP: ${{ runner.temp }}/sa-agent-real-psd.zip
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           node tools/live_worker_smoke.mjs
