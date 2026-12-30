@@ -39,18 +39,19 @@ jobs:
 
       - name: Claim next uploaded PSD/PSB job
         id: claim
+        timeout-minutes: 3
         shell: bash
         run: |
           set -euo pipefail
           OIDC_JSON="$(curl --fail --silent --show-error \
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=$OIDC_AUDIENCE")"
           OIDC_TOKEN="$(node -e "const x=JSON.parse(process.argv[1]);process.stdout.write(x.value)" "$OIDC_JSON")"
           CLAIM_URL="$WORKER_API/internal/claim"
           if [ -n "${RECOVERY_JOB_ID:-}" ]; then
             CLAIM_URL="$CLAIM_URL?jobId=$RECOVERY_JOB_ID"
           fi
-          CLAIM="$(curl --fail --silent --show-error -X POST \
+          CLAIM="$(curl --fail --silent --show-error --max-time 20 -X POST \
             -H "Authorization: Bearer $OIDC_TOKEN" \
             -H "Content-Type: application/json" \
             "$CLAIM_URL")"
