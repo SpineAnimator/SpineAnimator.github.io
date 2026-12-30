@@ -81,3 +81,12 @@ test('generator receives only compact reference metadata, never private project 
   assert.equal(JSON.stringify(evidence).includes('private/image.png'), false);
   assert.equal(JSON.stringify(evidence).includes('preview.mp4'), false);
 });
+
+test('natural-language animation prompts match useful references after removing stopwords and applying motion synonyms', async () => {
+  const adapter = Library.createReferenceLibraryAdapter({
+    fetchImpl: async () => new Response(JSON.stringify(index), { status: 200 })
+  });
+  const result = await adapter.search({ query: 'create a winning animation', limit: 6 });
+  assert.equal(result.status, 'ready');
+  assert.equal(result.entries[0].id, 'victory-01');
+});
