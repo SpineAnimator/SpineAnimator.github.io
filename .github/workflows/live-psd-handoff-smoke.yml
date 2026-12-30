@@ -3,6 +3,7 @@ name: Live PSD to SA Agent ZIP handoff smoke
 on:
   push:
     branches:
+      - main
       - smoke/live-psd-handoff-20261229
     paths:
       - '.github/workflows/live-psd-handoff-smoke.yml'
