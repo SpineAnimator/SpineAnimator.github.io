@@ -933,7 +933,7 @@ jobs:
           jq -e '.ok == true and .cache == "workers-kv" and .ingest == "github-oidc"' <<<"$cache" >/dev/null
           echo "PSD_CACHE_HEALTH_PASS $cache" >> "$GITHUB_STEP_SUMMARY"
           generator="$(health 'https://spine-generator.spine-animator-f8692224.workers.dev/api/health')"
-          jq -e '.ok == true and .version == "1.5.0" and .format == "spine-4.3.26-zip"' <<<"$generator" >/dev/null
+          jq -e '.ok == true and .version == "1.5.1" and .format == "spine-4.3.26-zip"' <<<"$generator" >/dev/null
           echo "SPINE_GENERATOR_HEALTH_PASS $generator" >> "$GITHUB_STEP_SUMMARY"
           planner="$(health 'https://spine-plan-api.spine-animator-f8692224.workers.dev/api/health')"
           jq -e '.ok == true and .asyncPlanning == true and .asyncQueue == true' <<<"$planner" >/dev/null
