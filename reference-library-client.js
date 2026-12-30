@@ -109,6 +109,25 @@
     if(output.length>19*1024*1024)throw new Error('Reference Library context exceeds the planner request limit');
     return output;
   }
+  function toGeneratorEvidence(result){
+    if(!result||result.status!=='ready'||!Array.isArray(result.entries))
+      return {status:'unavailable',total:0,sourceCommit:null,entries:[],reason:safeText(result?.reason||'reference-search-unavailable',80)};
+    return {
+      status:'ready',total:Number(result.total)||result.entries.length,
+      sourceCommit:safeText(result.sourceCommit,64),
+      entries:result.entries.slice(0,6).map(entry=>({
+        id:safeText(entry?.id,180),title:safeText(entry?.title||entry?.id,180),
+        projectCompleteness:entry?.projectCompleteness==='complete'?'complete':'incomplete',
+        sourceRepository:safeText(entry?.sourceRepository,120),
+        summary:{
+          spineVersion:safeText(entry?.summary?.spineVersion,32),
+          boneCount:Number(entry?.summary?.boneCount)||0,
+          slotCount:Number(entry?.summary?.slotCount)||0,
+          animations:Array.isArray(entry?.summary?.animations)?entry.summary.animations.slice(0,12).map(x=>safeText(x,120)):[]
+        }
+      }))
+    };
+  }
   const defaultAdapter=createReferenceLibraryAdapter();
-  return Object.freeze({DEFAULT_ENDPOINT,sanitizeEntry,createReferenceLibraryAdapter,attachToPlannerRequest,search:defaultAdapter.search});
+  return Object.freeze({DEFAULT_ENDPOINT,sanitizeEntry,createReferenceLibraryAdapter,attachToPlannerRequest,toGeneratorEvidence,search:defaultAdapter.search});
 });
