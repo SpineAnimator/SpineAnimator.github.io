@@ -184,7 +184,7 @@ export function createSAAgentOrchestrator(){
           animationRuntimeBindingConfigured:!!env.SA_ANIMATION_RUNTIME&&typeof env.SA_ANIMATION_RUNTIME.fetch==='function',
           privateServiceBindingIngress:env.SA_ORCHESTRATOR_SERVICE_BINDING_ONLY==='true'});
       }
-      const taskRoute = url.pathname.match(/^\\/v3\\/tasks\\/([a-f0-9-]{36})(\\/artifact)?$/);
+            const taskRoute = url.pathname.match(/^\/v3\/tasks\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(\/artifact)?$/);
       const taskRead = request.method === 'GET' && taskRoute;
       const allowedPost = request.method === 'POST' && ['/v1/convert','/v2/convert','/v3/import-zip'].includes(url.pathname);
       if (!taskRead && !allowedPost) return error('NOT_FOUND','Route not found.',404);
