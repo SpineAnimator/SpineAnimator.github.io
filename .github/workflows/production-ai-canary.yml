@@ -155,7 +155,7 @@ jobs:
             body:JSON.stringify({canvas:{width:1,height:1},layers,scene}),
             signal:AbortSignal.timeout(30000)});
           let zip;
-          if(built.status===200&&/^application\\/zip/i.test(built.headers.get('content-type')||'')){
+          if(built.status===200&&/^application\/zip/i.test(built.headers.get('content-type')||'')){
             zip=Buffer.from(await built.arrayBuffer());
           }else{
             if(built.status!==202)
@@ -184,7 +184,7 @@ jobs:
             }
             if(!resultUrl)throw Error('Native Spine job exceeded the 12-minute canary window');
             const result=await fetch(resultUrl,{signal:AbortSignal.timeout(120000)});
-            if(!result.ok||!/^application\\/zip/i.test(result.headers.get('content-type')||''))
+            if(!result.ok||!/^application\/zip/i.test(result.headers.get('content-type')||''))
               throw Error('Native Spine result endpoint returned HTTP '+result.status+' or a non-ZIP response');
             zip=Buffer.from(await result.arrayBuffer());
             await fetch(GENERATOR+'/api/build-ack',{method:'POST',
